@@ -102,6 +102,9 @@ private final class CommentCell: UICollectionViewListCell {
     /// Swiped (#331): the row's slice of its thread comes loose, a card of its own with a
     /// small gap above and below, so it slides out whole; it re-joins when the swipe closes.
     private var detached = false
+    /// The row above / below in the same thread is swiped out (#339): round the corners facing it.
+    private var looseAbove = false
+    private var looseBelow = false
     /// The next layout animates (the slice coming loose or re-joining).
     private var animateLayout = false
     private static let detachGap: CGFloat = 4
@@ -144,14 +147,38 @@ private final class CommentCell: UICollectionViewListCell {
         let loose = calm && state.isSwiped
         guard loose != detached else { return }
         detached = loose
+        relayoutAnimated()
+        tellNeighbours(loose)
+    }
+
+    override func prepareForReuse() {
+        super.prepareForReuse()
+        if detached { tellNeighbours(false) }
+        detached = false
+        looseAbove = false
+        looseBelow = false
+    }
+
+    private func relayoutAnimated() {
         animateLayout = true
         setNeedsLayout()
         layoutIfNeeded()
     }
 
-    override func prepareForReuse() {
-        super.prepareForReuse()
-        detached = false
+    /// The rows either side in the same thread round the corners that face this one while it's out (#339).
+    private func tellNeighbours(_ loose: Bool) {
+        guard let cv = superview as? UICollectionView, let path = cv.indexPath(for: self) else { return }
+        let count = cv.numberOfItems(inSection: path.section)
+        if !first, path.item > 0, let above = cv.cellForItem(at: IndexPath(item: path.item - 1, section: path.section)) as? CommentCell,
+           above.looseBelow != loose {
+            above.looseBelow = loose
+            above.relayoutAnimated()
+        }
+        if !last, path.item + 1 < count, let below = cv.cellForItem(at: IndexPath(item: path.item + 1, section: path.section)) as? CommentCell,
+           below.looseAbove != loose {
+            below.looseAbove = loose
+            below.relayoutAnimated()
+        }
     }
 
     func apply(_ row: CommentRowModel, _ env: ThreadRowEnv, voteColor: UIColor?, accent: UIColor) {
@@ -283,7 +310,7 @@ private final class CommentCell: UICollectionViewListCell {
         let gapTop = detached && !first ? Self.detachGap : 0
         let gapBottom = detached && !last ? Self.detachGap : 0
         let cardFrame = CGRect(x: rowCard.minX, y: gapTop, width: rowCard.width, height: max(rowCard.height - gapTop - gapBottom, 0))
-        let (roundTop, roundBottom) = (first || detached, last || detached)
+        let (roundTop, roundBottom) = (first || detached || looseAbove, last || detached || looseBelow)
         let top = 8 + (first ? 5 : 0) as CGFloat
         let bottom = rowCard.maxY - (last ? 5 : 0) - 2
         CATransaction.begin()
