@@ -12,6 +12,10 @@ struct Release: Identifiable {
 /// 2.0 (the native app, with Reddit Home). Add the new release at the top
 /// with every release.
 let CHANGELOG = [
+    Release(version: "2.0.132", date: "Nov 29, 2026", highlights: [
+        "Comment search uses the same search bar as Settings and History, with the match count and ↑ ↓ beside the field (#341)",
+        "Inbox: the Sent tab is gone; your sent messages are in each chat under Messages (#340)",
+    ]),
     Release(version: "2.0.131", date: "Nov 29, 2026", highlights: [
         "Calm comments: while a swiped comment is out, the pieces of its thread above and below round their corners (#339)",
         "Quote: in a comment's Select text, select some and tap Quote to start a reply with it quoted (#337)",

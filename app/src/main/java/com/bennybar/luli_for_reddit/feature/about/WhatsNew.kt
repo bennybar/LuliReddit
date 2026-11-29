@@ -47,6 +47,13 @@ class Release(val version: String, val date: String, val highlights: List<String
  */
 val CHANGELOG = listOf(
     Release(
+        "2.0.132", "Nov 29, 2026",
+        listOf(
+            "Comment search uses the same search bar as Settings and History, with the match count and ↑ ↓ beside the field (#341)",
+            "Inbox: the Sent tab is gone; your sent messages are in each chat under Messages (#340)",
+        ),
+    ),
+    Release(
         "2.0.131", "Nov 29, 2026",
         listOf(
             "Swiping a comment or post no longer scrolls the page when your finger drifts up or down (#338)",
