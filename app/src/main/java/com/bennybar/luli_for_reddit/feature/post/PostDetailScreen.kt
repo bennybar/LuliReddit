@@ -373,6 +373,11 @@ fun PostDetailScreen(subreddit: String, postId: String, focusCommentId: String?)
         return true
     }
 
+    // The previous top-level comment; from the first one, the post itself (#322).
+    fun prevTopLevel() {
+        if (!jumpNext(backwards = true) { it.depth == 0 }) scope.launch { listState.animateScrollToItem(0) }
+    }
+
     // Settings → Volume keys move between comments: while this thread is the
     // screen on top, the activity hands volume presses here.
     val latestJump = rememberUpdatedState<(Boolean) -> Boolean> { up -> jumpNext(backwards = up) { it.depth == 0 } }
@@ -422,8 +427,11 @@ fun PostDetailScreen(subreddit: String, postId: String, focusCommentId: String?)
         topBar = {
             TopAppBar(
                 title = {
+                    // Its name opens the community, as on a card (#322).
+                    val community = thread?.post?.subreddit ?: subreddit.takeIf { it != "_" }
                     Text(
                         thread?.post?.subredditPrefixed?.let { subredditName(it) } ?: if (subreddit == "_") "Post" else subredditName(subreddit),
+                        modifier = if (community.isNullOrEmpty()) Modifier else Modifier.clickable { nav.openSubreddit(community) },
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -486,8 +494,9 @@ fun PostDetailScreen(subreddit: String, postId: String, focusCommentId: String?)
                     onNext = { jumpNext { it.depth == 0 } },
                     onPrev = {
                         haptic.performHapticFeedback(HapticFeedbackType.SegmentTick)
-                        jumpNext(backwards = true) { it.depth == 0 }
+                        prevTopLevel()
                     },
+                    onPrevTop = ::prevTopLevel,
                     expanded = fab.expanded,
                 ) }
             }
@@ -1149,6 +1158,7 @@ private fun ThreadToolbar(
     onAsk: (() -> Unit)?,
     onNext: () -> Unit,
     onPrev: () -> Unit,
+    onPrevTop: () -> Unit,
     expanded: Boolean,
 ) {
     val cs = MaterialTheme.colorScheme
@@ -1197,6 +1207,8 @@ private fun ThreadToolbar(
             onSummarize?.let { btn(Icons.Rounded.AutoAwesome, "Summarize thread", onClick = it) }
             onAsk?.let { btn(Icons.Rounded.Forum, "Ask about this thread", onClick = it) }
             if (hasComments) {
+                // Its partner (#322): the previous top-level comment, or from the first, the post.
+                btn(Icons.Rounded.KeyboardArrowUp, "Previous top-level comment", onClick = onPrevTop)
                 // The main action: a filled accent circle. Tap for next
                 // top-level comment, long-press for previous.
                 Box(

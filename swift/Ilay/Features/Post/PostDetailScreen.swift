@@ -172,7 +172,7 @@ struct PostDetailScreen: View {
                             onSummarize: { showSummarySheet(thread.post, flat) },
                             onAsk: { showAskSheet(thread.post, flat) { revealId = $0 } },
                             onNext: { jumpNext { $0.depth == 0 } },
-                            onPrev: { jumpNext(backwards: true) { $0.depth == 0 } }
+                            onPrev: prevTopLevel
                         )
                         // Out of the way while a finger scrolls (#210), not while a jump does.
                         .opacity(settings.threadButtonsHideOnScroll && toolbarScroll.userScrolling ? 0 : 1)
@@ -244,6 +244,21 @@ struct PostDetailScreen: View {
     }
 
     @ToolbarContentBuilder private var toolbarItems: some ToolbarContent {
+        // The title opens the community, as on a card (#322).
+        if let community = thread?.post.subreddit ?? (subreddit == "_" ? nil : subreddit), !community.isEmpty {
+            ToolbarItem(placement: .principal) {
+                Button {
+                    app.navigator.openSubreddit(community)
+                } label: {
+                    Text(thread.map { subredditName($0.post.subredditPrefixed) } ?? subredditName(subreddit))
+                        .font(.headline)
+                        .foregroundStyle(.primary)
+                        .lineLimit(1)
+                }
+                .buttonStyle(.plain)
+                .accessibilityHint("Opens the community")
+            }
+        }
         if let thread {
             ToolbarItem(placement: .topBarTrailing) {
                 PickOneMenu(options: COMMENT_SORTS.map { (key: $0.id, label: $0.label) }, selected: vm.currentSort, onPick: { vm.changeSort($0) }) {
@@ -439,6 +454,11 @@ struct PostDetailScreen: View {
         return true
     }
 
+    /// The previous top-level comment; from the first one, the post itself (#322).
+    private func prevTopLevel() {
+        if !jumpNext(backwards: true, match: { $0.depth == 0 }) { handle.scrollToTop() }
+    }
+
     private func reveal(_ id: String) {
         Task {
             // Wait for the row to appear in the list.
@@ -513,7 +533,11 @@ private struct ThreadToolbar: View {
                         secondary("sparkles", "Summarize thread", onSummarize)
                         secondary("bubble.left.and.text.bubble.right", "Ask about this thread", onAsk)
                     }
-                    if hasNext { nextButton }
+                    if hasNext {
+                        // Its partner (#322): the previous top-level comment, or from the first, the post.
+                        secondary("chevron.up", "Previous top-level comment", onPrev)
+                        nextButton
+                    }
                 }
                 .transition(.scale(scale: 0.6, anchor: anchor).combined(with: .opacity))
             }
