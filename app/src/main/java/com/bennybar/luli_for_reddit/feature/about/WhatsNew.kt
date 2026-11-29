@@ -47,6 +47,15 @@ class Release(val version: String, val date: String, val highlights: List<String
  */
 val CHANGELOG = listOf(
     Release(
+        "2.0.128", "Nov 29, 2026",
+        listOf(
+            "Opening a picture or video: the page behind it no longer slides up and back while the status bar hides (#326)",
+            "Favorites on Home: the second chip row is gone; tap Home's title (▾) to pick Home or a favorite (#333)",
+            "A post you report leaves your feeds right away, with Undo (#325)",
+            "Settings: hide the Saved tab in Profile (#330), choose how many Recently visited shows (#334), and set comment corner roundness (#331)",
+        ),
+    ),
+    Release(
         "2.0.127", "Nov 29, 2026",
         listOf(
             "Videos and GIFs open from where they are too: they grow out of their card or the post into the player and shrink back on close (#326)",

@@ -12,6 +12,11 @@ struct Release: Identifiable {
 /// 2.0 (the native app, with Reddit Home). Add the new release at the top
 /// with every release.
 let CHANGELOG = [
+    Release(version: "2.0.128", date: "Nov 29, 2026", highlights: [
+        "Favorites on Home: the second chip row is gone; tap Home's title to pick Home or a favorite (#333)",
+        "A post you report leaves your feeds right away, with Undo (#325)",
+        "Settings: hide the Saved tab in Profile (#330), choose how many Recently visited shows (#334), and set comment corner roundness (#331)",
+    ]),
     Release(version: "2.0.127", date: "Nov 29, 2026", highlights: [
         "A GIF playing on the post page now grows into the player and shrinks back on close (#326)",
         "Report: the community's own rules are listed above Reddit's, so the report goes to its mods (#325)",
