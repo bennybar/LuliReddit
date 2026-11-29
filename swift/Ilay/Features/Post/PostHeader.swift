@@ -402,6 +402,8 @@ private struct PostMediaView: View {
                         }
                     }
                     .clipShape(.rect(cornerRadius: radius))
+                    // The full-screen player grows out of it and back, as a picture does (#326).
+                    .zoomSource()
                     .padding(.bottom, 12)
             } else {
             NsfwBlur(blur: blur, blurredImageUrl: p.blurredPreviewUrl, label: label, id: p.id, radius: radius) {
