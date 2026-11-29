@@ -47,6 +47,13 @@ class Release(val version: String, val date: String, val highlights: List<String
  */
 val CHANGELOG = listOf(
     Release(
+        "2.0.129", "Nov 29, 2026",
+        listOf(
+            "Calm comments: swiping to vote slides the whole comment, which comes loose from its thread with the vote colour beside it, then snaps back in (#331)",
+            "Back gesture previews: the side bar slides away with your finger, pictures, galleries and videos shrink back toward their spot, and going back to Posts from another tab shows Posts behind it (#332)",
+        ),
+    ),
+    Release(
         "2.0.128", "Nov 29, 2026",
         listOf(
             "Opening a picture or video: the page behind it no longer slides up and back while the status bar hides (#326)",
