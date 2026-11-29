@@ -142,6 +142,8 @@ import com.bennybar.luli_for_reddit.core.redditPostRoute
 import com.bennybar.luli_for_reddit.core.timeAgo
 import com.bennybar.luli_for_reddit.feature.foryou.showTuneSheet
 import com.bennybar.luli_for_reddit.feature.media.GalleryCarousel
+import com.bennybar.luli_for_reddit.feature.media.mediaSource
+import com.bennybar.luli_for_reddit.feature.media.previewAspect
 import com.bennybar.luli_for_reddit.feature.media.InlineVideo
 import com.bennybar.luli_for_reddit.feature.media.playsInline
 import com.bennybar.luli_for_reddit.feature.media.NsfwBlur
@@ -225,14 +227,18 @@ internal class PostActions(val post: Post, val nav: AppNavigator) {
         // Viewing media is engagement too (slightly stronger than a plain open).
         if (p.type != PostType.SELF) app.forYou.learner.viewMedia(p)
         when (p.type) {
-            PostType.IMAGE -> nav.openImage(p.previewUrl ?: p.url, title = p.title)
+            // It grows out of the card's picture (#319), showing the card's copy until it's in.
+            PostType.IMAGE -> nav.openImage(
+                p.previewUrl ?: p.url, title = p.title,
+                thumb = cardImg(p, app.settings.value) ?: p.thumbnailUrl, source = p.id, aspect = previewAspect(p),
+            )
             // Play reddit's mp4 variant (small, loops); else the animated .gif.
             PostType.GIF -> if (p.gifMp4Url != null) {
                 nav.openVideo(p.gifMp4Url, title = p.title, downloadUrl = p.gifMp4Url, externalUrl = p.url, gif = true)
             } else {
                 nav.openImage(p.url, title = p.title)
             }
-            PostType.GALLERY -> nav.openGallery(p.gallery, title = p.title)
+            PostType.GALLERY -> nav.openGallery(p.gallery, title = p.title, source = p.id)
             PostType.VIDEO -> nav.openPostVideo(p)
             // A link to a Reddit post (e.g. a crosspost whose original didn't load) opens in Ilay.
             // A share link (Post.shareLink) whose original didn't load is resolved on tap.
@@ -655,6 +661,7 @@ private fun BannerMedia(p: Post, a: PostActions, s: Settings, height: Dp) {
             Modifier
                 .fillMaxWidth()
                 .height(height)
+                .mediaSource(p.id, RoundedCornerShape(corner(16.dp)))
                 .clip(RoundedCornerShape(corner(16.dp)))
                 .background(cs.surfaceContainerHighest)
                 .clickable(onClick = a::openMedia),
@@ -680,6 +687,7 @@ private fun Thumb(p: Post, a: PostActions, s: Settings, size: Dp) {
     Box(
         Modifier
             .size(size)
+            .mediaSource(p.id.takeIf { !blur }, RoundedCornerShape(corner(14.dp)))
             .clip(RoundedCornerShape(corner(14.dp)))
             .background(cs.surfaceContainerHighest)
             // The thumbnail opens the media full screen, as tapping media does on the
@@ -969,6 +977,7 @@ private fun MediaPreview(p: Post, a: PostActions, s: Settings, radius: Dp = 16.d
             .padding(bottom = 4.dp)
             .fillMaxWidth()
             .aspectRatio(aspect.coerceIn(0.5f, 2.0f))
+            .mediaSource(p.id, RoundedCornerShape(corner(radius)))
             .clip(RoundedCornerShape(corner(radius)))
             .background(cs.surfaceContainerHighest)
             .clickable(onClick = a::openMedia),
@@ -1611,6 +1620,7 @@ private fun CalmMedia(p: Post, a: PostActions, s: Settings, shape: androidx.comp
                 Modifier
                     .fillMaxWidth()
                     .height(height)
+                    .mediaSource(p.id, shape)
                     .clip(shape)
                     .background(cs.surfaceContainerHighest)
                     .clickable(onClick = a::openMedia),

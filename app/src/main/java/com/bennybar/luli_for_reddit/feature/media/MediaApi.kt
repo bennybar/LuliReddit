@@ -47,7 +47,10 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -174,15 +177,18 @@ fun GalleryM3Carousel(images: List<GalleryImage>, modifier: Modifier = Modifier,
             itemSpacing = 8.dp,
             // A fling moves several images, not one: long galleries go quicker.
             flingBehavior = CarouselDefaults.multiBrowseFlingBehavior(state),
-            modifier = Modifier.fillMaxWidth().height(height),
+            // The viewer grows out of the tapped image, and shrinks back into the image it
+            // ends on if it shows, else into the carousel (#319).
+            modifier = Modifier.fillMaxWidth().height(height).mediaSource(revealKey, RoundedCornerShape(corner(28.dp))),
         ) { i ->
             var failed by remember { mutableStateOf(false) }
             Box(
                 Modifier
                     .fillMaxSize()
+                    .mediaSource(revealKey?.let { "$it#$i" }, RoundedCornerShape(corner(28.dp)), inner = { carouselItemDrawInfo.maskRect })
                     .maskClip(RoundedCornerShape(corner(28.dp)))
                     .background(cs.surfaceContainerHighest)
-                    .clickable { nav.openGallery(images, title, i) },
+                    .clickable { nav.openGallery(images, title, i, source = revealKey) },
                 contentAlignment = Alignment.Center,
             ) {
                 AsyncImage(
@@ -230,11 +236,12 @@ fun GalleryCarousel(images: List<GalleryImage>, modifier: Modifier = Modifier, t
     val pager = rememberPagerState { images.size }
     val decodeWidth = feedDecodeWidth()
     val sized = if (height != null) modifier.fillMaxWidth().height(height) else modifier.fillMaxWidth().aspectRatio(aspect)
-    Box(sized.clip(shape)) {
+    // The viewer grows out of the card's image and shrinks back into it (#319).
+    Box(sized.mediaSource(revealKey, shape).clip(shape)) {
         HorizontalPager(pager, Modifier.fillMaxSize(), key = { it }) { i ->
             var failed by remember { mutableStateOf(false) }
             Box(
-                Modifier.fillMaxSize().background(cs.surfaceContainerHighest).clickable { nav.openGallery(images, title, i) },
+                Modifier.fillMaxSize().background(cs.surfaceContainerHighest).clickable { nav.openGallery(images, title, i, source = revealKey) },
                 contentAlignment = Alignment.Center,
             ) {
                 // Gallery images are full size (often 12MP photos): decode at
@@ -394,22 +401,46 @@ fun MediaViewerHost(stack: ViewerStack) {
     LaunchedEffect(covered) { app.media.inlinePlayer.setCovered(covered) }
     for (entry in stack.entries) {
         key(entry.id) {
-            // A picture opened from its circle grows out of it and back (#287) instead of fading.
-            val grows = (entry.viewer as? MediaViewer.Image)?.from?.isNotEmpty() == true
+            // A picture opened from its circle (#287), or from its spot in a card, the post or a
+            // comment (#319), grows out of it and back instead of fading: when its spot still
+            // shows (not scrolled away) and, on close, it isn't zoomed in.
+            val growth = remember(entry.id) {
+                (entry.viewer as? MediaViewer.Image ?: entry.viewer as? MediaViewer.Gallery)?.let { Growth(it) }
+            }
+            val grows = remember(entry.id) { growth?.spot() != null }
+            val closing = entry.closing
+            val growsBack = remember(closing) { if (closing) growth?.let { !it.zoomed && it.spot() != null } == true else grows }
+            if (growth != null) {
+                // Its spot is hidden while it grows out and back (a gallery's follows its page), so
+                // the picture never shows twice; a viewer that fades leaves its spot as it is.
+                val moving = if (closing) growsBack else grows
+                LaunchedEffect(moving) {
+                    if (!moving) MediaSources.away = null
+                    else snapshotFlow { growth.page }.collect { MediaSources.away = growth.spotKey() }
+                }
+                DisposableEffect(Unit) {
+                    onDispose {
+                        MediaSources.away = null
+                        MediaSources.awayProgress = { 1f }
+                    }
+                }
+            }
             AnimatedVisibility(
                 visibleState = entry.visibility,
                 enter = if (grows) EnterTransition.None else fadeIn(tween(220)),
-                exit = if (grows) ExitTransition.None else fadeOut(tween(180)),
+                exit = if (growsBack) ExitTransition.None else fadeOut(tween(180)),
             ) {
-                val growth = if (grows) transition.animateFloat(
+                val growing = if (growth != null) transition.animateFloat(
                     transitionSpec = { tween(if (targetState == EnterExitState.Visible) 320 else 260, easing = FastOutSlowInEasing) },
                     label = "grow",
                 ) { if (it == EnterExitState.Visible) 1f else 0f } else null
+                val progress = { if (growing != null && (if (entry.closing) growsBack else grows)) growing.value else 1f }
+                if (growing != null) SideEffect { MediaSources.awayProgress = { growing.value } }
                 // Swallows touches the viewer doesn't use, so they never reach the screen beneath.
                 Box(Modifier.fillMaxSize().pointerInput(Unit) { awaitPointerEventScope { while (true) awaitPointerEvent() } }) {
                     when (val v = entry.viewer) {
-                        is MediaViewer.Image -> ImageViewer(v, progress = { growth?.value ?: 1f })
-                        is MediaViewer.Gallery -> GalleryViewer(v)
+                        is MediaViewer.Image -> ImageViewer(v, progress, growth)
+                        is MediaViewer.Gallery -> GalleryViewer(v, progress, growth)
                         is MediaViewer.Video -> VideoViewer(v)
                         is MediaViewer.Feed -> FeedMediaBrowser(v)
                     }

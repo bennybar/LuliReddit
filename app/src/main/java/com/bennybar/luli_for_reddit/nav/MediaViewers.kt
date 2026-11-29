@@ -18,12 +18,17 @@ sealed interface MediaViewer {
      * [thumb] and [from] for a community's or user's picture (#287): it grows out of its
      * circle at [from] (left, top, width, height in root pixels), showing the [thumb] the
      * circle already has until the full picture is in, and shrinks back into it on close.
+     * A post's or comment's picture grows out of its spot the same way (#319): [source] is
+     * its key in MediaSources (a comment's image is found by its address), [aspect] the
+     * picture's width / height when known.
      */
     @Serializable data class Image(
         val url: String,
         val title: String? = null,
         val thumb: String? = null,
         val from: List<Float> = emptyList(),
+        val source: String? = null,
+        val aspect: Float = 0f,
     ) : MediaViewer
 
     @Serializable data class Gallery(
@@ -32,6 +37,8 @@ sealed interface MediaViewer {
         val heights: List<Int> = emptyList(),
         val title: String? = null,
         val initialIndex: Int = 0,
+        // The gallery's key in MediaSources: it grows out of the tapped image (#319).
+        val source: String? = null,
     ) : MediaViewer
 
     @Serializable data class Video(

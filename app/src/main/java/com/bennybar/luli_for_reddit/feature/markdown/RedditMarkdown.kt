@@ -60,6 +60,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
+import com.bennybar.luli_for_reddit.feature.media.MediaSources
+import com.bennybar.luli_for_reddit.feature.media.mediaSource
 import com.bennybar.luli_for_reddit.feature.media.rememberPauseWhileScrolling
 import com.bennybar.luli_for_reddit.nav.LocalNavigator
 
@@ -293,6 +295,11 @@ private fun Block(b: MdBlock, ctx: MdContext) {
                             } else {
                                 Modifier.fillMaxWidth().heightIn(max = 400.dp)
                             },
+                        )
+                        // Its link opens it full screen, growing out of here (#319); not a GIF's.
+                        .mediaSource(
+                            MediaSources.urlKey(b.url).takeIf { !b.url.substringBefore('?').lowercase().endsWith(".gif") && "giphy" !in b.url },
+                            RoundedCornerShape(12.dp),
                         )
                         .clip(RoundedCornerShape(12.dp))
                         .clickable { ctx.onLink(b.url) },

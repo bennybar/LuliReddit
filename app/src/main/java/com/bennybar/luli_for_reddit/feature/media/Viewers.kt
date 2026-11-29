@@ -53,18 +53,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.RoundRect
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Outline
-import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.layout.positionInRoot
-import androidx.compose.ui.unit.Density
-import androidx.compose.ui.unit.LayoutDirection
-import androidx.compose.ui.util.lerp
 import coil3.memory.MemoryCache
-import kotlin.math.min
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -286,9 +277,8 @@ private fun DismissableViewer(
  * WhatsApp's (#287): round and at the circle's place and size at 0, fitted on black at 1.
  */
 @Composable
-internal fun ImageViewer(v: MediaViewer.Image, progress: () -> Float = { 1f }) {
+internal fun ImageViewer(v: MediaViewer.Image, progress: () -> Float = { 1f }, growth: Growth? = null) {
     val state = remember { DismissState() }
-    val from = v.from.takeIf { it.size == 4 }?.let { Rect(it[0], it[1], it[0] + it[2], it[1] + it[3]) }
     var origin by remember { mutableStateOf<Offset?>(null) }
     DismissableViewer(
         state,
@@ -296,33 +286,15 @@ internal fun ImageViewer(v: MediaViewer.Image, progress: () -> Float = { 1f }) {
             ZoomableImage(
                 v.url,
                 onTap = { state.showControls = !state.showControls },
-                onZoomChanged = { state.zoomed = it },
-                // The circle's own copy, until the full picture is in.
-                placeholderKey = v.thumb?.let { MemoryCache.Key(it, mapOf("still" to "1")) },
-                modifier = if (from == null) Modifier else Modifier
+                onZoomChanged = { state.zoomed = it; growth?.zoomed = it },
+                // The spot's own copy, until the full picture is in (a circle's is a still frame).
+                placeholderKey = v.thumb?.let { if (v.from.isEmpty()) MemoryCache.Key(it) else MemoryCache.Key(it, mapOf("still" to "1")) },
+                modifier = if (growth == null) Modifier else Modifier
                     .onGloballyPositioned { if (origin == null) origin = it.positionInRoot() }
                     .graphicsLayer {
                         val p = progress()
-                        val o = origin ?: return@graphicsLayer
                         if (p >= 1f) return@graphicsLayer
-                        // The picture is taken as square, fitted: d × d in the middle.
-                        val w = size.width
-                        val h = size.height
-                        val d = min(w, h)
-                        val k = lerp(from.width / d, 1f, p)
-                        scaleX = k
-                        scaleY = k
-                        translationX = (from.center.x - o.x - w / 2) * (1 - p)
-                        translationY = (from.center.y - o.y - h / 2) * (1 - p)
-                        // A circle opening up into the whole picture.
-                        val cw = lerp(d, w, p)
-                        val ch = lerp(d, h, p)
-                        val r = d / 2 * (1 - p)
-                        shape = object : Shape {
-                            override fun createOutline(size: Size, layoutDirection: LayoutDirection, density: Density) =
-                                Outline.Rounded(RoundRect(Rect(Offset((w - cw) / 2, (h - ch) / 2), Size(cw, ch)), CornerRadius(r)))
-                        }
-                        clip = true
+                        growFrom(growth.spot() ?: return@graphicsLayer, origin ?: return@graphicsLayer, p)
                     },
             )
         },
@@ -333,12 +305,16 @@ internal fun ImageViewer(v: MediaViewer.Image, progress: () -> Float = { 1f }) {
 
 /** Full-screen gallery viewer: pager + "i / n" counter. */
 @Composable
-internal fun GalleryViewer(route: MediaViewer.Gallery) {
+internal fun GalleryViewer(route: MediaViewer.Gallery, progress: () -> Float = { 1f }, growth: Growth? = null) {
     val urls = route.urls
     if (urls.isEmpty()) return
     val state = remember { DismissState() }
     val pager = rememberPagerState(initialPage = route.initialIndex.coerceIn(0, urls.size - 1)) { urls.size }
-    LaunchedEffect(pager.currentPage) { state.zoomed = false }
+    LaunchedEffect(pager.currentPage) {
+        state.zoomed = false
+        growth?.zoomed = false
+        growth?.page = pager.currentPage
+    }
     DismissableViewer(
         state,
         content = {
@@ -346,7 +322,16 @@ internal fun GalleryViewer(route: MediaViewer.Gallery) {
                 ZoomableImage(
                     urls[i],
                     onTap = { state.showControls = !state.showControls },
-                    onZoomChanged = { if (i == pager.currentPage) state.zoomed = it },
+                    onZoomChanged = { if (i == pager.currentPage) { state.zoomed = it; growth?.zoomed = it } },
+                    // The card's copy of it, until the full image is in (#319).
+                    placeholderKey = if (route.source != null) MemoryCache.Key(urls[i]) else null,
+                    // The page shown grows out of its spot in the card and back into it (#319).
+                    modifier = if (growth == null) Modifier else Modifier.graphicsLayer {
+                        val p = progress()
+                        if (p >= 1f || i != pager.currentPage) return@graphicsLayer
+                        // The viewer fills the window, so the page sits at the root's origin.
+                        growFrom(growth.spot() ?: return@graphicsLayer, Offset.Zero, p)
+                    },
                 )
             }
         },
@@ -361,5 +346,6 @@ internal fun GalleryViewer(route: MediaViewer.Gallery) {
                 enabled = enabled,
             )
         },
+        progress = progress,
     )
 }
