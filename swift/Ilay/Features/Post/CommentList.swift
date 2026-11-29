@@ -99,6 +99,12 @@ private final class CommentCell: UICollectionViewListCell {
     private var dark = false
     private var first = false
     private var last = false
+    /// Swiped (#331): the row's slice of its thread comes loose, a card of its own with a
+    /// small gap above and below, so it slides out whole; it re-joins when the swipe closes.
+    private var detached = false
+    /// The next layout animates (the slice coming loose or re-joining).
+    private var animateLayout = false
+    private static let detachGap: CGFloat = 4
     private var guides: [CALayer] = []
     /// Settings → Mark what you voted on (#122): the vote's colour glowing softly
     /// from the row's top corner on the end side, gone by its bottom edge...
@@ -133,6 +139,21 @@ private final class CommentCell: UICollectionViewListCell {
 
     required init?(coder: NSCoder) { fatalError() }
 
+    override func updateConfiguration(using state: UICellConfigurationState) {
+        super.updateConfiguration(using: state)
+        let loose = calm && state.isSwiped
+        guard loose != detached else { return }
+        detached = loose
+        animateLayout = true
+        setNeedsLayout()
+        layoutIfNeeded()
+    }
+
+    override func prepareForReuse() {
+        super.prepareForReuse()
+        detached = false
+    }
+
     func apply(_ row: CommentRowModel, _ env: ThreadRowEnv, voteColor: UIColor?, accent: UIColor) {
         calm = env.calm
         dark = env.dark
@@ -143,10 +164,6 @@ private final class CommentCell: UICollectionViewListCell {
         card.isHidden = !env.calm
         highlight.isHidden = !env.calm || !row.highlighted
         highlight.backgroundColor = accent.withAlphaComponent(0.16)
-        var corners: CACornerMask = []
-        if row.first { corners.formUnion([.layerMinXMinYCorner, .layerMaxXMinYCorner]) }
-        if row.last { corners.formUnion([.layerMinXMaxYCorner, .layerMaxXMaxYCorner]) }
-        highlight.layer.maskedCorners = corners
         let shown = env.calm ? min(max(row.comment.depth, 0), 8) : 0
         while guides.count < shown {
             let l = CALayer()
@@ -261,21 +278,35 @@ private final class CommentCell: UICollectionViewListCell {
         let rtl = effectiveUserInterfaceLayoutDirection == .rightToLeft
         let width: CGFloat = 2
         // 12 side margin, and the 10 gap to the next thread under its last row.
-        let cardFrame = CGRect(x: 12, y: 0, width: max(bounds.width - 24, 0), height: max(bounds.height - (last ? 10 : 0), 0))
+        let rowCard = CGRect(x: 12, y: 0, width: max(bounds.width - 24, 0), height: max(bounds.height - (last ? 10 : 0), 0))
+        // Swiped (#331): a card of its own, its joined edges pulled in to open a gap.
+        let gapTop = detached && !first ? Self.detachGap : 0
+        let gapBottom = detached && !last ? Self.detachGap : 0
+        let cardFrame = CGRect(x: rowCard.minX, y: gapTop, width: rowCard.width, height: max(rowCard.height - gapTop - gapBottom, 0))
+        let (roundTop, roundBottom) = (first || detached, last || detached)
         let top = 8 + (first ? 5 : 0) as CGFloat
-        let bottom = cardFrame.maxY - (last ? 5 : 0) - 2
+        let bottom = rowCard.maxY - (last ? 5 : 0) - 2
         CATransaction.begin()
-        CATransaction.setDisableActions(true)
+        if animateLayout {
+            animateLayout = false
+            CATransaction.setAnimationDuration(0.2)
+        } else {
+            CATransaction.setDisableActions(true)
+        }
         highlight.frame = cardFrame
+        var cardCorners: CACornerMask = []
+        if roundTop { cardCorners.formUnion([.layerMinXMinYCorner, .layerMaxXMinYCorner]) }
+        if roundBottom { cardCorners.formUnion([.layerMinXMaxYCorner, .layerMaxXMaxYCorner]) }
+        highlight.layer.maskedCorners = cardCorners
         if calm, cardFrame.width > 0, cardFrame.height > 0 {
-            let (image, stretchLine) = Self.piece(width: cardFrame.width, height: cardFrame.height, first: first, last: last,
+            let (image, stretchLine) = Self.piece(width: cardFrame.width, height: cardFrame.height, first: roundTop, last: roundBottom,
                                                   dark: dark, scale: max(traitCollection.displayScale, 1), radius: radius)
             let imageHeight = CGFloat(image.height) / max(traitCollection.displayScale, 1)
             card.contents = image
             card.contentsScale = max(traitCollection.displayScale, 1)
             card.contentsCenter = stretchLine.map { CGRect(x: 0, y: $0 / imageHeight, width: 1, height: 1 / imageHeight) } ?? CGRect(x: 0, y: 0, width: 1, height: 1)
-            card.frame = CGRect(x: cardFrame.minX - Self.pad, y: first ? -Self.pad : 0, width: cardFrame.width + Self.pad * 2,
-                                height: cardFrame.height + (first ? Self.pad : 0) + (last ? Self.padBottom : 0))
+            card.frame = CGRect(x: cardFrame.minX - Self.pad, y: cardFrame.minY - (roundTop ? Self.pad : 0), width: cardFrame.width + Self.pad * 2,
+                                height: cardFrame.height + (roundTop ? Self.pad : 0) + (roundBottom ? Self.padBottom : 0))
         }
         // One line per ancestor, joined row to row, with round ends only where it starts (its
         // first reply) and stops (the last one under it) (#166).
@@ -284,7 +315,7 @@ private final class CommentCell: UICollectionViewListCell {
             let x = 12 + calmRailStep * CGFloat(i + 1) - rail / 2
             // Past the row's edge where it carries on, so its rounded corners don't notch the join.
             let y0 = prevDepth <= i ? (first ? 5 : 0) + inset : -rail
-            let y1 = nextDepth <= i ? cardFrame.maxY - (last ? 5 : 0) - inset : bounds.height + rail
+            let y1 = nextDepth <= i ? rowCard.maxY - (last ? 5 : 0) - inset : bounds.height + rail
             guides[i].frame = CGRect(x: rtl ? bounds.width - x - rail : x, y: y0, width: rail, height: max(y1 - y0, 0))
             guides[i].cornerRadius = rail / 2
         }
@@ -292,10 +323,7 @@ private final class CommentCell: UICollectionViewListCell {
         let glow = calm ? cardFrame : bounds
         voteEdge.frame = glow
         voteEdge.cornerRadius = calm ? radius : 0
-        var glowCorners: CACornerMask = []
-        if first { glowCorners.formUnion([.layerMinXMinYCorner, .layerMaxXMinYCorner]) }
-        if last { glowCorners.formUnion([.layerMinXMaxYCorner, .layerMaxXMaxYCorner]) }
-        voteEdge.maskedCorners = glowCorners
+        voteEdge.maskedCorners = cardCorners
         if glow.width > 0, glow.height > 0 {
             let r = max(min(glow.height, glow.width * 0.9), 1)
             voteEdge.startPoint = CGPoint(x: rtl ? 0 : 1, y: 0)
