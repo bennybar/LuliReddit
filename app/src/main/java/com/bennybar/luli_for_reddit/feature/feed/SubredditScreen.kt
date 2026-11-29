@@ -67,7 +67,7 @@ import com.bennybar.luli_for_reddit.feature.media.opensPicture
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.offset
-import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.statusBarsIgnoringVisibility
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -423,6 +423,7 @@ private val BIG_PICTURE = 112.dp
  * with the name under it, both sliding into the bar the same way. [trailing] is the + / ✓
  * by the name (enabled while it shows); [onName] puts a ▾ after the name (your accounts).
  */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 internal fun BannerHeaderBar(
     state: CollapsingTitle,
@@ -439,7 +440,9 @@ internal fun BannerHeaderBar(
     val cs = MaterialTheme.colorScheme
     val p = state.progress
     val centered = band == null
-    val top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+    // The status bar's height even while a media viewer hides it: the header mustn't move
+    // under the viewer, or a picture closing back into it lands in the wrong place (#318).
+    val top = WindowInsets.statusBarsIgnoringVisibility.asPaddingValues().calculateTopPadding()
     // A light banner gets dark icons, on it and in the status bar (#268); a picture's
     // lightness is known once it's loaded, the band's until then.
     var imageLight by remember(bannerUrl) { mutableStateOf<Boolean?>(null) }

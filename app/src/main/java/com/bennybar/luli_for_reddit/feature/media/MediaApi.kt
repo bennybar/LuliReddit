@@ -134,6 +134,9 @@ suspend fun openPostVideo(nav: AppNavigator, post: Post) {
         if (hd != null) {
             src = hd
             download = hd
+        } else {
+            // Say so, rather than leave it looking like the sound is broken (#323).
+            nav.showSnackbar("Couldn't reach RedGifs, so this is Reddit's copy, which has no sound")
         }
     }
     nav.openVideo(src, title = post.title, downloadUrl = download, externalUrl = post.url)
@@ -356,10 +359,22 @@ private fun MediaCover(label: String, labelModifier: Modifier = Modifier, onReve
 /**
  * Feed video: autoplays (muted unless Autoplay with sound) + looping while visible, pauses off-screen; tap = viewer.
  * [page] is the post's link: a RedGifs one plays RedGifs' own file, with sound (#310).
+ * [silent]: a GIF's mp4, which has no sound, so no mute button (#323).
  */
 @Composable
-fun InlineVideo(url: String, height: Dp, onTap: () -> Unit, modifier: Modifier = Modifier, poster: String? = null, page: String? = null) =
-    InlineVideoImpl(url, height, onTap, modifier, poster, page)
+fun InlineVideo(url: String, height: Dp, onTap: () -> Unit, modifier: Modifier = Modifier, poster: String? = null, page: String? = null, silent: Boolean = false) =
+    InlineVideoImpl(url, height, onTap, modifier, poster, page, silent)
+
+/**
+ * Whether [p] plays in its card by itself (with autoplay on and not blurred): a video
+ * Ilay can play, or a GIF through Reddit's mp4 of it. A GIF used to show one still
+ * frame until tapped (#323).
+ */
+fun playsInline(p: Post): Boolean = when (p.type) {
+    PostType.VIDEO -> !isExternalVideo(p)
+    PostType.GIF -> p.gifMp4Url != null
+    else -> false
+}
 
 /**
  * The open media viewers, drawn over the current screen with a transparent

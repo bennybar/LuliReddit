@@ -143,6 +143,7 @@ import com.bennybar.luli_for_reddit.core.timeAgo
 import com.bennybar.luli_for_reddit.feature.foryou.showTuneSheet
 import com.bennybar.luli_for_reddit.feature.media.GalleryCarousel
 import com.bennybar.luli_for_reddit.feature.media.InlineVideo
+import com.bennybar.luli_for_reddit.feature.media.playsInline
 import com.bennybar.luli_for_reddit.feature.media.NsfwBlur
 import com.bennybar.luli_for_reddit.feature.media.postVideoUrl
 import com.bennybar.luli_for_reddit.feature.media.autoplayNow
@@ -638,12 +639,12 @@ private fun BannerMedia(p: Post, a: PostActions, s: Settings, height: Dp) {
     }
     val url = feedImageUrl(p, s)
     // Inline autoplay for videos (when enabled and not NSFW-blurred).
-    if (p.type == PostType.VIDEO && !blur && autoplayNow(s) && !isExternalVideo(p)) {
+    if (playsInline(p) && !blur && autoplayNow(s)) {
         val vurl = postVideoUrl(p)
         if (vurl.isNotEmpty() && !vurl.lowercase().endsWith(".gif")) {
             Box(Modifier.padding(bottom = 4.dp).clip(RoundedCornerShape(corner(16.dp)))) {
                 androidx.compose.runtime.key(p.id) {
-                    InlineVideo(vurl, height = height, onTap = a::openMedia, poster = url, page = p.url)
+                    InlineVideo(vurl, height = height, onTap = a::openMedia, poster = url, page = p.url, silent = p.type == PostType.GIF)
                 }
             }
             return
@@ -952,12 +953,12 @@ private fun MediaPreview(p: Post, a: PostActions, s: Settings, radius: Dp = 16.d
     val aspect = if (w != null && h != null && h > 0) w.toFloat() / h else 16f / 9f
     // Inline autoplay for videos (when enabled and not NSFW-blurred), as in
     // the Cards and Calm layouts — Default only ever showed the poster.
-    if (p.type == PostType.VIDEO && !blurOf(p, s) && autoplayNow(s) && !isExternalVideo(p)) {
+    if (playsInline(p) && !blurOf(p, s) && autoplayNow(s)) {
         val vurl = postVideoUrl(p)
         if (vurl.isNotEmpty() && !vurl.lowercase().endsWith(".gif")) {
             BoxWithConstraints(Modifier.padding(bottom = 4.dp).fillMaxWidth().clip(RoundedCornerShape(corner(radius)))) {
                 androidx.compose.runtime.key(p.id) {
-                    InlineVideo(vurl, height = maxWidth / aspect.coerceIn(0.5f, 2.0f), onTap = a::openMedia, poster = url, page = p.url)
+                    InlineVideo(vurl, height = maxWidth / aspect.coerceIn(0.5f, 2.0f), onTap = a::openMedia, poster = url, page = p.url, silent = p.type == PostType.GIF)
                 }
             }
             return
@@ -1594,12 +1595,12 @@ private fun CalmMedia(p: Post, a: PostActions, s: Settings, shape: androidx.comp
         }
         val url = feedImageUrl(p, s)
         // Inline autoplay for videos (when enabled and not NSFW-blurred).
-        if (p.type == PostType.VIDEO && !blur && autoplayNow(s) && !isExternalVideo(p)) {
+        if (playsInline(p) && !blur && autoplayNow(s)) {
             val vurl = postVideoUrl(p)
             if (vurl.isNotEmpty() && !vurl.lowercase().endsWith(".gif")) {
                 Box(Modifier.clip(shape)) {
                     androidx.compose.runtime.key(p.id) {
-                        InlineVideo(vurl, height = height, onTap = a::openMedia, poster = url, page = p.url)
+                        InlineVideo(vurl, height = height, onTap = a::openMedia, poster = url, page = p.url, silent = p.type == PostType.GIF)
                     }
                 }
                 return@BoxWithConstraints

@@ -313,8 +313,8 @@ struct PostRow: Identifiable, Equatable {
             }
             return .gallery(carouselHeight: nil, height: own)
         }
-        // Inline autoplay for videos (when enabled and not NSFW-blurred).
-        if p.type == .video, !blur, c.autoplayMedia, !isExternalVideo(p) {
+        // Inline autoplay for videos and GIFs (when enabled and not NSFW-blurred).
+        if playsInline(p), !blur, c.autoplayMedia {
             let url = postVideoUrl(p)
             if !url.isEmpty, !url.lowercased().hasSuffix(".gif") {
                 return .video(url: url, poster: img, height: height)
