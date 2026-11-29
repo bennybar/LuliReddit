@@ -2,7 +2,7 @@ import Foundation
 import Observation
 import UserNotifications
 
-/// One inbox tab's list (`where` = inbox | unread | messages | sent).
+/// One inbox tab's list (`where` = inbox | unread | mentions | messages).
 struct InboxTabState {
     var items: [InboxItem] = []
     var after: String? = nil
@@ -39,7 +39,7 @@ struct UnreadItem: Equatable, Sendable {
 @MainActor @Observable
 final class InboxModule: UserScoped {
     /// Reddit's lists the Inbox chips show (#246): mentions has a list of its own.
-    static let tabs = [(label: "All", key: "inbox"), (label: "Unread", key: "unread"), (label: "Mentions", key: "mentions"), (label: "Messages", key: "messages"), (label: "Sent", key: "sent")]
+    static let tabs = [(label: "All", key: "inbox"), (label: "Unread", key: "unread"), (label: "Mentions", key: "mentions"), (label: "Messages", key: "messages")]
 
     /// Mirrors the Settings flag (same prefs key as the Flutter build).
     static let notifyInboxPref = "notifyInbox"

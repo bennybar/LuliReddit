@@ -336,8 +336,9 @@ fun InboxScreen(reselect: Int, selected: Boolean = true, /** A page of its own (
 private data class InboxPage(val label: String, val where: String, val kinds: Set<InboxKind>? = null)
 
 /**
- * All, Unread, Replies, Mentions, Messages, Sent. Replies are All's comment and post
+ * All, Unread, Replies, Mentions, Messages. Replies are All's comment and post
  * replies (Reddit lists those two apart); Mentions are Reddit's own list of them.
+ * No Sent (#340): Messages' chats already show what you sent, with the replies.
  */
 private val INBOX_PAGES = listOf(
     InboxPage("All", "inbox"),
@@ -345,7 +346,6 @@ private val INBOX_PAGES = listOf(
     InboxPage("Replies", "inbox", setOf(InboxKind.COMMENT_REPLY, InboxKind.POST_REPLY)),
     InboxPage("Mentions", "mentions"),
     InboxPage("Messages", "messages"),
-    InboxPage("Sent", "sent"),
 )
 
 /** The chips, the one picked kept in view as you swipe between them. */
@@ -564,7 +564,7 @@ private fun InboxRow(item: InboxItem, icons: Map<String, String>, me: String, on
     val cs = MaterialTheme.colorScheme
     val bg = if (item.isNew) cs.secondaryContainer else cs.surfaceContainerLow
     val mine = isMine(item, me)
-    // Yours (Sent): the person or subreddit it went to.
+    // Yours: the person or subreddit it went to.
     val toSub = mine && item.dest?.startsWith("#") == true
     val who = if (mine) item.dest?.removePrefix("#") ?: item.author else item.author
     LaunchedEffect(item.fullname) { if (!mine) app.authorAvatars.want(item.author, item.authorFullname) }

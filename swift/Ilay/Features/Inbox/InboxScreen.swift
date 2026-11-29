@@ -10,16 +10,16 @@ private struct InboxPage: Hashable {
     var kinds: Set<InboxKind>? = nil
 }
 
-/// All, Unread, Replies, Mentions, Messages, Sent: what were the tabs and, under All, a
+/// All, Unread, Replies, Mentions, Messages: what were the tabs and, under All, a
 /// filter menu ("Messages" was in both). Replies are All's comment and post replies
 /// (Reddit lists those two apart); Mentions are Reddit's own list of them.
+/// No Sent (#340): Messages' chats already show what you sent, with the replies.
 private let inboxPages = [
     InboxPage(label: "All", place: "inbox"),
     InboxPage(label: "Unread", place: "unread"),
     InboxPage(label: "Replies", place: "inbox", kinds: [.commentReply, .postReply]),
     InboxPage(label: "Mentions", place: "mentions"),
     InboxPage(label: "Messages", place: "messages"),
-    InboxPage(label: "Sent", place: "sent"),
 ]
 
 /// The Inbox tab. Re-tapping it scrolls the current list to top (`nav.tabReselect[2]`).
@@ -413,7 +413,7 @@ private struct InboxRow: View {
 
     var body: some View {
         let mine = isMine(item, me: me)
-        // Yours (Sent): the person or subreddit it went to.
+        // Yours: the person or subreddit it went to.
         let toSub = mine && item.dest?.hasPrefix("#") == true
         let who = mine ? (item.dest?.removePrefix("#") ?? item.author) : item.author
         let action: String =
