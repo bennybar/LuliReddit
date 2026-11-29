@@ -12,6 +12,10 @@ struct Release: Identifiable {
 /// 2.0 (the native app, with Reddit Home). Add the new release at the top
 /// with every release.
 let CHANGELOG = [
+    Release(version: "2.0.131", date: "Nov 29, 2026", highlights: [
+        "Calm comments: while a swiped comment is out, the pieces of its thread above and below round their corners (#339)",
+        "Quote: in a comment's Select text, select some and tap Quote to start a reply with it quoted (#337)",
+    ]),
     Release(version: "2.0.129", date: "Nov 29, 2026", highlights: [
         "Calm comments: a swiped comment becomes its own card, coming loose from its thread, then joins back in (#331)",
     ]),

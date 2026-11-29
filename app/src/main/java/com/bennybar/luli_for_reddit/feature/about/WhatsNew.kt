@@ -47,6 +47,14 @@ class Release(val version: String, val date: String, val highlights: List<String
  */
 val CHANGELOG = listOf(
     Release(
+        "2.0.131", "Nov 29, 2026",
+        listOf(
+            "Swiping a comment or post no longer scrolls the page when your finger drifts up or down (#338)",
+            "Calm comments: a swiped comment snaps back into its thread much faster, and the pieces above and below round their corners while it's out (#339)",
+            "Quote: select text in a comment or the post and tap Quote to start a reply with it quoted (#337)",
+        ),
+    ),
+    Release(
         "2.0.130", "Nov 29, 2026",
         listOf(
             "Search and Profile tabs now match: the same rounded indicator that bounces between tabs, a light divider, and only the picked tab in your accent colour (#335)",
