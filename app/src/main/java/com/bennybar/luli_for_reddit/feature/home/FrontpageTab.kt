@@ -2,14 +2,19 @@ package com.bennybar.luli_for_reddit.feature.home
 
 import androidx.compose.runtime.mutableStateOf
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
 import androidx.compose.runtime.key
 import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.compose.material.icons.rounded.Home
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ModalBottomSheet
 import com.bennybar.luli_for_reddit.feature.feed.Async
-import com.bennybar.luli_for_reddit.feature.feed.FeedChip
+import com.bennybar.luli_for_reddit.feature.feed.MenuGroup
+import com.bennybar.luli_for_reddit.feature.feed.MenuLabel
+import com.bennybar.luli_for_reddit.feature.feed.TapGuard
 import com.bennybar.luli_for_reddit.feature.feed.owner
+import com.bennybar.luli_for_reddit.model.SubredditIcons
+import com.bennybar.luli_for_reddit.ui.Overlays
 import com.bennybar.luli_for_reddit.model.Multireddit
 import com.bennybar.luli_for_reddit.model.Subreddit
 import com.bennybar.luli_for_reddit.ui.subredditName
@@ -132,8 +137,8 @@ internal fun FrontpageTab(selected: Boolean) {
     val expandable = settings.topBarMode == TopBarMode.EXPANDABLE
 
     // Settings › Feed › Favorites on Home (#311): your favorite custom feeds and communities
-    // as a second row of chips. One shows here in place of the feed, which keeps its place
-    // for when you come back to it (its own chip, or Back).
+    // in a picker under the title's ▾ (#333; was a second row of chips). One shows here in
+    // place of the feed, which keeps its place for when you come back to it (its own row, or Back).
     val signedIn = username.isNotEmpty() && app.session.session?.anonymous == false
     val favorites = if (settings.favoritesOnHome && signedIn) rememberHomeFavorites() else emptyList()
     var favKey by rememberSaveable(username) { mutableStateOf<String?>(null) }
@@ -148,6 +153,10 @@ internal fun FrontpageTab(selected: Boolean) {
     val listState = if (fav == null) homeListState else key(fav.key) { rememberFeedListState() }
     BackHandler(enabled = selected && fav != null) { favKey = null }
     val scope = rememberCoroutineScope()
+    // The title's ▾ (#333): Home or one of the favorites; "" from the sheet is Home.
+    val pickFeed: (() -> Unit)? = if (favorites.isEmpty()) null else ({
+        scope.launch { showFavoritesSheet(mainTitle, favorites, fav?.key)?.let { favKey = it.ifEmpty { null } } }
+    })
     val bar = rememberHidingBar(listState)
 
     val fab = rememberFabScroll()
@@ -179,11 +188,32 @@ internal fun FrontpageTab(selected: Boolean) {
             Modifier.fillMaxWidth().padding(start = 16.dp, top = 8.dp, end = 16.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(
-                title,
-                style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.ExtraBold,
-            )
+            if (pickFeed == null) {
+                Text(
+                    title,
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.ExtraBold,
+                )
+            } else {
+                // The title with a ▾, as Profile's name (#144): Home or a favorite (#333).
+                Row(
+                    Modifier
+                        .weight(1f, fill = false)
+                        .clip(RoundedCornerShape(8.dp))
+                        .clickable(onClickLabel = "Choose what Home shows", onClick = pickFeed),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        title,
+                        Modifier.weight(1f, fill = false),
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.ExtraBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Icon(Icons.Rounded.KeyboardArrowDown, null, tint = cs.onSurfaceVariant)
+                }
+            }
             if (fav == null && !homeOn && forYou) {
                 Spacer(Modifier.width(8.dp))
                 Text(
@@ -216,9 +246,6 @@ internal fun FrontpageTab(selected: Boolean) {
             // Right under the bar when it's fully out, off the top when it's gone.
             floatingChipsY = if (!settings.floatingChips) null else bar::chipsY,
             onFloatingChipsHeight = { bar.chipsHeight = it },
-            feedRow = if (favorites.isEmpty()) null else { outline ->
-                FavoritesRow(mainTitle, favorites, fav?.key, outline) { favKey = it }
-            },
         ) }
         if (expandable) HidingTopBar(bar, Modifier.statusBarsPadding()) {
             CollapsingTitleBar(
@@ -228,6 +255,7 @@ internal fun FrontpageTab(selected: Boolean) {
                 hasNavigation = LocalSideBar.current != null,
                 underStatusBar = false,
                 navigation = { SideBarButton() },
+                onTitleClick = pickFeed,
             ) {
                 IconButton(onClick = { nav.push(Route.Search()) }, modifier = searchSource) { Icon(SearchIcon, "Search") }
                 IconButton(onClick = { showFloatingToolbar(nav, username, { openMediaBrowser(nav, feedKey, listState) }) }) {
@@ -583,14 +611,14 @@ private fun blendSubtitle(state: com.bennybar.luli_for_reddit.feature.foryou.Red
     null -> "Your Reddit Home + For You · Beta"
 }
 
-/** One of Home's favorites (#311): a custom feed or a community, and its feed key. */
+/** One of Home's favorites (#311): a custom feed or a community, its feed key and picture. */
 @androidx.compose.runtime.Immutable
-internal data class HomeFavorite(val key: String, val name: String, val multi: Boolean)
+internal data class HomeFavorite(val key: String, val name: String, val multi: Boolean, val icon: String? = null)
 
-/** Your favorite custom feeds, then your favorite communities (not profiles), for Home's row (#311). */
+/** Your favorite custom feeds, then your favorite communities (not profiles), for Home's picker (#311, #333). */
 internal fun homeFavorites(multis: List<Multireddit>, subs: List<Subreddit>, owner: (Multireddit) -> String): List<HomeFavorite> =
-    multis.filter { it.isFavorited }.map { HomeFavorite("m::${owner(it)}::${it.name}", it.displayName, multi = true) } +
-        subs.filter { it.userHasFavorited && !it.name.startsWith("u_") }.map { HomeFavorite(it.name, it.name, multi = false) }
+    multis.filter { it.isFavorited }.map { HomeFavorite("m::${owner(it)}::${it.name}", it.displayName, multi = true, icon = it.iconUrl) } +
+        subs.filter { it.userHasFavorited && !it.name.startsWith("u_") }.map { HomeFavorite(it.name, it.name, multi = false, icon = it.iconUrl) }
 
 private fun favoriteLabel(f: HomeFavorite): String = if (f.multi) f.name else subredditName("r/${f.name}")
 
@@ -614,15 +642,37 @@ private fun rememberHomeFavorites(): List<HomeFavorite> {
     }
 }
 
-/** Home's second row (#311): the feed itself, then each favorite. */
-@Composable
-private fun FavoritesRow(mainTitle: String, favorites: List<HomeFavorite>, selected: String?, outline: Float, onPick: (String?) -> Unit) {
-    LazyRow(
-        Modifier.fillMaxWidth().padding(bottom = 8.dp),
-        contentPadding = PaddingValues(horizontal = 6.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        item(key = "") { FeedChip(mainTitle, selected == null, outline) { onPick(null) } }
-        items(favorites, key = { it.key }) { f -> FeedChip(favoriteLabel(f), f.key == selected, outline) { onPick(f.key) } }
+/**
+ * The title's picker (#333, was a second row of chips): the feed itself, then each favorite,
+ * the one shown tinted, as Profile's accounts (#144). Returns the pick's key ("" for the
+ * feed), or null when dismissed.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+private suspend fun showFavoritesSheet(mainTitle: String, favorites: List<HomeFavorite>, selected: String?): String? =
+    Overlays.show { done ->
+        val cs = MaterialTheme.colorScheme
+        ModalBottomSheet(onDismissRequest = { done(null) }) {
+            TapGuard {
+                Column(Modifier.navigationBarsPadding()) {
+                    MenuLabel("Show on Home")
+                    MenuGroup {
+                        item(mainTitle, Icons.Rounded.Home, selected = selected == null) { done("") }
+                        for (f in favorites) {
+                            item(
+                                favoriteLabel(f),
+                                selected = f.key == selected,
+                                leading = {
+                                    LetterAvatar(
+                                        f.name, 36.dp, cs.secondaryContainer, cs.onSecondaryContainer,
+                                        imageUrl = f.icon ?: if (f.multi) null else SubredditIcons.icon(f.name),
+                                        fontSize = 15.sp,
+                                    )
+                                },
+                            ) { done(f.key) }
+                        }
+                    }
+                    Spacer(Modifier.height(8.dp))
+                }
+            }
+        }
     }
-}

@@ -7,6 +7,13 @@ import com.bennybar.luli_for_reddit.settings.TopBarMode
 import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material3.Icon
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -202,6 +209,8 @@ fun CollapsingTitleBar(
     hasNavigation: Boolean,
     underStatusBar: Boolean = true,
     navigation: @Composable () -> Unit = {},
+    /** Set: the title gets a ▾ and opens a picker (Home's favorites, #333). */
+    onTitleClick: (() -> Unit)? = null,
     actions: @Composable RowScope.() -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
@@ -226,15 +235,37 @@ fun CollapsingTitleBar(
                 // Clear of the row's buttons once small (the scale shrinks this too).
                 .widthIn(max = lerp(360.dp, 260.dp / SMALL, p)),
         ) {
-            Text(
-                title,
-                style = MaterialTheme.typography.headlineLarge,
-                fontSize = 32.sp,
-                lineHeight = 40.sp,
-                fontWeight = FontWeight.ExtraBold,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
+            if (onTitleClick == null) {
+                Text(
+                    title,
+                    style = MaterialTheme.typography.headlineLarge,
+                    fontSize = 32.sp,
+                    lineHeight = 40.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            } else {
+                // The title with a ▾, as Profile's name (#144): it opens the picker.
+                Row(
+                    Modifier
+                        .clip(RoundedCornerShape(8.dp))
+                        .clickable(onClickLabel = "Choose what Home shows", onClick = onTitleClick),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        title,
+                        Modifier.weight(1f, fill = false),
+                        style = MaterialTheme.typography.headlineLarge,
+                        fontSize = 32.sp,
+                        lineHeight = 40.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Icon(Icons.Rounded.KeyboardArrowDown, null, Modifier.size(32.dp), tint = cs.onSurfaceVariant)
+                }
+            }
             if (subtitle != null) {
                 Text(
                     subtitle,
