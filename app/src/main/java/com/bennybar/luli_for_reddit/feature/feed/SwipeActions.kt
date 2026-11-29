@@ -9,7 +9,6 @@ import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.gestures.horizontalDrag
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.PaddingValues
@@ -40,6 +39,7 @@ import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.PointerInputChange
 import androidx.compose.ui.input.pointer.PointerInputScope
+import androidx.compose.ui.input.pointer.changedToUpIgnoreConsumed
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.platform.LocalDensity
@@ -141,8 +141,23 @@ internal suspend fun PointerInputScope.detectSwipeDrags(
     change.consume()
     onDragStart()
     onDrag(change, total.x * (1 - slop / total.getDistance()))
-    val ended = horizontalDrag(change.id) { onDrag(it, it.positionChange().x) }
-    if (ended) onDragEnd() else onDragCancel()
+    // From here the row owns every event of this finger until it lifts, not only the sideways
+    // ones (#338). A move left unconsumed (straight up or down, which horizontalDrag skips) let
+    // the list pick the gesture back up: it scrolled by all the finger had drifted since it
+    // touched down, and flung on release, so the page jumped mid-swipe.
+    val id = change.id
+    while (true) {
+        val next = awaitPointerEvent().changes.firstOrNull { it.id == id }
+        when {
+            next == null -> { onDragCancel(); return@awaitEachGesture }
+            next.changedToUpIgnoreConsumed() -> { next.consume(); onDragEnd(); return@awaitEachGesture }
+            // Taken by something inside the row, as horizontalDrag would stop.
+            next.isConsumed -> { onDragCancel(); return@awaitEachGesture }
+        }
+        val dx = next!!.positionChange().x
+        if (dx != 0f) onDrag(next, dx)
+        next.consume()
+    }
 }
 
 /**
