@@ -122,10 +122,14 @@ fun keepStatusBarSpace(content: View) {
     )
 }
 
+// Always the bar's full height, not only once it's hidden: while it slides away (or back)
+// it still counts as visible with a shrinking (growing) height, and the page followed it
+// up during the picture's grow, then snapped back down when it was gone (#326).
 private fun WindowInsetsCompat.withStatusBarShown(): WindowInsetsCompat {
     val bar = WindowInsetsCompat.Type.statusBars()
-    if (isVisible(bar)) return this
-    return WindowInsetsCompat.Builder(this).setInsets(bar, getInsetsIgnoringVisibility(bar)).setVisible(bar, true).build()
+    val full = getInsetsIgnoringVisibility(bar)
+    if (isVisible(bar) && getInsets(bar) == full) return this
+    return WindowInsetsCompat.Builder(this).setInsets(bar, full).setVisible(bar, true).build()
 }
 
 /** Opens [url] in another app (browser / Reddit / player), not a Custom Tab. */
