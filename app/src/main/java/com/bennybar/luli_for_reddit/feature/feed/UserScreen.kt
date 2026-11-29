@@ -78,6 +78,7 @@ import com.bennybar.luli_for_reddit.data.PostSort
 import com.bennybar.luli_for_reddit.data.TopTime
 import kotlin.math.roundToInt
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -219,16 +220,19 @@ fun UserProfileBody(
     val isSelf = me.isNotEmpty() && me.equals(username, ignoreCase = true)
     val repo = app.repository
 
+    // Your Saved tab can be turned off: Saved has its own page too (#330).
+    val savedInProfile = app.settings.state.collectAsStateWithLifecycle().value.savedInProfile
     val tabs = buildList {
         add("Posts")
         add("Comments")
         if (isSelf) {
-            add("Saved")
+            if (savedInProfile) add("Saved")
             add("Upvoted")
             add("Downvoted")
         }
     }
-    val pager = rememberPagerState { tabs.size }
+    // A new tab list (the Saved tab turned on or off) starts again on the first tab.
+    val pager = key(tabs.size) { rememberPagerState { tabs.size } }
     // Your own lists reload on every return from a post (scores and votes
     // you just changed); others' after the usual five minutes.
     val staleAfter = if (isSelf) 30_000L else 5 * 60_000L

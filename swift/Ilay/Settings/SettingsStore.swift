@@ -141,6 +141,7 @@ final class SettingsStore {
         }
         s.navLabels = b("navLabels", s.navLabels)
         s.inboxInProfile = b("inboxInProfile", s.inboxInProfile)
+        s.savedInProfile = b("savedInProfile", s.savedInProfile)
         s.navStyle = min(max(p.getInt("navStyle") ?? s.navStyle, 0), 2)
         s.navOutline = b("navOutline", s.navOutline)
         s.backScrollsToTop = b("backScrollsToTop", s.backScrollsToTop)
@@ -352,6 +353,7 @@ final class SettingsStore {
 
     func setNavLabels(_ v: Bool) { p.setBool("navLabels", v); set { $0.navLabels = v } }
     func setInboxInProfile(_ v: Bool) { p.setBool("inboxInProfile", v); set { $0.inboxInProfile = v } }
+    func setSavedInProfile(_ v: Bool) { p.setBool("savedInProfile", v); set { $0.savedInProfile = v } }
     func setNavStyle(_ v: Int) { p.setInt("navStyle", v); set { $0.navStyle = v } }
     func setNavOutline(_ v: Bool) { p.setBool("navOutline", v); set { $0.navOutline = v } }
     func setBackScrollsToTop(_ v: Bool) { p.setBool("backScrollsToTop", v); set { $0.backScrollsToTop = v } }

@@ -375,6 +375,7 @@ struct Settings: Equatable, Sendable {
     var cornerRoundness: CornerRoundness = .round // feed posts' cards and media (#283)
     var navLabels = true // show text labels on the bottom nav bar
     var inboxInProfile = false // Inbox opens from Profile's top bar instead of being a tab
+    var savedInProfile = true // your Profile shows a Saved tab; off: Saved only from its own page (#330)
     var navStyle = 0 // 0 bottom bar, 1 side bar, 2 both (#25)
     var navOutline = true // thin outline around the floating bottom bar (#29)
     var backScrollsToTop = true // back on the Posts tab scrolls the feed to top

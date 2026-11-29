@@ -151,6 +151,7 @@ class SettingsStore(private val p: Prefs) {
             topBarMenuFull = TopBarMenuItem.parse(p.getStringList(TopBarMenuItem.prefsKey(TopBarMode.FULL)), TopBarMode.FULL),
             navLabels = b("navLabels", d.navLabels),
             inboxInProfile = b("inboxInProfile", d.inboxInProfile),
+            savedInProfile = b("savedInProfile", d.savedInProfile),
             navStyle = (p.getInt("navStyle") ?: d.navStyle).coerceIn(0, 2),
             sideBarItems = SideBarItem.parse(p.getStringList(SideBarItem.PREFS_KEY)),
             exploreSections = ExploreSection.parse(p.getStringList(ExploreSection.PREFS_KEY)),
@@ -365,6 +366,7 @@ class SettingsStore(private val p: Prefs) {
     }
     fun setNavLabels(v: Boolean) { p.setBool("navLabels", v); set { it.copy(navLabels = v) } }
     fun setInboxInProfile(v: Boolean) { p.setBool("inboxInProfile", v); set { it.copy(inboxInProfile = v) } }
+    fun setSavedInProfile(v: Boolean) { p.setBool("savedInProfile", v); set { it.copy(savedInProfile = v) } }
     fun setNavStyle(v: Int) { p.setInt("navStyle", v); set { it.copy(navStyle = v) } }
     /** [entries] null: back to the default side bar (and whatever entries later versions add to it). */
     fun setSideBarItems(entries: List<SideBarEntry>?) {

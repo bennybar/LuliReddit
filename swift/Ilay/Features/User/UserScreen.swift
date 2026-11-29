@@ -124,7 +124,8 @@ struct UserProfileBody: View {
     }
 
     private var tabs: [String] {
-        isSelf ? ["Posts", "Comments", "Saved", "Upvoted", "Downvoted"] : ["Posts", "Comments"]
+        // Your Saved tab can be turned off: Saved has its own page too (#330).
+        isSelf ? ["Posts", "Comments"] + (app.settings.value.savedInProfile ? ["Saved"] : []) + ["Upvoted", "Downvoted"] : ["Posts", "Comments"]
     }
 
     /// Expandable: the community page's header (#293), the banner behind the bar.
@@ -224,6 +225,8 @@ struct UserProfileBody: View {
         }
         .animation(.spring(duration: 0.3), value: followPill)
         .task { model.load() }
+        // The Saved tab turned off while it was open (#330): back to the first tab.
+        .task(id: tabs) { if !tabs.contains(tab) { tab = "Posts" } }
     }
 
     @ViewBuilder private func list(_ current: String) -> some View {

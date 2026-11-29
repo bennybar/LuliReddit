@@ -871,6 +871,10 @@ fun SettingsList(
             "Inbox in Profile", "An envelope at the top of Profile opens Inbox, instead of Inbox being a tab",
             Icons.Rounded.MailOutline, s.inboxInProfile, ctrl::setInboxInProfile,
         )
+        switch(
+            "Saved tab in Profile", "Off: your saved posts and comments open only from their own page",
+            Icons.Outlined.BookmarkBorder, s.savedInProfile, ctrl::setSavedInProfile,
+        )
         if (s.navStyle != 1) {
             switch(
                 "Bottom bar labels", "Show text labels under the navigation icons",
