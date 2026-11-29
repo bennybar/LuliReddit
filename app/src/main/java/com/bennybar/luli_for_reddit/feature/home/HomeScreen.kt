@@ -48,6 +48,12 @@ import com.bennybar.luli_for_reddit.feature.about.getUpdate
 import com.bennybar.luli_for_reddit.feature.about.updateButtonLabel
 import com.bennybar.luli_for_reddit.feature.about.maybeShowWhatsNew
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.PredictiveBackHandler
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.LayoutDirection
+import kotlinx.coroutines.CancellationException
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -476,6 +482,10 @@ private fun SideBarDrawer(
     // carries it past the screen's edge and shows the page behind it (#41).
     // Standard (no bounce) for the drawer, Expressive again inside it.
     val motion = MaterialTheme.motionScheme
+    // How far a back swipe has gone, 0 → 1, while it closes the side bar (#332).
+    val backSwipe = remember { Animatable(0f) }
+    LaunchedEffect(drawer.currentValue) { if (drawer.currentValue == DrawerValue.Closed) backSwipe.snapTo(0f) }
+    val backShift = { BackSwipeEasing.transform(backSwipe.value) * BackSwipeShift }
     MaterialTheme(motionScheme = MotionScheme.standard()) {
         ModalNavigationDrawer(
             drawerState = drawer,
@@ -483,15 +493,25 @@ private fun SideBarDrawer(
             drawerContent = {
                 if (enabled) {
                     // Composed after the page, so Back closes the side bar before
-                    // the page's own Back handlers run.
-                    BackHandler(drawer.isOpen) { scope.launch { drawer.close() } }
+                    // the page's own Back handlers run. A back swipe slides the bar
+                    // out with the finger (#332): letting go closes it from there,
+                    // cancelling slides it back.
+                    PredictiveBackHandler(drawer.isOpen) { events ->
+                        try {
+                            events.collect { backSwipe.snapTo(it.progress) }
+                            scope.launch { drawer.close() }
+                        } catch (e: CancellationException) {
+                            scope.launch { backSwipe.animateTo(0f) }
+                            throw e
+                        }
+                    }
                     MaterialTheme(motionScheme = motion) {
                         // A tab on the home shell switches in place, under the closing bar.
                         // Anything that opens another page waits for the bar to finish
                         // closing: those pages appear with no transition (#118), which
                         // would cut its slide short (#140).
                         SideBar(
-                            selected, current, unread, open = drawer.targetValue == DrawerValue.Open,
+                            selected, current, unread, open = drawer.targetValue == DrawerValue.Open, backShift = backShift,
                             onTab = { i ->
                                 if (current == null) {
                                     scope.launch { drawer.close() }
@@ -513,7 +533,8 @@ private fun SideBarDrawer(
                         val x = drawer.currentOffset
                         if (x.isNaN()) 0f else {
                             if (x < closedAt[0]) closedAt[0] = x
-                            if (closedAt[0] == 0f) 0f else (1f - x / closedAt[0]).coerceIn(0f, 1f)
+                            // A back swipe's slide counts too, so the ☰ follows the bar (#332).
+                            if (closedAt[0] == 0f) 0f else ((1f - x / closedAt[0]) * (1f - backShift())).coerceIn(0f, 1f)
                         }
                     }
                 }
@@ -559,7 +580,7 @@ internal val SideBarItem.selectedIcon: ImageVector
  * [onTab] and [onPick] close it and run the choice.
  */
 @Composable
-private fun SideBar(selected: Int, current: Route?, unread: Int, open: Boolean, onTab: (Int) -> Unit, onPick: (() -> Unit) -> Unit) {
+private fun SideBar(selected: Int, current: Route?, unread: Int, open: Boolean, backShift: () -> Float, onTab: (Int) -> Unit, onPick: (() -> Unit) -> Unit) {
     val nav = LocalNavigator.current
     val cs = MaterialTheme.colorScheme
     val session by app.session.state.collectAsStateWithLifecycle()
@@ -577,7 +598,13 @@ private fun SideBar(selected: Int, current: Route?, unread: Int, open: Boolean, 
     val favorites = remember(list) { list.filter { it.userHasFavorited } }
     val recent = remember(visited) { visited.map { it.asSubreddit() } }
     val scope = rememberCoroutineScope()
-    ModalDrawerSheet(Modifier.width(300.dp)) {
+    val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+    ModalDrawerSheet(
+        Modifier
+            .width(300.dp)
+            // A back swipe slides it toward its edge (#332).
+            .graphicsLayer { translationX = size.width * backShift() * (if (rtl) 1f else -1f) },
+    ) {
         Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 12.dp)) {
             if (username == null) {
                 Text("Ilay", Modifier.padding(start = 16.dp, top = 20.dp), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.ExtraBold)
@@ -962,3 +989,9 @@ private suspend fun maybeSuggestNotifications() {
     app.inbox.pollInbox(false) // prime, don't notify for existing unread
     app.inbox.registerPolling()
 }
+
+/** How a back swipe's progress turns into movement: Material's predictive-back curve (#332). */
+internal val BackSwipeEasing = CubicBezierEasing(0.1f, 0.1f, 0f, 1f)
+
+/** How much of its width the side bar slides out under a full back swipe (#332). */
+private const val BackSwipeShift = 0.6f
