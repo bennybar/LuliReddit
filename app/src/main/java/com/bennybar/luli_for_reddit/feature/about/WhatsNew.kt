@@ -47,6 +47,12 @@ class Release(val version: String, val date: String, val highlights: List<String
  */
 val CHANGELOG = listOf(
     Release(
+        "2.0.130", "Nov 29, 2026",
+        listOf(
+            "Search and Profile tabs now match: the same rounded indicator that bounces between tabs, a light divider, and only the picked tab in your accent colour (#335)",
+        ),
+    ),
+    Release(
         "2.0.129", "Nov 29, 2026",
         listOf(
             "Calm comments: swiping to vote slides the whole comment, which comes loose from its thread with the vote colour beside it, then snaps back in (#331)",
