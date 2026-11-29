@@ -54,6 +54,7 @@ import com.bennybar.luli_for_reddit.nav.searchMorphSource
 import com.bennybar.luli_for_reddit.nav.searchMorphSourceText
 import com.bennybar.luli_for_reddit.feature.home.SideBarButton
 import com.bennybar.luli_for_reddit.feature.home.LocalSideBar
+import com.bennybar.luli_for_reddit.feature.home.LocalTabShown
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.lerp
@@ -665,7 +666,8 @@ internal fun BannerStatusBar(light: Boolean, shown: () -> Boolean) {
     // Only while this page is the one showing: a page under another, or leaving, lets go.
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val resumed by lifecycle.currentStateFlow.collectAsState()
-    val active = resumed.isAtLeast(Lifecycle.State.RESUMED)
+    // Its home tab showing, too: a tab left for another stays resumed (#328).
+    val active = resumed.isAtLeast(Lifecycle.State.RESUMED) && LocalTabShown.current
     val owner = remember { Any() }
     LaunchedEffect(open, light, active, theme) {
         if (controller == null) return@LaunchedEffect

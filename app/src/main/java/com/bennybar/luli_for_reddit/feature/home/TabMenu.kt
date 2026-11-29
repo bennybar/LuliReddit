@@ -14,6 +14,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Box
@@ -79,6 +80,13 @@ fun SideBarEdge(modifier: Modifier = Modifier, content: @Composable () -> Unit) 
  * in composition.
  */
 val LocalNavHidden = staticCompositionLocalOf<(() -> Float)?> { null }
+
+/**
+ * Whether this home tab is the one showing (true outside the tabs). Every tab stays
+ * composed and resumed while another shows, so a page in one (Profile's banner) can't tell
+ * from its lifecycle that it was left (#328).
+ */
+val LocalTabShown = compositionLocalOf { true }
 
 /** The floating nav over the system bar: its 64dp pill and 20dp margin. */
 private val FloatingNavHeight = 84.dp

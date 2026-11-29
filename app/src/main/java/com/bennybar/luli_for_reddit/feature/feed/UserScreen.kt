@@ -319,9 +319,14 @@ fun UserProfileBody(
             StableTabRow(tabs, pager.currentPage, Modifier.weight(1f)) { i ->
                 scope.launch { pager.animateScrollToPage(i) }
             }
-            // Its place stays on the tabs without a sort, so the tabs never move (#324).
-            Box(Modifier.width(SortBarSlot), contentAlignment = Alignment.Center) {
-                if (tabs[pager.currentPage] == "Posts" || tabs[pager.currentPage] == "Comments") {
+            // On the tabs without a sort its place folds away smoothly, giving the tabs the
+            // room (#327); they're laid out from the start, so they still never move (#324).
+            androidx.compose.animation.AnimatedVisibility(
+                visible = tabs[pager.currentPage] == "Posts" || tabs[pager.currentPage] == "Comments",
+                enter = androidx.compose.animation.fadeIn() + androidx.compose.animation.expandHorizontally(expandFrom = Alignment.Start),
+                exit = androidx.compose.animation.fadeOut() + androidx.compose.animation.shrinkHorizontally(shrinkTowards = Alignment.Start),
+            ) {
+                Box(Modifier.width(SortBarSlot), contentAlignment = Alignment.Center) {
                     SortBar(
                         sort,
                         time,

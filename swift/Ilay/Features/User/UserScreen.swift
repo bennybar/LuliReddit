@@ -169,22 +169,23 @@ struct UserProfileBody: View {
                         // Posts / Comments / Saved as segments; Upvoted and Downvoted (picked from the
                         // Library menu) join them as a fourth while open. The sort is beside them.
                         let shown = ["Posts", "Comments", "Saved"].filter(tabs.contains) + (["Upvoted", "Downvoted"].contains(current) ? [current] : [])
+                        let sortable = current == "Posts" || current == "Comments"
                         HStack(spacing: 8) {
                             Picker("List", selection: $tab) {
                                 ForEach(shown, id: \.self) { Text($0).tag($0) }
                             }
                             .pickerStyle(.segmented)
-                            // Always laid out, only hidden on the tabs without a sort, so the
-                            // segments keep their width and place (#324).
-                            let sortable = current == "Posts" || current == "Comments"
-                            SortBar(sort: sort, time: time, sorts: [.newest, .hot, .top]) { s, t in
-                                sort = s
-                                if let t { time = t }
+                            // On the tabs without a sort it folds away smoothly and the segments
+                            // grow into its room (#327), rather than leaving a gap (#324's).
+                            if sortable {
+                                SortBar(sort: sort, time: time, sorts: [.newest, .hot, .top]) { s, t in
+                                    sort = s
+                                    if let t { time = t }
+                                }
+                                .transition(.opacity.combined(with: .scale(scale: 0.6, anchor: .trailing)))
                             }
-                            .opacity(sortable ? 1 : 0)
-                            .disabled(!sortable)
-                            .accessibilityHidden(!sortable)
                         }
+                        .animation(.snappy(duration: 0.25), value: sortable)
                         .padding(.horizontal, 16)
                         .padding(.vertical, 6)
                     }
