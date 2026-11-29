@@ -60,8 +60,6 @@ import androidx.compose.material.icons.rounded.Leaderboard
 import androidx.compose.material.icons.rounded.LocalFireDepartment
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Star
-import androidx.compose.material3.AssistChip
-import androidx.compose.material3.AssistChipDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilterChip
@@ -129,7 +127,12 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.Job
 import kotlin.math.roundToInt
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.tween
 import androidx.compose.runtime.mutableFloatStateOf
@@ -756,7 +759,10 @@ private fun iconFor(s: PostSort): ImageVector = when (s) {
     PostSort.RISING -> Icons.AutoMirrored.Rounded.TrendingUp
 }
 
-/** The profile's sort: a button that opens the list (no room beside its tabs for [FeedChips]). */
+/**
+ * The profile's sort: a round button that opens the list (no room beside its tabs for
+ * [FeedChips]). Icon only, so the tabs keep their room (#324); the sort is in its label.
+ */
 @Composable
 fun SortBar(
     sort: PostSort,
@@ -765,17 +771,20 @@ fun SortBar(
     sorts: List<PostSort>,
 ) {
     val scope = rememberCoroutineScope()
-    Row(Modifier.padding(horizontal = 6.dp, vertical = 8.dp)) {
-        AssistChip(
-            onClick = { scope.launch { showSortSheet(sort, time, onPick, sorts) } },
-            label = { Text(if (sort.needsTime) "${sort.label} · ${time.label}" else sort.label) },
-            leadingIcon = { Icon(Icons.AutoMirrored.Rounded.Sort, null, Modifier.size(18.dp)) },
-            shape = CircleShape,
-            border = null,
-            colors = AssistChipDefaults.assistChipColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
-        )
+    val label = "Sort: " + if (sort.needsTime) "${sort.label}, ${time.label}" else sort.label
+    Box(
+        Modifier.padding(horizontal = 6.dp).size(40.dp).clip(CircleShape)
+            .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+            .clickable(onClickLabel = label) { scope.launch { showSortSheet(sort, time, onPick, sorts) } }
+            .semantics { contentDescription = label; role = Role.Button },
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(Icons.AutoMirrored.Rounded.Sort, null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurface)
     }
 }
+
+/** [SortBar]'s width with its padding: kept on every profile tab so the tabs don't move (#324). */
+val SortBarSlot = 52.dp
 
 /**
  * The sort, with Top's time ranges in the same sheet (#181): New or Hot applies at once,

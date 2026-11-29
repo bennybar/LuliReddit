@@ -174,12 +174,16 @@ struct UserProfileBody: View {
                                 ForEach(shown, id: \.self) { Text($0).tag($0) }
                             }
                             .pickerStyle(.segmented)
-                            if current == "Posts" || current == "Comments" {
-                                SortBar(sort: sort, time: time, sorts: [.newest, .hot, .top]) { s, t in
-                                    sort = s
-                                    if let t { time = t }
-                                }
+                            // Always laid out, only hidden on the tabs without a sort, so the
+                            // segments keep their width and place (#324).
+                            let sortable = current == "Posts" || current == "Comments"
+                            SortBar(sort: sort, time: time, sorts: [.newest, .hot, .top]) { s, t in
+                                sort = s
+                                if let t { time = t }
                             }
+                            .opacity(sortable ? 1 : 0)
+                            .disabled(!sortable)
+                            .accessibilityHidden(!sortable)
                         }
                         .padding(.horizontal, 16)
                         .padding(.vertical, 6)
