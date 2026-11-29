@@ -42,4 +42,14 @@ class RecentSubredditsTest {
         assertEquals("s119", list.first().name)
         assertEquals("s20", list.last().name)
     }
+
+    @Test
+    fun `lists as many as Settings picked, or all it remembers (#334)`() {
+        var list = emptyList<RecentSubreddit>()
+        for (i in 0 until 30) list = RecentSubreddits.visited(list, r("s$i"))
+        assertEquals(5, RecentSubreddits.shown(list, byVisits = false).size)
+        assertEquals(listOf("s29", "s28", "s27"), RecentSubreddits.shown(list, byVisits = false, count = 3).map { it.name })
+        assertEquals(20, RecentSubreddits.shown(list, byVisits = true, count = 20).size)
+        assertEquals(30, RecentSubreddits.shown(list, byVisits = false, count = 0).size)
+    }
 }

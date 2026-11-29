@@ -336,6 +336,7 @@ fun IlayTheme(settings: Settings, content: @Composable () -> Unit) {
             LocalDensity provides Density(density.density, settings.textScale.toFloat()),
             LocalTextScales provides TextScales(settings.titleTextScale.toFloat(), settings.postTextScale.toFloat(), settings.commentTextScale.toFloat()),
             LocalCornerScale provides settings.cornerRoundness.factor,
+            LocalCommentCornerScale provides settings.commentCornerRoundness.factor,
             content = content,
         )
     }
@@ -364,6 +365,14 @@ fun scaleCorner(r: androidx.compose.ui.unit.Dp, factor: Float): androidx.compose
 @Composable
 @androidx.compose.runtime.ReadOnlyComposable
 fun corner(r: androidx.compose.ui.unit.Dp): androidx.compose.ui.unit.Dp = scaleCorner(r, LocalCornerScale.current)
+
+/** Settings › Appearance › Comment corner roundness (#331): the same, for comments' containers. */
+val LocalCommentCornerScale = androidx.compose.runtime.compositionLocalOf { 1f }
+
+/** A comment container's corner [r] (its style's own radius) at the chosen roundness (#331). */
+@Composable
+@androidx.compose.runtime.ReadOnlyComposable
+fun commentCorner(r: androidx.compose.ui.unit.Dp): androidx.compose.ui.unit.Dp = scaleCorner(r, LocalCommentCornerScale.current)
 
 enum class TextKind { TITLE, POST_TEXT, COMMENT }
 

@@ -45,6 +45,7 @@ class SettingsStore(private val p: Prefs) {
             hideReadPosts = b("hideReadPosts", d.hideReadPosts),
             hideReadInSubreddits = b("hideReadInSubreddits", d.hideReadInSubreddits),
             recentSubsByVisits = b("recentSubredditsByVisits", d.recentSubsByVisits),
+            recentSubsShown = (p.getInt("recentSubredditsShown") ?: d.recentSubsShown).coerceAtLeast(0),
             dimReadTextOnly = b("dimReadTextOnly", d.dimReadTextOnly),
             dimRead = b("dimRead", d.dimRead),
             subredditIcons = b("subredditIcons", d.subredditIcons),
@@ -147,6 +148,7 @@ class SettingsStore(private val p: Prefs) {
             } ?: d.topBarMode,
             headerHeight = idx(HeaderHeight.entries.toTypedArray(), "headerHeight", d.headerHeight),
             cornerRoundness = idx(CornerRoundness.entries.toTypedArray(), "cornerRoundness", d.cornerRoundness),
+            commentCornerRoundness = idx(CornerRoundness.entries.toTypedArray(), "commentCornerRoundness", d.commentCornerRoundness),
             topBarMenuExpandable = TopBarMenuItem.parse(p.getStringList(TopBarMenuItem.prefsKey(TopBarMode.EXPANDABLE)), TopBarMode.EXPANDABLE),
             topBarMenuFull = TopBarMenuItem.parse(p.getStringList(TopBarMenuItem.prefsKey(TopBarMode.FULL)), TopBarMode.FULL),
             navLabels = b("navLabels", d.navLabels),
@@ -265,6 +267,7 @@ class SettingsStore(private val p: Prefs) {
     fun setHideReadPosts(v: Boolean) { p.setBool("hideReadPosts", v); set { it.copy(hideReadPosts = v) } }
     fun setHideReadInSubreddits(v: Boolean) { p.setBool("hideReadInSubreddits", v); set { it.copy(hideReadInSubreddits = v) } }
     fun setRecentSubsByVisits(v: Boolean) { p.setBool("recentSubredditsByVisits", v); set { it.copy(recentSubsByVisits = v) } }
+    fun setRecentSubsShown(v: Int) { p.setInt("recentSubredditsShown", v); set { it.copy(recentSubsShown = v) } }
     /** Off leaves `dimReadTextOnly` as it was, so turning dimming back on restores the old choice. */
     fun setReadDim(v: ReadDim) {
         p.setBool("dimRead", v != ReadDim.OFF)
@@ -356,6 +359,7 @@ class SettingsStore(private val p: Prefs) {
     fun setResumeThreads(v: Boolean) { p.setBool("resumeThreads", v); set { it.copy(resumeThreads = v) } }
     fun setHeaderHeight(v: HeaderHeight) { p.setInt("headerHeight", v.ordinal); set { it.copy(headerHeight = v) } }
     fun setCornerRoundness(v: CornerRoundness) { p.setInt("cornerRoundness", v.ordinal); set { it.copy(cornerRoundness = v) } }
+    fun setCommentCornerRoundness(v: CornerRoundness) { p.setInt("commentCornerRoundness", v.ordinal); set { it.copy(commentCornerRoundness = v) } }
     fun setTopBarMode(v: TopBarMode) { p.setInt("topBarMode", v.ordinal); set { it.copy(topBarMode = v) } }
     /** [entries] null: back to the default panel (and whatever buttons later versions add to it). */
     fun setTopBarMenu(mode: TopBarMode, entries: List<TopBarMenuEntry>?) {

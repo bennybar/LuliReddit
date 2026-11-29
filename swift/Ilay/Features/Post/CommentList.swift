@@ -86,7 +86,9 @@ private final class CommentCell: UICollectionViewListCell {
     /// offscreen passes a row while scrolling.
     private let card = CALayer()
     private let highlight = UIView()
-    private static let radius: CGFloat = 32
+    private static let calmRadius: CGFloat = 32
+    /// The Calm card's radius at Settings › Comment corner roundness (#331).
+    private var radius: CGFloat = 32
     /// Room around the card in a piece for its shadow.
     private static let pad: CGFloat = 44
     private static let padBottom: CGFloat = 60
@@ -116,7 +118,6 @@ private final class CommentCell: UICollectionViewListCell {
         super.init(frame: frame)
         backgroundConfiguration = nil
         backgroundView = backdrop
-        highlight.layer.cornerRadius = Self.radius
         highlight.layer.cornerCurve = .continuous
         backdrop.layer.addSublayer(card)
         backdrop.addSubview(highlight)
@@ -135,6 +136,8 @@ private final class CommentCell: UICollectionViewListCell {
     func apply(_ row: CommentRowModel, _ env: ThreadRowEnv, voteColor: UIColor?, accent: UIColor) {
         calm = env.calm
         dark = env.dark
+        radius = scaleCorner(Self.calmRadius, env.cornerScale)
+        highlight.layer.cornerRadius = radius
         first = row.first
         last = row.last
         card.isHidden = !env.calm
@@ -176,12 +179,12 @@ private final class CommentCell: UICollectionViewListCell {
     /// one-point middle line, or drawn at the row's own height when it's shorter than the
     /// stretchable piece (a collapsed or one-line thread). Returns the image and the
     /// line to stretch (nil: none).
-    private static func piece(width: CGFloat, height: CGFloat, first: Bool, last: Bool, dark: Bool, scale: CGFloat) -> (CGImage, CGFloat?) {
+    private static func piece(width: CGFloat, height: CGFloat, first: Bool, last: Bool, dark: Bool, scale: CGFloat, radius: CGFloat) -> (CGImage, CGFloat?) {
         let topCap = first ? sheenHeight : 0
         let bottomCap = last ? radius : 0
         let stretches = height >= topCap + 1 + bottomCap
         let h = stretches ? topCap + 1 + bottomCap : height
-        let key = "\(width) \(h) \(first) \(last) \(dark) \(scale)"
+        let key = "\(width) \(h) \(first) \(last) \(dark) \(scale) \(radius)"
         let top = first ? pad : 0
         let stretchLine: CGFloat? = stretches ? top + topCap : nil
         if let hit = pieces[key] { return (hit, stretchLine) }
@@ -266,7 +269,7 @@ private final class CommentCell: UICollectionViewListCell {
         highlight.frame = cardFrame
         if calm, cardFrame.width > 0, cardFrame.height > 0 {
             let (image, stretchLine) = Self.piece(width: cardFrame.width, height: cardFrame.height, first: first, last: last,
-                                                  dark: dark, scale: max(traitCollection.displayScale, 1))
+                                                  dark: dark, scale: max(traitCollection.displayScale, 1), radius: radius)
             let imageHeight = CGFloat(image.height) / max(traitCollection.displayScale, 1)
             card.contents = image
             card.contentsScale = max(traitCollection.displayScale, 1)
@@ -288,7 +291,7 @@ private final class CommentCell: UICollectionViewListCell {
         // The glow fills the row's card (the whole row outside Calm), rounded where the card is.
         let glow = calm ? cardFrame : bounds
         voteEdge.frame = glow
-        voteEdge.cornerRadius = calm ? Self.radius : 0
+        voteEdge.cornerRadius = calm ? radius : 0
         var glowCorners: CACornerMask = []
         if first { glowCorners.formUnion([.layerMinXMinYCorner, .layerMaxXMinYCorner]) }
         if last { glowCorners.formUnion([.layerMinXMaxYCorner, .layerMaxXMaxYCorner]) }
@@ -469,7 +472,8 @@ final class CommentListController: UIViewController, UICollectionViewDelegate {
         let s = content.settings
         let newEnv = ThreadRowEnv(
             calm: s.calmComments, tapToCollapse: s.tapToCollapse, buttonsOnTap: s.commentButtonsOnTap, voteEdge: s.voteEdge, voteGlow: s.voteGlow,
-            dark: traitCollection.userInterfaceStyle == .dark, textScale: s.textScale, commentTextScale: s.commentTextScale, accent: IlayTheme.accent
+            dark: traitCollection.userInterfaceStyle == .dark, textScale: s.textScale, commentTextScale: s.commentTextScale, accent: IlayTheme.accent,
+            cornerScale: s.commentCornerRoundness.factor
         )
         let envChanged = newEnv != env
         env = newEnv

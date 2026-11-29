@@ -185,6 +185,10 @@ struct SettingsCatalog {
         b.choice("Corner roundness", value: s.cornerRoundness,
                  options: CornerRoundness.allCases.map { PickOption(value: $0, label: $0.label) },
                  set: ctrl.setCornerRoundness)
+        // How round comments' cards and Calm thread containers are, in every comment style (#331).
+        b.choice("Comment corner roundness", value: s.commentCornerRoundness,
+                 options: CornerRoundness.allCases.map { PickOption(value: $0, label: $0.label) },
+                 set: ctrl.setCommentCornerRoundness)
         // How much of a post's text feeds show (#186).
         b.choice("Post text in feeds", "Default: the layout's 2 or 3 lines", value: s.postTextLines,
                  options: [PickOption(value: 0, label: "Default"), PickOption(value: 5, label: "5 lines"), PickOption(value: 10, label: "10 lines")],
@@ -747,6 +751,12 @@ struct SettingsCatalog {
                 "Recently visited order", value: s.recentSubsByVisits,
                 options: [PickOption(value: false, label: "Most recent first"), PickOption(value: true, label: "Most visited first", subtitle: "The subreddits you open most stay on top")],
                 set: ctrl.setRecentSubsByVisits
+            )
+            // How many it lists (#334): it remembers up to 100.
+            b.picker(
+                "Recently visited shown", value: s.recentSubsShown,
+                options: [3, 5, 10, 15, 20, 0].map { PickOption(value: $0, label: $0 == 0 ? "All" : "\($0)") },
+                set: ctrl.setRecentSubsShown
             )
             b.picker(
                 "Dim read posts", s.readDim == .text ? "Titles and text fade, images stay bright" : s.readDim == .off ? "Read posts look like new ones" : nil, value: s.readDim,

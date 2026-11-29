@@ -24,19 +24,21 @@ struct RecentSubreddit: Equatable, Sendable {
 @MainActor @Observable
 final class RecentSubreddits: UserScoped {
     private static let base = "recent_subreddits"
-    private static let cap = 5 // listed
+    static let cap = 5 // listed by default, and the Home Screen's quick actions
     private static let keep = 100 // remembered, with their counts
 
     @ObservationIgnored private let prefs: Prefs
     @ObservationIgnored private let byVisits: () -> Bool
+    @ObservationIgnored private let count: () -> Int // Settings › Recently visited shown (#334); 0 = all
     @ObservationIgnored private var key = RecentSubreddits.base
     @ObservationIgnored private var all: [RecentSubreddit] = []
     /// The ones to list, in the order Settings picked.
     private(set) var state: [RecentSubreddit] = []
 
-    init(prefs: Prefs, byVisits: @escaping () -> Bool) {
+    init(prefs: Prefs, byVisits: @escaping () -> Bool, count: @escaping () -> Int = { RecentSubreddits.cap }) {
         self.prefs = prefs
         self.byVisits = byVisits
+        self.count = count
     }
 
     func onUserChanged(_ username: String) {
@@ -55,7 +57,7 @@ final class RecentSubreddits: UserScoped {
 
     /// Re-applies the order after Settings changed it.
     func refresh() {
-        state = RecentSubreddits.shown(all, byVisits: byVisits())
+        state = RecentSubreddits.shown(all, byVisits: byVisits(), count: count())
         // The Home Screen's long-press menu lists the ones you open most (#317).
         QuickActions.shared.update(RecentSubreddits.shown(all, byVisits: true))
     }
@@ -95,10 +97,10 @@ final class RecentSubreddits: UserScoped {
         return Array(([first] + list.filter { $0.name.lowercased() != entry.name.lowercased() }).prefix(keep))
     }
 
-    /// The [cap] to list: newest first, or most visited first (ties: newest first).
-    nonisolated static func shown(_ list: [RecentSubreddit], byVisits: Bool) -> [RecentSubreddit] {
+    /// The [count] to list (0: all), newest first, or most visited first (ties: newest first).
+    nonisolated static func shown(_ list: [RecentSubreddit], byVisits: Bool, count: Int = cap) -> [RecentSubreddit] {
         // Stable, as Kotlin's sortedByDescending: equal counts keep their order.
         let ordered = byVisits ? list.enumerated().sorted { ($0.element.visits, $1.offset) > ($1.element.visits, $0.offset) }.map(\.element) : list
-        return Array(ordered.prefix(cap))
+        return count > 0 ? Array(ordered.prefix(count)) : ordered
     }
 }

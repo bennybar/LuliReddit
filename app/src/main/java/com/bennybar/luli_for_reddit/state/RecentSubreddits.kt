@@ -34,7 +34,11 @@ data class RecentSubreddit(
  * More are remembered than listed, so with [byVisits] ("Most visited", #92) a
  * subreddit you open often keeps its count and its place while others come and go.
  */
-class RecentSubreddits(private val prefs: Prefs, private val byVisits: () -> Boolean) : UserScoped {
+class RecentSubreddits(
+    private val prefs: Prefs,
+    private val byVisits: () -> Boolean,
+    private val count: () -> Int = { CAP }, // Settings › Recently visited shown (#334); 0 = all
+) : UserScoped {
     private var key = BASE
     private var all = emptyList<RecentSubreddit>()
     private val _state = MutableStateFlow<List<RecentSubreddit>>(emptyList())
@@ -65,7 +69,7 @@ class RecentSubreddits(private val prefs: Prefs, private val byVisits: () -> Boo
 
     /** Re-applies the order after Settings changed it. */
     fun refresh() {
-        _state.value = shown(all, byVisits())
+        _state.value = shown(all, byVisits(), count())
         _mostVisited.value = shown(all, true)
     }
 
@@ -101,8 +105,8 @@ class RecentSubreddits(private val prefs: Prefs, private val byVisits: () -> Boo
 
     companion object {
         private const val BASE = "recent_subreddits"
-        private const val CAP = 5 // listed
-        private const val KEEP = 100 // remembered, with their counts
+        const val CAP = 5 // listed by default, and the launcher's shortcuts
+        const val KEEP = 100 // remembered, with their counts
 
         /** [list] with [entry] first, once, whatever case its name came in, its visits counted. */
         fun visited(list: List<RecentSubreddit>, entry: RecentSubreddit): List<RecentSubreddit> {
@@ -110,8 +114,8 @@ class RecentSubreddits(private val prefs: Prefs, private val byVisits: () -> Boo
             return (listOf(entry.copy(visits = before + 1)) + list.filter { !it.name.equals(entry.name, ignoreCase = true) }).take(KEEP)
         }
 
-        /** The [CAP] to list: newest first, or most visited first (ties: newest first). */
-        fun shown(list: List<RecentSubreddit>, byVisits: Boolean): List<RecentSubreddit> =
-            (if (byVisits) list.sortedByDescending { it.visits } else list).take(CAP)
+        /** The [count] to list (0: all), newest first, or most visited first (ties: newest first). */
+        fun shown(list: List<RecentSubreddit>, byVisits: Boolean, count: Int = CAP): List<RecentSubreddit> =
+            (if (byVisits) list.sortedByDescending { it.visits } else list).let { if (count > 0) it.take(count) else it }
     }
 }

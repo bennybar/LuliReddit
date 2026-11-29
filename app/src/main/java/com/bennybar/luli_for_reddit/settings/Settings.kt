@@ -252,6 +252,7 @@ data class Settings(
     val hideReadPosts: Boolean = false, // skip already-read posts when feeds load
     val hideReadInSubreddits: Boolean = false, // …in single subreddits too (else front page / custom feeds only)
     val recentSubsByVisits: Boolean = false, // "Recently visited" lists the most visited first (#92), else the newest
+    val recentSubsShown: Int = 5, // how many "Recently visited" lists (#334); 0 = all it remembers
     val dimReadTextOnly: Boolean = false, // read posts: dim only title / text (images stay bright), else the whole card
     val dimRead: Boolean = true, // read posts dim at all (#106); off: history is still kept, nothing fades
     val subredditIcons: Boolean = true, // cards show the subreddit's icon (else its first letter)
@@ -349,6 +350,7 @@ data class Settings(
     val topBarMode: TopBarMode = TopBarMode.EXPANDABLE, // Posts-screen action layout
     val headerHeight: HeaderHeight = HeaderHeight.MEDIUM, // the Expandable bar's open header (#240)
     val cornerRoundness: CornerRoundness = CornerRoundness.ROUND, // feed posts' cards and media (#283)
+    val commentCornerRoundness: CornerRoundness = CornerRoundness.ROUND, // comment cards and Calm thread containers, each style's own radius at Round (#331)
     // The top bar menu panel's buttons and order, per mode (#108).
     val topBarMenuExpandable: List<TopBarMenuEntry> = TopBarMenuItem.parse(null, TopBarMode.EXPANDABLE),
     val topBarMenuFull: List<TopBarMenuEntry> = TopBarMenuItem.parse(null, TopBarMode.FULL),

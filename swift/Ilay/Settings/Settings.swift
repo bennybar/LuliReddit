@@ -281,6 +281,7 @@ struct Settings: Equatable, Sendable {
     var hideReadPosts = false // skip already-read posts when feeds load
     var hideReadInSubreddits = false // …in single subreddits too (else front page / custom feeds only)
     var recentSubsByVisits = false // "Recently visited" lists the most visited first (#92), else the newest
+    var recentSubsShown = 5 // how many "Recently visited" lists (#334); 0 = all it remembers
     var dimReadTextOnly = false // read posts: dim only title / text (images stay bright), else the whole card
     var dimRead = true // read posts dim at all (#106); off: history is still kept, nothing fades
     var subredditIcons = true // cards show the subreddit's icon (else its first letter)
@@ -373,6 +374,7 @@ struct Settings: Equatable, Sendable {
     var resumeThreads = true // reopening a thread scrolls back to where you left off (#179); off: from the top (#269)
     var topBarMode: TopBarMode = .expandable // Posts-screen action layout
     var cornerRoundness: CornerRoundness = .round // feed posts' cards and media (#283)
+    var commentCornerRoundness: CornerRoundness = .round // comment cards and Calm thread containers, each style's own radius at Round (#331)
     var navLabels = true // show text labels on the bottom nav bar
     var inboxInProfile = false // Inbox opens from Profile's top bar instead of being a tab
     var savedInProfile = true // your Profile shows a Saved tab; off: Saved only from its own page (#330)

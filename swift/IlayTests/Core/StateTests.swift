@@ -158,6 +158,15 @@ final class RecentSubredditsTests: XCTestCase {
         XCTAssertEqual(RecentSubreddits.shown(list, byVisits: false).map(\.name), ["C", "f", "e", "d", "b"])
     }
 
+    func testListsAsManyAsSettingsPickedOrAllItRemembers() {
+        var list: [RecentSubreddit] = []
+        for i in 0..<30 { list = RecentSubreddits.visited(list, r("s\(i)")) }
+        XCTAssertEqual(RecentSubreddits.shown(list, byVisits: false).count, 5)
+        XCTAssertEqual(RecentSubreddits.shown(list, byVisits: false, count: 3).map(\.name), ["s29", "s28", "s27"])
+        XCTAssertEqual(RecentSubreddits.shown(list, byVisits: true, count: 20).count, 20)
+        XCTAssertEqual(RecentSubreddits.shown(list, byVisits: false, count: 0).count, 30)
+    }
+
     func testVisitsAreCountedWhateverTheCase() {
         var list: [RecentSubreddit] = []
         for n in ["pics", "news", "Pics", "PICS"] { list = RecentSubreddits.visited(list, r(n)) }

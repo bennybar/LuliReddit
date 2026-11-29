@@ -1737,7 +1737,7 @@ private fun CommentTile(
         null -> null
     }
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
-    val shape = RoundedCornerShape(14.dp)
+    val shape = RoundedCornerShape(com.bennybar.luli_for_reddit.ui.theme.commentCorner(14.dp)) // Settings › Comment corner roundness (#331)
     val toggle = { actions.toggle(comment) }
     // Comment buttons only on tap (#239): a tap shows or hides them (a long-press when
     // a tap collapses), so long-press still collapses for everyone else.
@@ -2155,11 +2155,12 @@ private fun Modifier.calmRails(rails: CalmRails) = drawBehind {
 @Composable
 private fun CalmThreadRow(first: Boolean, last: Boolean, highlighted: Boolean, content: @Composable () -> Unit) {
     val cs = MaterialTheme.colorScheme
+    val r = com.bennybar.luli_for_reddit.ui.theme.commentCorner(CalmRadius) // Settings › Comment corner roundness (#331)
     val shape = RoundedCornerShape(
-        topStart = if (first) CalmRadius else 0.dp,
-        topEnd = if (first) CalmRadius else 0.dp,
-        bottomStart = if (last) CalmRadius else 0.dp,
-        bottomEnd = if (last) CalmRadius else 0.dp,
+        topStart = if (first) r else 0.dp,
+        topEnd = if (first) r else 0.dp,
+        bottomStart = if (last) r else 0.dp,
+        bottomEnd = if (last) r else 0.dp,
     )
     Box(
         Modifier

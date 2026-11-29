@@ -729,6 +729,10 @@ fun SettingsList(
         add(Entry("t:Corner roundness", "Corner roundness ${s.cornerRoundness.label} round medium small square corners") {
             InlineChoice("Corner roundness", null, CornerRoundness.entries.map { Choice(it, it.label) }, s.cornerRoundness, onSelect = ctrl::setCornerRoundness)
         })
+        // How round comments' cards and Calm thread containers are, in every comment style (#331).
+        add(Entry("t:Comment corner roundness", "Comment corner roundness ${s.commentCornerRoundness.label} round medium small square corners comments") {
+            InlineChoice("Comment corner roundness", null, CornerRoundness.entries.map { Choice(it, it.label) }, s.commentCornerRoundness, onSelect = ctrl::setCommentCornerRoundness)
+        })
         switch(
             "Subreddit icons", "Show each community's icon on posts instead of its first letter",
             Icons.Rounded.Image, s.subredditIcons, ctrl::setSubredditIcons,
@@ -1310,6 +1314,13 @@ fun SettingsList(
                         listOf(PickOption(false, "Most recent first"), PickOption(true, "Most visited first", "The subreddits you open most stay on top")),
                         s.recentSubsByVisits,
                     )?.let(ctrl::setRecentSubsByVisits)
+                },
+            )
+            // How many it lists (#334): it remembers up to 100.
+            tile(
+                "Recently visited shown", recentShownLabel(s.recentSubsShown), Icons.Rounded.History,
+                onClick = launch {
+                    pickOption(RecentShownChoices.map { PickOption(it, recentShownLabel(it)) }, s.recentSubsShown)?.let(ctrl::setRecentSubsShown)
                 },
             )
         }
@@ -1950,3 +1961,8 @@ private val APPEARANCE_PREVIEWS = mapOf(
     "d:sub-comments" to PreviewKind.COMMENTS,
     "d:sub-chips" to PreviewKind.CHIPS,
 )
+
+/** Settings › Recently visited shown (#334): 0 lists all it remembers. */
+private val RecentShownChoices = listOf(3, 5, 10, 15, 20, 0)
+
+private fun recentShownLabel(n: Int) = if (n <= 0) "All" else "$n"

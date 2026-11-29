@@ -40,6 +40,8 @@ struct ThreadRowEnv: Equatable {
     var textScale = 1.0
     var commentTextScale = 1.0
     var accent = Color.accentColor
+    /// Settings › Comment corner roundness (#331): a factor on each style's own radius.
+    var cornerScale: CGFloat = 1
 
     /// The flat list's (and the guides') indentation.
     func indent(_ depth: Int) -> CGFloat {
@@ -141,7 +143,7 @@ struct CommentRowView: View {
                 }
             }
             .background(row.highlighted ? AnyShapeStyle(.tint.opacity(0.18)) : AnyShapeStyle(Color(.secondarySystemGroupedBackground)))
-            .clipShape(.rect(cornerRadius: 14))
+            .clipShape(.rect(cornerRadius: scaleCorner(14, env.cornerScale))) // Settings › Comment corner roundness (#331)
             .padding(.leading, env.indent(c.depth))
             .padding(.trailing, 10)
             .padding(.bottom, 8)
@@ -674,7 +676,8 @@ struct SampleCommentThread: View {
         let s = app.settings.value
         let env = ThreadRowEnv(
             calm: s.calmComments, tapToCollapse: s.tapToCollapse, buttonsOnTap: s.commentButtonsOnTap, voteEdge: s.voteEdge, voteGlow: s.voteGlow,
-            dark: scheme == .dark, textScale: s.textScale, commentTextScale: s.commentTextScale, accent: IlayTheme.accent
+            dark: scheme == .dark, textScale: s.textScale, commentTextScale: s.commentTextScale, accent: IlayTheme.accent,
+            cornerScale: s.commentCornerRoundness.factor
         )
         let rows = Self.rows
         VStack(spacing: 0) {
@@ -695,7 +698,7 @@ struct SampleCommentThread: View {
         }
         .background {
             if env.calm {
-                RoundedRectangle(cornerRadius: 32, style: .continuous)
+                RoundedRectangle(cornerRadius: scaleCorner(32, env.cornerScale), style: .continuous)
                     .fill(scheme == .dark ? Color(white: 0.16) : .white)
                     .shadow(color: .black.opacity(scheme == .dark ? 0 : 0.10), radius: 22, y: 10)
                     .padding(.horizontal, 12)
