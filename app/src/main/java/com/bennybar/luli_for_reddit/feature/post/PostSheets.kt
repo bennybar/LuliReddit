@@ -712,7 +712,15 @@ suspend fun showReportDialog(fullname: String, subreddit: String? = null, send: 
     val (reason, subRule) = picked
     try {
         if (send != null) send(reason) else app.repository.report(fullname, reason, sub, subRule)
-        snack("Reported. Thanks.")
+        if (send == null && fullname.startsWith("t3_")) {
+            // A reported post leaves the feeds right away, as in the official app (#325);
+            // mods may remove it anyway. Local only: Reddit's hide isn't called.
+            val id = fullname.removePrefix("t3_")
+            app.hiddenPosts.add(id)
+            app.navigator.showSnackbar("Reported, and hidden from your feeds", actionLabel = "Undo") { app.hiddenPosts.remove(id) }
+        } else {
+            snack("Reported. Thanks.")
+        }
     } catch (e: Exception) {
         snack("Could not report: ${errorText(e)}")
     }
