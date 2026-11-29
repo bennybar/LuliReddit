@@ -352,24 +352,27 @@ fun PostDetailScreen(subreddit: String, postId: String, focusCommentId: String?)
         scrollToMatch()
     }
 
-    val barSearch = rememberBarSearch("Search comments", queryState, onSearch = { stepMatch(1) }) {
+    // The bar holds on to these: through the latest, as the thread (`flat`) loads and changes.
+    val step by rememberUpdatedState<(Int) -> Unit> { stepMatch(it) }
+    val search by rememberUpdatedState<(String) -> Unit> { runSearch(it) }
+    val barSearch = rememberBarSearch("Search comments", queryState, onSearch = { step(1) }) {
         val total = matchIds.size
         if (queryState.value.isNotBlank()) {
             Text(if (total == 0) "0/0" else "${matchPos + 1}/$total", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         IconTooltip("Previous") {
-            IconButton(onClick = { stepMatch(-1) }, enabled = total > 0, modifier = Modifier.size(40.dp)) {
+            IconButton(onClick = { step(-1) }, enabled = total > 0, modifier = Modifier.size(40.dp)) {
                 Icon(Icons.Rounded.KeyboardArrowUp, "Previous")
             }
         }
         IconTooltip("Next") {
-            IconButton(onClick = { stepMatch(1) }, enabled = total > 0, modifier = Modifier.size(40.dp)) {
+            IconButton(onClick = { step(1) }, enabled = total > 0, modifier = Modifier.size(40.dp)) {
                 Icon(Icons.Rounded.KeyboardArrowDown, "Next")
             }
         }
     }
     // Typing searches; closing the field empties it, which clears the highlights.
-    LaunchedEffect(barSearch) { snapshotFlow { queryState.value }.drop(1).collect { runSearch(it) } }
+    LaunchedEffect(barSearch) { snapshotFlow { queryState.value }.drop(1).collect { search(it) } }
 
     /**
      * Scrolls to the next comment below the current top that passes [match],
