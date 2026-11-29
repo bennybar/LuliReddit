@@ -95,6 +95,7 @@ import androidx.media3.common.util.UnstableApi
 import coil3.compose.AsyncImage
 import coil3.size.Dimension
 import com.bennybar.luli_for_reddit.app
+import com.bennybar.luli_for_reddit.core.Analytics
 import com.bennybar.luli_for_reddit.core.compactNumber
 import com.bennybar.luli_for_reddit.core.net.Redgifs
 import com.bennybar.luli_for_reddit.core.timeAgo
@@ -220,6 +221,7 @@ private class BrowserVideo(context: Context, muted: Boolean) {
 
             override fun onPlayerError(error: PlaybackException) {
                 failed = true
+                Analytics.mediaError(player.currentMediaItem?.localConfiguration?.uri?.host, "video")
             }
 
             override fun onPlaybackStateChanged(state: Int) {

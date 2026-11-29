@@ -1,7 +1,11 @@
 package com.bennybar.luli_for_reddit
 
 import android.app.Application
+import coil3.EventListener
 import coil3.ImageLoader
+import coil3.request.ErrorResult
+import coil3.request.ImageRequest
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import coil3.SingletonImageLoader
 import coil3.disk.DiskCache
 import coil3.disk.directory
@@ -45,5 +49,13 @@ class IlayApp : Application(), SingletonImageLoader.Factory {
                     .maxSizeBytes(app.settings.value.imageCacheMb.toLong() shl 20).build()
             }
             .crossfade(true)
+            // Anonymous error stats: only which kind of host an image failed on.
+            .eventListener(object : EventListener() {
+                override fun onError(request: ImageRequest, result: ErrorResult) {
+                    val url = request.data as? String ?: return
+                    if (result.throwable is java.util.concurrent.CancellationException) return
+                    Analytics.mediaError(url.toHttpUrlOrNull()?.host, "image")
+                }
+            })
             .build()
 }

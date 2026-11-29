@@ -116,9 +116,11 @@ fun PolicyScreen() {
                 H("Your data")
                 P(
                     "Ilay stores your API credentials, tokens, history, and settings only on this device, and talks " +
-                        "directly to Reddit. The only other data it sends is anonymous usage analytics (Aptabase): " +
-                        "app launches, app version, and OS — no account info, no ad identifiers, nothing that " +
-                        "identifies you. To remove your data, use \"Clear all data\" in settings; to delete your " +
+                        "directly to Reddit. The only other data it sends is anonymous usage stats and crash reports, " +
+                        "to Ilay's own server (Countly): sessions, which screens are used, load times, errors and crashes, " +
+                        "app version, OS and the phone's region — no account info, no ad identifiers, nothing that " +
+                        "identifies you or what you read. You can turn it off in Settings › About. " +
+                        "To remove your data, use \"Clear all data\" in settings; to delete your " +
                         "Reddit account, visit Reddit's settings.",
                 )
                 H("AI summaries (optional)")

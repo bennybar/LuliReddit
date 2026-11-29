@@ -1422,8 +1422,8 @@ fun SettingsList(
         switch("Install updates in the app", "Ilay downloads the update and Android installs it; off: download it in your browser", Icons.Rounded.SystemUpdate, s.installUpdatesInApp, ctrl::setInstallUpdatesInApp)
         tile("Check now", icon = Icons.Rounded.Update, onClick = launch { checkUpdatesNow() })
         switch(
-            "Send anonymous usage stats",
-            "App starts, which feed you use, whether Reddit Home loads. Never your account or what you read",
+            "Send anonymous usage stats and crash reports",
+            "Screens used, load times, errors and crashes, to Ilay's own server. Never your account or what you read",
             Icons.Outlined.Insights, s.analytics, ctrl::setAnalytics,
         )
         val inSub = com.bennybar.luli_for_reddit.feature.home.inIlaySubreddit()

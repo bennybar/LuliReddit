@@ -180,6 +180,8 @@ fun HomeScreen() {
     val nav = LocalNavigator.current
     val context = LocalContext.current
     var index by rememberSaveable { mutableIntStateOf(0) }
+    // Screen stats: which tab, by its name only.
+    LaunchedEffect(index) { com.bennybar.luli_for_reddit.core.Analytics.homeTab(navItems[index].label) }
     var chrome by rememberSaveable { mutableStateOf(true) }
     var lastExploreTap by remember { mutableLongStateOf(0L) }
     val unread by app.inbox.unreadCount.collectAsStateWithLifecycle()

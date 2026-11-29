@@ -464,6 +464,8 @@ private enum FeedItem: Hashable {
             new.controller.browseMedia = { [weak self] in self?.openMediaBrowser() }
         }
         browser?.feedChanged(visiblePosts, loaded: new.ui.state?.posts.count ?? 0)
+        // Load-time stats: the first posts on screen since the app started (once).
+        if !visibleIds.isEmpty { Analytics.feedShown() }
 
         footer.loadingMore = new.ui.state?.loadingMore ?? false
         footer.hasMore = new.ui.state?.hasMore ?? false

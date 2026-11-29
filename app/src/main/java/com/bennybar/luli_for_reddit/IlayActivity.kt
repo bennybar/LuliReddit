@@ -33,6 +33,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.snapshotFlow
+import androidx.core.view.OneShotPreDrawListener
+import kotlinx.coroutines.flow.distinctUntilChanged
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -152,6 +155,8 @@ class IlayActivity : ComponentActivity() {
             val settings by app.settings.state.collectAsStateWithLifecycle()
             IlayTheme(settings) { AppRoot(pendingLink) }
         }
+        // Load-time stats: from the process starting to the first frame (once per process).
+        OneShotPreDrawListener.add(window.decorView) { Analytics.firstFrameDrawn() }
     }
 
     // Settings → Volume keys move between comments: a thread on screen takes
@@ -332,6 +337,19 @@ private fun AppRoot(pendingLink: MutableStateFlow<Uri?>) {
                     ?: navigator.openInBrowser(target)
             }
         }
+    }
+
+    // Screen stats: the kind of screen shown ("Subreddit", "Post"), never what's on it.
+    DisposableEffect(controller) {
+        val listener = androidx.navigation.NavController.OnDestinationChangedListener { _, dest, _ ->
+            Analytics.route(dest.route?.substringBefore('/')?.substringBefore('?')?.substringAfterLast('.'))
+        }
+        controller.addOnDestinationChangedListener(listener)
+        onDispose { controller.removeOnDestinationChangedListener(listener) }
+    }
+    LaunchedEffect(viewers) {
+        snapshotFlow { viewers.entries.lastOrNull { !it.closing }?.viewer?.let { it::class.simpleName + "Viewer" } }
+            .distinctUntilChanged().collect { Analytics.viewer(it) }
     }
 
     CompositionLocalProvider(LocalNavigator provides navigator) {

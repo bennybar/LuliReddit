@@ -247,18 +247,18 @@ actor RedditClient {
             captureRateLimit(res.response)
             return (res.status, res.body)
         }
-        let first = try await once()
-        if !webMode, first.status == 401, let newToken = await auth.refresh() {
+        var result = try await once()
+        if !webMode, result.status == 401, let newToken = await auth.refresh() {
             token = newToken
             tokenExpiry = await store.tokenExpiry()
             // If the retry itself fails, fall through to the original answer.
             do {
-                return try await once()
-            } catch is URLError {
-                return first
-            }
+                result = try await once()
+            } catch is URLError {}
         }
-        return first
+        // Anonymous error stats: the address as a template, never its names or ids.
+        if result.status >= 400 { Analytics.apiError(url: url, status: result.status) }
+        return result
     }
 
     /// 4xx/5xx is a real failure: throw, so optimistic UI rolls back and
@@ -314,6 +314,7 @@ actor RedditClient {
                 if attempt == 0 { try await Task.sleep(for: .milliseconds(250)) }
             }
         }
+        Analytics.apiError(url: url, status: 0)
         if cacheOn, let json = await cache.read(cacheKey(path, query)) { return ApiResult(json: json, fromCache: true) }
         throw lastError!
     }

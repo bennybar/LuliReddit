@@ -161,6 +161,8 @@ object Translate {
         }
     }
 
+    private const val AZURE_URL = "https://api.cognitive.microsofttranslator.com/translate"
+
     /**
      * Azure Translator (Settings → Translation service): [key] and the
      * resource's [region] (empty for a global resource). Up to 1000 texts
@@ -169,7 +171,7 @@ object Translate {
     private suspend fun azure(texts: List<String>, from: String, to: String, key: String, region: String): List<String> {
         val out = ArrayList<String>(texts.size)
         for (batch in batches(texts, 40_000, 900)) {
-            val url = "https://api.cognitive.microsofttranslator.com/translate".toHttpUrl().newBuilder()
+            val url = AZURE_URL.toHttpUrl().newBuilder()
                 .addQueryParameter("api-version", "3.0")
                 .addQueryParameter("from", from)
                 .addQueryParameter("to", to)
@@ -183,10 +185,14 @@ object Translate {
             val (code, text) = try {
                 Http.client.await(req).use { r -> r.code to withContext(Dispatchers.IO) { r.body.string() } }
             } catch (e: IOException) {
+                Analytics.aiError(AZURE_URL, 0, "translate")
                 throw Exception("Couldn't reach Azure Translator: ${e.message}")
             }
             val json = runCatching { AppJson.parseToJsonElement(text) }.getOrNull()
-            if (code != 200) throw Exception("Azure Translator refused it ($code): ${json["error"]["message"].str() ?: text}")
+            if (code != 200) {
+                Analytics.aiError(AZURE_URL, code, "translate")
+                throw Exception("Azure Translator refused it ($code): ${json["error"]["message"].str() ?: text}")
+            }
             batch.indices.mapTo(out) { i -> json[i]["translations"][0]["text"].str() ?: batch[i] }
         }
         return out
@@ -219,10 +225,12 @@ object Translate {
             val (code, text) = try {
                 Http.client.await(req).use { r -> r.code to withContext(Dispatchers.IO) { r.body.string() } }
             } catch (e: IOException) {
+                Analytics.aiError(host, 0, "translate")
                 throw Exception("Couldn't reach DeepL: ${e.message}")
             }
             val json = runCatching { AppJson.parseToJsonElement(text) }.getOrNull()
             if (code != 200) {
+                Analytics.aiError(host, code, "translate")
                 throw Exception(
                     when (code) {
                         403 -> "DeepL refused the key: check it in Settings › Translation service"

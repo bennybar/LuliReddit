@@ -1,5 +1,6 @@
 package com.bennybar.luli_for_reddit.feature.post
 
+import com.bennybar.luli_for_reddit.core.Analytics
 import com.bennybar.luli_for_reddit.core.AppJson
 import com.bennybar.luli_for_reddit.core.Translate
 import com.bennybar.luli_for_reddit.core.get
@@ -70,7 +71,7 @@ object AiService {
         val lang = if (language.isEmpty()) "Write the summary in the same language as the thread."
         else "Write the summary in $language, whatever language the thread is in."
         val system = "You summarize Reddit threads accurately and neutrally. Do not invent details. ${style.instruction} $lang"
-        return chat(baseUrl, apiKey, model, listOf("system" to system, "user" to threadText))
+        return chat(baseUrl, apiKey, model, listOf("system" to system, "user" to threadText), "summary")
     }
 
     /**
@@ -99,7 +100,7 @@ object AiService {
             history.forEach { add((if (it.fromUser) "user" else "assistant") to it.text) }
             add("user" to question)
         }
-        return chat(baseUrl, apiKey, model, messages)
+        return chat(baseUrl, apiKey, model, messages, "ask")
     }
 
     /**
@@ -112,7 +113,7 @@ object AiService {
             "links, line breaks, u/ and r/ names as they are. Reply with only a JSON array of the " +
             "translations: the same number of strings, in the same order."
         return translateBatches(texts) { batch ->
-            chat(baseUrl, apiKey, model, listOf("system" to system, "user" to JsonArray(batch.map(::JsonPrimitive)).toString()))
+            chat(baseUrl, apiKey, model, listOf("system" to system, "user" to JsonArray(batch.map(::JsonPrimitive)).toString()), "translate")
         }
     }
 
@@ -166,10 +167,13 @@ object AiService {
 
     /** The Digest's one request (DigestAiPrompt.kt builds it and parses the reply). */
     suspend fun digest(baseUrl: String, apiKey: String, model: String, system: String, user: String): String =
-        chat(baseUrl, apiKey, model, listOf("system" to system, "user" to user))
+        chat(baseUrl, apiKey, model, listOf("system" to system, "user" to user), "digest")
 
-    /** One /v1/chat/completions call; returns the reply text or throws with a readable message. */
-    private suspend fun chat(baseUrl: String, apiKey: String, model: String, messages: List<Pair<String, String>>): String {
+    /**
+     * One /v1/chat/completions call; returns the reply text or throws with a readable message.
+     * A failure is counted (anonymously: the provider's host, the status, [feature]).
+     */
+    private suspend fun chat(baseUrl: String, apiKey: String, model: String, messages: List<Pair<String, String>>, feature: String): String {
         val url = chatUrl(baseUrl)
         val body = buildJsonObject {
             put("model", model)
@@ -196,8 +200,10 @@ object AiService {
                     retryAfter = r.header("retry-after")
                 }
             } catch (e: InterruptedIOException) {
+                Analytics.aiError(baseUrl, 0, feature)
                 throw Exception("The AI didn't answer in time. It may be busy: try again in a moment.")
             } catch (e: IOException) {
+                Analytics.aiError(baseUrl, 0, feature)
                 throw Exception("Could not reach the AI endpoint: ${e.message}")
             }
             // Rate-limited (a free plan's requests a minute, #308): wait as asked and go again, twice at most.
@@ -207,7 +213,10 @@ object AiService {
             delay(wait)
         }
         val data: JsonElement? = runCatching { AppJson.parseToJsonElement(text) }.getOrNull()
-        if (code != 200) throw Exception(failureMessage(code, text))
+        if (code != 200) {
+            Analytics.aiError(baseUrl, code, feature)
+            throw Exception(failureMessage(code, text))
+        }
         val content = data["choices"][0]["message"].obj()?.get("content")?.let { (it as? JsonPrimitive)?.content }
         val out = content?.trim() ?: ""
         if (out.isEmpty()) throw Exception("The AI returned an empty answer.")

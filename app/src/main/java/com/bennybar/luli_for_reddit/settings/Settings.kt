@@ -285,7 +285,7 @@ data class Settings(
     val checkUpdates: Boolean = true,
     val updateCheckWeekly: Boolean = false, // the launch check runs at most once a week (#303)
     val installUpdatesInApp: Boolean = true, // Update downloads the APK and opens Android's installer; off: the browser downloads it
-    val analytics: Boolean = true, // anonymous usage stats (Aptabase)
+    val analytics: Boolean = true, // anonymous usage stats and crash reports (our Countly server)
     val forYouFeed: Boolean = false, // frontpage uses the "For You" feed
     val postsTabAll: Boolean = false, // the Posts tab shows r/all instead of the frontpage, which Explore's All button opens then
     val blendHome: Boolean = false, // with forYouFeed + Reddit Home allowed: "Blend (Beta)", For You ranking over your Reddit Home too

@@ -53,6 +53,8 @@ import androidx.media3.common.VideoSize
 import androidx.media3.exoplayer.ExoPlayer
 import coil3.compose.AsyncImage
 import com.bennybar.luli_for_reddit.app
+import com.bennybar.luli_for_reddit.core.Analytics
+import androidx.media3.common.PlaybackException
 import com.bennybar.luli_for_reddit.settings.Settings
 import com.bennybar.luli_for_reddit.settings.autoplayAllowed
 import com.bennybar.luli_for_reddit.settings.autoplayMode
@@ -176,6 +178,10 @@ class InlineVideoPool(private val context: Context) {
 
             override fun onPlaybackStateChanged(state: Int) {
                 if (state == Player.STATE_READY) _ready.value = true
+            }
+
+            override fun onPlayerError(error: PlaybackException) {
+                Analytics.mediaError(p.currentMediaItem?.localConfiguration?.uri?.host, "video")
             }
         })
         player = p

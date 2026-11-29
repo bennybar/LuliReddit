@@ -202,7 +202,11 @@ final class SettingsStore {
     func setOfflineCache(_ v: Bool) { p.setBool("offlineCache", v); set { $0.offlineCache = v } }
     func setCheckUpdates(_ v: Bool) { p.setBool("checkUpdates", v); set { $0.checkUpdates = v } }
     func setSafariAsk(_ v: Bool) { p.setBool("safariAsk", v); set { $0.safariAsk = v }; SharedHandover.shareSafariAsk() }
-    func setAnalytics(_ v: Bool) { p.setBool("analytics", v); set { $0.analytics = v } }
+    func setAnalytics(_ v: Bool) {
+        p.setBool("analytics", v)
+        set { $0.analytics = v }
+        if !v { Analytics.clearAll() } // nothing waiting is sent, crash reports included
+    }
     func setPostsTabAll(_ v: Bool) { p.setBool("postsTabAll", v); set { $0.postsTabAll = v } }
 
     /// Turning Reddit Home off in Settings also takes the frontpage off it.

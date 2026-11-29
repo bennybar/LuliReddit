@@ -312,7 +312,7 @@ struct Settings: Equatable, Sendable {
     var offlineCache = true
     var checkUpdates = true
     var safariAsk = false // the Safari extension asks: Ilay or the Reddit app
-    var analytics = true // anonymous usage stats (Aptabase)
+    var analytics = true // anonymous usage stats and crash reports (our Countly server)
     var forYouFeed = false // frontpage uses the "For You" feed
     var postsTabAll = false // the Posts tab shows r/all instead of the frontpage, which Explore's All button opens then
     var blendHome = false // with forYouFeed + Reddit Home allowed: "Blend (Beta)", For You ranking over your Reddit Home too

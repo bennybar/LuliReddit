@@ -23,11 +23,16 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.bennybar.luli_for_reddit.app
+import com.bennybar.luli_for_reddit.core.Analytics
 import com.bennybar.luli_for_reddit.core.net.RedditApiException
 import java.io.IOException
+import java.util.concurrent.CancellationException
 
 /** Turns raw exceptions into friendly, human copy. */
 fun friendlyError(e: Any?): String {
+    // A bug (not a Reddit or connection error, nor one of our own messages,
+    // which are plain Exceptions): counted as a non-fatal crash, once per kind.
+    if (e is RuntimeException && e !is CancellationException) Analytics.nonFatal(e)
     if (e is RedditApiException) {
         when (e.reason) {
             "private" -> return "This community is private."

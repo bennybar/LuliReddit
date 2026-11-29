@@ -157,9 +157,14 @@ final class ImageLoader: @unchecked Sendable {
         // refreshed (Home swaps its cards for full posts moments after showing them), so
         // a slow image kept starting over and might never appear.
         return await join(url.absoluteString, \.downloads, keepRunning: true) { [self] in
-            guard let (temp, response) = try? await session.download(from: url) else { return nil }
+            // Anonymous error stats: only which kind of host an image failed on.
+            guard let (temp, response) = try? await session.download(from: url) else {
+                Analytics.mediaError(host: url.host, type: "image")
+                return nil
+            }
             guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode) else {
                 try? FileManager.default.removeItem(at: temp)
+                Analytics.mediaError(host: url.host, type: "image")
                 return nil
             }
             let size = (try? temp.resourceValues(forKeys: [.fileSizeKey]))?.fileSize ?? 0

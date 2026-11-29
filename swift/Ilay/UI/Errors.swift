@@ -2,6 +2,11 @@ import SwiftUI
 
 /// Turns raw errors into friendly, human copy.
 @MainActor func friendlyError(_ e: Any?) -> String {
+    // A bug (data that didn't decode, the keychain failing), not a Reddit or
+    // connection error or one of our own messages: counted as a non-fatal crash.
+    if let err = e as? Error, err is DecodingError || err is EncodingError || err is JsonParseError || err is KeychainError {
+        Analytics.nonFatal(err)
+    }
     if let e = e as? RedditApiException {
         switch e.reason {
         case "private": return "This community is private."

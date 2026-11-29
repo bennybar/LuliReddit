@@ -616,6 +616,9 @@ private fun FeedList(
             }
     }
 
+    // Load-time stats: the first posts on screen since the app started (once).
+    if (posts.isNotEmpty()) LaunchedEffect(Unit) { com.bennybar.luli_for_reddit.core.Analytics.feedShown() }
+
     // Settings › Mark read on scroll (#201): a post counts as read once it has gone off the
     // top of the screen, scrolled past, not as soon as it has been on screen a second.
     LaunchedEffect(listState) {

@@ -207,8 +207,11 @@ final class CommentsViewModel {
             guard let self else { return }
             do {
                 touched = false
+                let started = Date()
                 let (t, more) = try await build()
                 if Task.isCancelled { return }
+                // How long opening a thread takes (not a refresh of one on screen).
+                if showLoading { Analytics.threadLoaded(ms: Int(Date().timeIntervalSince(started) * 1000)) }
                 let shown = ui
                 ui = ThreadUiState(
                     thread: t, loading: false, sort: sort,
