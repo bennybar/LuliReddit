@@ -132,12 +132,15 @@ class AppNavigator(
         )
     }
 
-    fun openVideo(url: String, title: String? = null, downloadUrl: String? = null, externalUrl: String? = null, gif: Boolean = false) =
-        viewers.open(MediaViewer.Video(url, title, downloadUrl, externalUrl, gif))
+    /** [source], [aspect], [thumb]: it grows out of where the clip is, as [openImage] (#326). */
+    fun openVideo(
+        url: String, title: String? = null, downloadUrl: String? = null, externalUrl: String? = null, gif: Boolean = false,
+        source: String? = null, aspect: Float = 0f, thumb: String? = null,
+    ) = viewers.open(MediaViewer.Video(url, title, downloadUrl, externalUrl, gif, source, aspect, thumb))
 
     /** Opens a video post full-screen (resolving RedGifs to its HD file first). */
-    fun openPostVideo(post: Post) {
-        scope.launch { openPostVideo(this@AppNavigator, post) }
+    fun openPostVideo(post: Post, thumb: String? = null) {
+        scope.launch { openPostVideo(this@AppNavigator, post, thumb) }
     }
 
     /**

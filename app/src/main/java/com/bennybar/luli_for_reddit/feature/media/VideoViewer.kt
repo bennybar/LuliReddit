@@ -83,6 +83,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.compose.ui.layout.ContentScale
+import coil3.compose.AsyncImage
+import coil3.memory.MemoryCache
+import coil3.request.ImageRequest
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.media3.common.AudioAttributes
@@ -191,8 +195,12 @@ internal fun clampPan(pan: Offset, zoom: Float, width: Float, height: Float): Of
     return Offset(pan.x.coerceIn(-maxX, maxX), pan.y.coerceIn(-maxY, maxY))
 }
 
+/**
+ * [progress] and [growth]: a clip opened from its spot in a card or the post grows out of it
+ * and back (#326), as a picture does (#319), its still standing in until it plays.
+ */
 @Composable
-internal fun VideoViewer(route: MediaViewer.Video) {
+internal fun VideoViewer(route: MediaViewer.Video, progress: () -> Float = { 1f }, growth: Growth? = null) {
     ImmersiveMode()
     val context = LocalContext.current
     val player = remember {
@@ -312,7 +320,9 @@ internal fun VideoViewer(route: MediaViewer.Video) {
     val link = route.externalUrl ?: route.url
     val controlsAlpha by animateFloatAsState(if (controls) 1f else 0f, tween(150), label = "videoControls")
 
-    Box(Modifier.fillMaxSize().background(Color.Black)) {
+    Box(Modifier.fillMaxSize()) {
+        // The black comes with a clip growing out of its spot.
+        Box(Modifier.fillMaxSize().graphicsLayer { alpha = progress() }.background(Color.Black))
         val err = error
         if (err != null) {
             Column(
@@ -339,9 +349,19 @@ internal fun VideoViewer(route: MediaViewer.Video) {
             // Pinch zooms, one finger pans while zoomed, a double tap zooms in or back out.
             var zoom by remember { mutableFloatStateOf(1f) }
             var pan by remember { mutableStateOf(Offset.Zero) }
+            // Zoomed in, it fades on close instead of shrinking back.
+            LaunchedEffect(zoom > 1f) { growth?.zoomed = zoom > 1f }
             Box(
                 Modifier
                     .fillMaxSize()
+                    .then(
+                        if (growth == null) Modifier else Modifier.graphicsLayer {
+                            val p = progress()
+                            if (p >= 1f) return@graphicsLayer
+                            // The viewer fills the window, so it sits at the root's origin.
+                            growFrom(growth.spot() ?: return@graphicsLayer, Offset.Zero, p)
+                        },
+                    )
                     .pointerInput(Unit) {
                         detectTapGestures(
                             onTap = {
@@ -377,6 +397,17 @@ internal fun VideoViewer(route: MediaViewer.Video) {
                     },
                 contentAlignment = Alignment.Center,
             ) {
+                // The spot's still until the first frame, so what grows isn't empty.
+                if (!ready && route.thumb != null) {
+                    AsyncImage(
+                        model = remember(route.thumb) {
+                            ImageRequest.Builder(context).data(route.thumb).placeholderMemoryCacheKey(MemoryCache.Key(route.thumb)).build()
+                        },
+                        contentDescription = null,
+                        contentScale = ContentScale.Fit,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                }
                 AndroidView(
                     factory = { ctx -> TextureView(ctx).also { player.setVideoTextureView(it) } },
                     onRelease = { player.clearVideoTextureView(it) },
@@ -390,12 +421,12 @@ internal fun VideoViewer(route: MediaViewer.Video) {
                         .alpha(if (ready) 1f else 0f),
                 )
             }
-            if (!ready) Loading(Modifier.align(Alignment.Center), color = Color.White)
+            if (!ready) Loading(Modifier.align(Alignment.Center).graphicsLayer { alpha = if (progress() >= 1f) 1f else 0f }, color = Color.White)
         }
 
         // Playback controls overlay (tap the video to show/hide).
         if (err == null && ready && controlsAlpha > 0.01f) {
-            Box(Modifier.fillMaxSize().alpha(controlsAlpha).background(Color.Black.copy(alpha = 0.26f))) {
+            Box(Modifier.fillMaxSize().graphicsLayer { alpha = controlsAlpha * progress() }.background(Color.Black.copy(alpha = 0.26f))) {
                 Row(
                     Modifier.align(Alignment.Center),
                     horizontalArrangement = Arrangement.spacedBy(28.dp),
@@ -463,7 +494,7 @@ internal fun VideoViewer(route: MediaViewer.Video) {
                 // whose mp4 the save finds from it (#261).
                 downloadUrl = route.downloadUrl?.takeIf { ".m3u8" !in it || Uri.parse(it).host == "v.redd.it" },
                 downloadIsVideo = true,
-                modifier = if (err == null) Modifier.alpha(controlsAlpha) else Modifier,
+                modifier = if (err == null) Modifier.graphicsLayer { alpha = controlsAlpha * progress() } else Modifier,
             )
         }
         EdgeBack()

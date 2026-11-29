@@ -125,7 +125,7 @@ fun externalVideoSource(p: Post): String {
  * Opens a video post full-screen. RedGifs clips are resolved to their HD
  * file (with sound) first, falling back to Reddit's silent mp4 copy.
  */
-suspend fun openPostVideo(nav: AppNavigator, post: Post) {
+suspend fun openPostVideo(nav: AppNavigator, post: Post, thumb: String? = null) {
     if (isExternalVideo(post)) {
         nav.openExternal(post.url)
         return
@@ -142,7 +142,11 @@ suspend fun openPostVideo(nav: AppNavigator, post: Post) {
             nav.showSnackbar("Couldn't reach RedGifs, so this is Reddit's copy, which has no sound")
         }
     }
-    nav.openVideo(src, title = post.title, downloadUrl = download, externalUrl = post.url)
+    // It grows out of the post's spot (#326), showing its still until the clip plays.
+    nav.openVideo(
+        src, title = post.title, downloadUrl = download, externalUrl = post.url,
+        source = post.id, aspect = previewAspect(post), thumb = thumb ?: post.previewUrl,
+    )
 }
 
 /**
@@ -403,9 +407,9 @@ fun MediaViewerHost(stack: ViewerStack) {
         key(entry.id) {
             // A picture opened from its circle (#287), or from its spot in a card, the post or a
             // comment (#319), grows out of it and back instead of fading: when its spot still
-            // shows (not scrolled away) and, on close, it isn't zoomed in.
+            // shows (not scrolled away) and, on close, it isn't zoomed in. So do videos and GIFs (#326).
             val growth = remember(entry.id) {
-                (entry.viewer as? MediaViewer.Image ?: entry.viewer as? MediaViewer.Gallery)?.let { Growth(it) }
+                entry.viewer.takeIf { it !is MediaViewer.Feed }?.let { Growth(it) }
             }
             val grows = remember(entry.id) { growth?.spot() != null }
             val closing = entry.closing
@@ -441,7 +445,7 @@ fun MediaViewerHost(stack: ViewerStack) {
                     when (val v = entry.viewer) {
                         is MediaViewer.Image -> ImageViewer(v, progress, growth)
                         is MediaViewer.Gallery -> GalleryViewer(v, progress, growth)
-                        is MediaViewer.Video -> VideoViewer(v)
+                        is MediaViewer.Video -> VideoViewer(v, progress, growth)
                         is MediaViewer.Feed -> FeedMediaBrowser(v)
                     }
                 }

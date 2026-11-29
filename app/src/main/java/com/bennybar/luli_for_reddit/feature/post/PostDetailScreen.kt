@@ -1548,13 +1548,17 @@ private fun openMedia(p: Post, nav: AppNavigator) {
     when (p.type) {
         // It grows out of the picture at the top of the post (#319).
         PostType.IMAGE -> nav.openImage(p.previewUrl ?: p.url, p.title, thumb = p.previewUrl ?: p.url, source = p.id, aspect = previewAspect(p))
+        // A GIF and a video grow out of theirs too (#326).
         PostType.GIF -> if (p.gifMp4Url != null) {
-            nav.openVideo(p.gifMp4Url, p.title, downloadUrl = p.gifMp4Url, externalUrl = p.url, gif = true)
+            nav.openVideo(
+                p.gifMp4Url, p.title, downloadUrl = p.gifMp4Url, externalUrl = p.url, gif = true,
+                source = p.id, aspect = previewAspect(p), thumb = p.previewUrl ?: p.url,
+            )
         } else {
-            nav.openImage(p.url, p.title)
+            nav.openImage(p.url, p.title, source = p.id, aspect = previewAspect(p))
         }
         PostType.GALLERY -> nav.openGallery(p.gallery, p.title, source = p.id)
-        PostType.VIDEO -> nav.openPostVideo(p)
+        PostType.VIDEO -> nav.openPostVideo(p, thumb = p.previewUrl)
         // A link to a Reddit post (e.g. a crosspost whose original didn't load) opens in Ilay.
         // A share link (Post.shareLink) whose original didn't load is resolved on tap.
         PostType.LINK -> if (p.shareLink) nav.openLink(p.url) else redditPostRoute(p.url)?.let(nav::push) ?: nav.openInBrowser(p.url)
@@ -1618,7 +1622,8 @@ private fun PostMedia(p: Post, nav: AppNavigator, radius: androidx.compose.ui.un
     // A GIF moves here as in the feed, through Reddit's mp4 of it, instead of one still frame (#323).
     val gifClip = p.gifMp4Url
     if (p.type == PostType.GIF && gifClip != null && !blur && autoplayNow(blurNsfw)) {
-        BoxWithConstraints(Modifier.padding(bottom = 12.dp).fillMaxWidth().clip(shape)) {
+        // The full-screen player grows out of it and back (#326).
+        BoxWithConstraints(Modifier.padding(bottom = 12.dp).fillMaxWidth().mediaSource(p.id, shape).clip(shape)) {
             InlineVideo(gifClip, height = maxWidth / aspect, onTap = { openMedia(p, nav) }, poster = url, silent = true)
         }
         return

@@ -232,14 +232,18 @@ internal class PostActions(val post: Post, val nav: AppNavigator) {
                 p.previewUrl ?: p.url, title = p.title,
                 thumb = cardImg(p, app.settings.value) ?: p.thumbnailUrl, source = p.id, aspect = previewAspect(p),
             )
-            // Play reddit's mp4 variant (small, loops); else the animated .gif.
+            // Play reddit's mp4 variant (small, loops); else the animated .gif. Either grows
+            // out of the card's clip or still too (#326).
             PostType.GIF -> if (p.gifMp4Url != null) {
-                nav.openVideo(p.gifMp4Url, title = p.title, downloadUrl = p.gifMp4Url, externalUrl = p.url, gif = true)
+                nav.openVideo(
+                    p.gifMp4Url, title = p.title, downloadUrl = p.gifMp4Url, externalUrl = p.url, gif = true,
+                    source = p.id, aspect = previewAspect(p), thumb = cardImg(p, app.settings.value),
+                )
             } else {
-                nav.openImage(p.url, title = p.title)
+                nav.openImage(p.url, title = p.title, source = p.id, aspect = previewAspect(p))
             }
             PostType.GALLERY -> nav.openGallery(p.gallery, title = p.title, source = p.id)
-            PostType.VIDEO -> nav.openPostVideo(p)
+            PostType.VIDEO -> nav.openPostVideo(p, thumb = cardImg(p, app.settings.value))
             // A link to a Reddit post (e.g. a crosspost whose original didn't load) opens in Ilay.
             // A share link (Post.shareLink) whose original didn't load is resolved on tap.
             PostType.LINK -> if (p.shareLink) nav.openLink(p.url) else redditPostRoute(p.url)?.let(nav::push) ?: nav.openInBrowser(p.url)
@@ -648,7 +652,8 @@ private fun BannerMedia(p: Post, a: PostActions, s: Settings, height: Dp) {
     if (playsInline(p) && !blur && autoplayNow(s)) {
         val vurl = postVideoUrl(p)
         if (vurl.isNotEmpty() && !vurl.lowercase().endsWith(".gif")) {
-            Box(Modifier.padding(bottom = 4.dp).clip(RoundedCornerShape(corner(16.dp)))) {
+            // The full-screen player grows out of the clip and back (#326).
+            Box(Modifier.padding(bottom = 4.dp).mediaSource(p.id, RoundedCornerShape(corner(16.dp))).clip(RoundedCornerShape(corner(16.dp)))) {
                 androidx.compose.runtime.key(p.id) {
                     InlineVideo(vurl, height = height, onTap = a::openMedia, poster = url, page = p.url, silent = p.type == PostType.GIF)
                 }
@@ -964,7 +969,8 @@ private fun MediaPreview(p: Post, a: PostActions, s: Settings, radius: Dp = 16.d
     if (playsInline(p) && !blurOf(p, s) && autoplayNow(s)) {
         val vurl = postVideoUrl(p)
         if (vurl.isNotEmpty() && !vurl.lowercase().endsWith(".gif")) {
-            BoxWithConstraints(Modifier.padding(bottom = 4.dp).fillMaxWidth().clip(RoundedCornerShape(corner(radius)))) {
+            // The full-screen player grows out of the clip and back (#326).
+            BoxWithConstraints(Modifier.padding(bottom = 4.dp).fillMaxWidth().mediaSource(p.id, RoundedCornerShape(corner(radius))).clip(RoundedCornerShape(corner(radius)))) {
                 androidx.compose.runtime.key(p.id) {
                     InlineVideo(vurl, height = maxWidth / aspect.coerceIn(0.5f, 2.0f), onTap = a::openMedia, poster = url, page = p.url, silent = p.type == PostType.GIF)
                 }
@@ -1607,7 +1613,8 @@ private fun CalmMedia(p: Post, a: PostActions, s: Settings, shape: androidx.comp
         if (playsInline(p) && !blur && autoplayNow(s)) {
             val vurl = postVideoUrl(p)
             if (vurl.isNotEmpty() && !vurl.lowercase().endsWith(".gif")) {
-                Box(Modifier.clip(shape)) {
+                // The full-screen player grows out of the clip and back (#326).
+                Box(Modifier.mediaSource(p.id, shape).clip(shape)) {
                     androidx.compose.runtime.key(p.id) {
                         InlineVideo(vurl, height = height, onTap = a::openMedia, poster = url, page = p.url, silent = p.type == PostType.GIF)
                     }
