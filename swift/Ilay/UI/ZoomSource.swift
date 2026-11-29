@@ -6,13 +6,21 @@ extension View {
     /// into it on close, like Photos. An empty view behind the content, so taps and layout
     /// are untouched.
     /// `circle`: a round picture, which grows out of its circle and shrinks back into it (#287).
-    func zoomSource(circle: Bool = false) -> some View { background(ZoomSource(circle: circle)) }
+    /// `galleryKey`/`page`: a gallery's image (its post's id and index), so a gallery swiped
+    /// to another image shrinks back into that one when the card shows it (#319).
+    func zoomSource(circle: Bool = false, galleryKey: String? = nil, page: Int = 0) -> some View {
+        background(ZoomSource(circle: circle, key: galleryKey.flatMap { $0.isEmpty ? nil : "\($0)#\(page)" }))
+    }
 }
 
 private struct ZoomSource: UIViewRepresentable {
     let circle: Bool
+    let key: String?
     func makeUIView(context: Context) -> ZoomSourceView { ZoomSourceView() }
-    func updateUIView(_ view: ZoomSourceView, context: Context) { view.circle = circle }
+    func updateUIView(_ view: ZoomSourceView, context: Context) {
+        view.circle = circle
+        view.key = key
+    }
 }
 
 /// Where a viewer zooms from. SwiftUI's media aren't UIViews, and the viewer is opened from
@@ -26,6 +34,8 @@ final class ZoomSourceView: UIView {
     fileprivate static var lastTouch: (point: CGPoint, time: Date)?
     /// Round: the zoom takes the source's corners, so it opens out of a circle.
     var circle = false { didSet { setNeedsLayout() } }
+    /// A gallery image's "postId#index" (#319).
+    var key: String?
 
     init() {
         super.init(frame: .zero)
@@ -59,8 +69,23 @@ final class ZoomSourceView: UIView {
             .min { $0.bounds.width * $0.bounds.height < $1.bounds.width * $1.bounds.height }
     }
 
-    /// The zoom out of `source`, and back into it on close.
-    static func transition(from source: ZoomSourceView) -> UIViewController.Transition {
+    /// The marked image `page` of the same gallery as `source`, while at least half of it
+    /// shows on screen (a carousel's narrow peek, or the pager's current image).
+    static func samePage(as source: ZoomSourceView, page: Int) -> ZoomSourceView? {
+        guard let key = source.key, let hash = key.lastIndex(of: "#") else { return nil }
+        let wanted = "\(key[..<hash])#\(page)"
+        if wanted == key { return source }
+        return all.allObjects.first { view in
+            guard view.key == wanted, let window = view.window else { return false }
+            let frame = view.convert(view.bounds, to: nil)
+            let shown = frame.intersection(window.bounds)
+            return !shown.isNull && shown.width * shown.height >= frame.width * frame.height / 2
+        }
+    }
+
+    /// The zoom out of `source`, and back into it on close; a gallery swiped to another image
+    /// goes back into that image when the card shows it, else into the one opened (#319).
+    static func transition(from source: ZoomSourceView, page: (() -> Int)? = nil) -> UIViewController.Transition {
         let options = UIViewController.Transition.ZoomOptions()
         // The viewer's own swipe-to-dismiss (fading to the screen beneath) stays the only one.
         options.interactiveDismissShouldBegin = { _ in false }
@@ -70,7 +95,11 @@ final class ZoomSourceView: UIView {
             AVMakeRect(aspectRatio: context.sourceView.bounds.size, insideRect: context.zoomedViewController.view.bounds)
         }
         // Gone (cell reused for another post, screen closed): no view, and UIKit doesn't zoom.
-        return .zoom(options: options) { [weak source] _ in source?.window == nil ? nil : source }
+        return .zoom(options: options) { [weak source] _ in
+            guard let source else { return nil }
+            if let page, let other = samePage(as: source, page: page()) { return other }
+            return source.window == nil ? nil : source
+        }
     }
 }
 

@@ -56,6 +56,9 @@ import com.bennybar.luli_for_reddit.ui.RefreshBox
 import com.bennybar.luli_for_reddit.ui.Loading
 import com.bennybar.luli_for_reddit.model.UserFlair
 import com.bennybar.luli_for_reddit.feature.media.GalleryM3Carousel
+import com.bennybar.luli_for_reddit.feature.media.MediaSources
+import com.bennybar.luli_for_reddit.feature.media.mediaSource
+import com.bennybar.luli_for_reddit.feature.media.previewAspect
 import androidx.compose.foundation.layout.widthIn
 import com.bennybar.luli_for_reddit.feature.feed.ReminderLine
 import com.bennybar.luli_for_reddit.feature.reminders.PostReminders
@@ -1543,13 +1546,14 @@ private fun CalmPostHeader(
 
 private fun openMedia(p: Post, nav: AppNavigator) {
     when (p.type) {
-        PostType.IMAGE -> nav.openImage(p.previewUrl ?: p.url, p.title)
+        // It grows out of the picture at the top of the post (#319).
+        PostType.IMAGE -> nav.openImage(p.previewUrl ?: p.url, p.title, thumb = p.previewUrl ?: p.url, source = p.id, aspect = previewAspect(p))
         PostType.GIF -> if (p.gifMp4Url != null) {
             nav.openVideo(p.gifMp4Url, p.title, downloadUrl = p.gifMp4Url, externalUrl = p.url, gif = true)
         } else {
             nav.openImage(p.url, p.title)
         }
-        PostType.GALLERY -> nav.openGallery(p.gallery, p.title)
+        PostType.GALLERY -> nav.openGallery(p.gallery, p.title, source = p.id)
         PostType.VIDEO -> nav.openPostVideo(p)
         // A link to a Reddit post (e.g. a crosspost whose original didn't load) opens in Ilay.
         // A share link (Post.shareLink) whose original didn't load is resolved on tap.
@@ -1624,6 +1628,7 @@ private fun PostMedia(p: Post, nav: AppNavigator, radius: androidx.compose.ui.un
             Modifier
                 .fillMaxWidth()
                 .aspectRatio(aspect)
+                .mediaSource(p.id, shape)
                 .clip(shape)
                 .background(cs.surfaceContainerHighest)
                 .clickable { openMedia(p, nav) },
@@ -2484,11 +2489,19 @@ private fun CommentMedia(body: String, extra: List<android.net.Uri>, nav: AppNav
     Column(Modifier.padding(top = 8.dp)) {
         for (uri in links) {
             val video = isVideoUrl(uri)
+            // The picture's own width / height, once in: it's cropped here (#319).
+            var aspect by remember(uri) { mutableFloatStateOf(0f) }
             Box(
                 Modifier
                     .padding(bottom = 8.dp)
                     .fillMaxWidth()
                     .heightIn(max = 260.dp)
+                    // A picture opens full screen growing out of here (#319); not a video's or GIF's.
+                    .mediaSource(
+                        MediaSources.urlKey(uri.toString()).takeIf { !video && !isGifUrl(uri) },
+                        RoundedCornerShape(12.dp),
+                        aspect = aspect,
+                    )
                     .clip(RoundedCornerShape(12.dp))
                     .clickable { nav.openLink(uri.toString()) },
                 contentAlignment = Alignment.Center,
@@ -2509,7 +2522,12 @@ private fun CommentMedia(body: String, extra: List<android.net.Uri>, nav: AppNav
                             model = uri.toString(),
                             contentDescription = null,
                             contentScale = ContentScale.Crop,
-                            onSuccess = { loaded = true; pauseWhileScrolling(it) },
+                            onSuccess = {
+                                loaded = true
+                                pauseWhileScrolling(it)
+                                val s = it.painter.intrinsicSize
+                                if (s.width > 0f && s.height > 0f) aspect = s.width / s.height
+                            },
                             onError = { failed = true },
                             // A 120dp placeholder only while loading; then the image's own height (max 260).
                             modifier = Modifier

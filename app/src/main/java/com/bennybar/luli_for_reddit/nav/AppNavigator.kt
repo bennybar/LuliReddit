@@ -101,7 +101,12 @@ class AppNavigator(
     fun openSubreddit(name: String) = push(Route.Subreddit(name))
     fun openUser(username: String) = push(Route.User(username))
 
-    fun openImage(url: String, title: String? = null) = viewers.open(MediaViewer.Image(url, title))
+    /**
+     * [source]: the picture's key in MediaSources, so it grows out of where it is (#319),
+     * showing [thumb] (the copy the card already has) until the full one is in.
+     */
+    fun openImage(url: String, title: String? = null, thumb: String? = null, source: String? = null, aspect: Float = 0f) =
+        viewers.open(MediaViewer.Image(url, title, thumb = thumb, source = source, aspect = aspect))
 
     /**
      * A community's or user's picture, full screen with its name over it (#279). The
@@ -113,7 +118,7 @@ class AppNavigator(
         viewers.open(MediaViewer.Image(full, name, thumb = url, from = from?.let { listOf(it.left, it.top, it.width, it.height) }.orEmpty()))
     }
 
-    fun openGallery(images: List<GalleryImage>, title: String? = null, initialIndex: Int = 0) {
+    fun openGallery(images: List<GalleryImage>, title: String? = null, initialIndex: Int = 0, source: String? = null) {
         if (images.isEmpty()) return
         viewers.open(
             MediaViewer.Gallery(
@@ -122,6 +127,7 @@ class AppNavigator(
                 heights = images.map { it.height ?: 0 },
                 title = title,
                 initialIndex = initialIndex,
+                source = source,
             ),
         )
     }

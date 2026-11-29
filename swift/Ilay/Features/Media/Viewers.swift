@@ -187,13 +187,16 @@ struct ImageViewer: View {
     var placeholder: String? = nil
     @State var state: DismissState
     @State private var page: Int
+    /// Told the image shown as it changes (a gallery closes into it, #319).
+    var onPage: ((Int) -> Void)? = nil
 
-    init(urls: [String], initialIndex: Int = 0, title: String?, isGallery: Bool, placeholder: String? = nil, close: @escaping () -> Void) {
+    init(urls: [String], initialIndex: Int = 0, title: String?, isGallery: Bool, placeholder: String? = nil, close: @escaping () -> Void, onPage: ((Int) -> Void)? = nil) {
         self.urls = urls
         self.placeholder = placeholder
         self.initialIndex = initialIndex
         self.title = title
         self.isGallery = isGallery
+        self.onPage = onPage
         _state = State(initialValue: DismissState(close: close))
         _page = State(initialValue: min(max(initialIndex, 0), urls.count - 1))
     }
@@ -217,6 +220,7 @@ struct ImageViewer: View {
             .animation(.easeOut(duration: 0.15), value: controlsVisible)
         }
         .accessibilityAction(.escape) { state.close() }
+        .onChange(of: page) { onPage?(page) }
     }
 }
 
@@ -291,18 +295,23 @@ final class MediaViewerController: UIHostingController<AnyView> {
         for entry in stack.entries where !shown.contains(entry.id) {
             // Before building the viewer: a video viewer borrows the paused feed clip.
             app.media.inlinePlayer.setCovered(true)
-            let controller = makeController(entry.viewer, stack: stack)
+            // The gallery image shown, so it shrinks back into that one in the card (#319).
+            let shown = ShownPage()
+            let controller = makeController(entry.viewer, stack: stack, shown: shown)
             guard let top = topViewController() else { continue }
             // Zooms out of the tapped thumbnail when there is one, else the cross-dissolve.
             if let source = ZoomSourceView.tapped(in: top.view) {
-                controller.preferredTransition = ZoomSourceView.transition(from: source)
+                controller.preferredTransition = ZoomSourceView.transition(from: source) { shown.page }
             }
             presented.append((entry.id, controller))
             top.present(controller, animated: true)
         }
     }
 
-    private func makeController(_ viewer: MediaViewer, stack: ViewerStack) -> MediaViewerController {
+    /// Which image a gallery viewer shows now.
+    private final class ShownPage { var page = 0 }
+
+    private func makeController(_ viewer: MediaViewer, stack: ViewerStack, shown: ShownPage) -> MediaViewerController {
         let close: () -> Void = { stack.closeTop() }
         // The screen beneath stays alive, so its inline clip pauses meanwhile.
         var closed: () -> Void = {}
@@ -311,9 +320,10 @@ final class MediaViewerController: UIHostingController<AnyView> {
         case let .image(url, title, thumb):
             root = AnyView(ImageViewer(urls: [url], title: title, isGallery: false, placeholder: thumb, close: close))
         case let .gallery(urls, _, _, title, initialIndex):
+            shown.page = initialIndex
             root = urls.isEmpty
                 ? AnyView(Color.clear.onAppear(perform: close))
-                : AnyView(ImageViewer(urls: urls, initialIndex: initialIndex, title: title, isGallery: true, close: close))
+                : AnyView(ImageViewer(urls: urls, initialIndex: initialIndex, title: title, isGallery: true, close: close, onPage: { shown.page = $0 }))
         case let .video(url, title, downloadUrl, externalUrl, gif):
             let model = VideoViewerModel(url: url, title: title, downloadUrl: downloadUrl, externalUrl: externalUrl, gif: gif, close: close)
             closed = { model.release() }

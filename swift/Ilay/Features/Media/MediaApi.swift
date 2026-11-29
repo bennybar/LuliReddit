@@ -111,7 +111,7 @@ struct GalleryM3Carousel: View {
                     onTap: { if covered { reveal() } else { app.navigator.openGallery(images, title: title, initialIndex: $0) } },
                     label: { "Image \($0 + 1) of \(images.count)" }
                 ) { i in
-                    GalleryImageView(url: URL(string: images[i].url), placeholder: i == 0 ? placeholder : nil).zoomSource()
+                    GalleryImageView(url: URL(string: images[i].url), placeholder: i == 0 ? placeholder : nil).zoomSource(galleryKey: revealKey, page: i)
                         // Just the eye: the carousel lays every image out full size and masks
                         // the narrow ones, so a label would be cut off; the caption says it
                         // (only then: no "tap one to view" under every gallery, #256).
@@ -214,7 +214,7 @@ struct GalleryCarousel: View {
                     } label: {
                         // Gallery images are full size (often 12MP photos): RemoteImage
                         // decodes them to the slot.
-                        GalleryImageView(url: URL(string: images[i].url), placeholder: i == 0 ? placeholder : nil).zoomSource()
+                        GalleryImageView(url: URL(string: images[i].url), placeholder: i == 0 ? placeholder : nil).zoomSource(galleryKey: revealKey, page: i)
                             .overlay { if let cover, !revealed, !RevealedMedia.shared.contains(revealKey) { MediaCover(label: cover) } }
                     }
                     .buttonStyle(.plain)
