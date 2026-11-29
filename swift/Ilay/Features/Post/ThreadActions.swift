@@ -134,7 +134,7 @@ import SwiftUI
     }
 
     func report(_ c: Comment) {
-        Task { await showReportDialog(c.fullname) }
+        Task { await showReportDialog(c.fullname, subreddit: c.subreddit) }
     }
 
     func mod(_ c: Comment, _ doneMsg: String, _ action: @escaping (RedditRepository) async throws -> Void) {

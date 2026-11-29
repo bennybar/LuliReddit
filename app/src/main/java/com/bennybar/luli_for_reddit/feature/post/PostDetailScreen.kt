@@ -854,7 +854,7 @@ private class ThreadActions(val vm: CommentsViewModel?, val nav: AppNavigator, v
     }
 
     fun report(c: Comment) {
-        scope.launch { showReportDialog(c.fullname) }
+        scope.launch { showReportDialog(c.fullname, c.subreddit) }
     }
 
     fun mod(c: Comment, doneMsg: String, action: suspend (com.bennybar.luli_for_reddit.data.RedditRepository) -> Unit) {

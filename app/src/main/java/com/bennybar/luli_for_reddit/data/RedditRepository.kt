@@ -27,6 +27,8 @@ import com.bennybar.luli_for_reddit.model.Post
 import com.bennybar.luli_for_reddit.model.RedditUser
 import com.bennybar.luli_for_reddit.model.Subreddit
 import com.bennybar.luli_for_reddit.model.SubredditIcons
+import com.bennybar.luli_for_reddit.model.SubredditRule
+import com.bennybar.luli_for_reddit.model.reportParams
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -924,8 +926,18 @@ class RedditRepository(val client: RedditClient) {
         client.post(if (hidden) "/api/hide" else "/api/unhide", mapOf("id" to fullname))
     }
 
-    suspend fun report(fullname: String, reason: String) {
-        client.post("/api/report", mapOf("thing_id" to fullname, "reason" to reason))
+    /** Reports [fullname]; [subRule] sends [reason] as one of [subreddit]'s own rules (#325). */
+    suspend fun report(fullname: String, reason: String, subreddit: String? = null, subRule: Boolean = false) {
+        client.post("/api/report", reportParams(fullname, reason, subreddit, subRule))
+    }
+
+    private val reportRulesCache = java.util.concurrent.ConcurrentHashMap<String, List<SubredditRule>>()
+
+    /** A sub's rules for the Report dialog, fetched once per sub per app run (#325). */
+    suspend fun getReportRules(subreddit: String): List<SubredditRule> {
+        val key = subreddit.lowercase()
+        reportRulesCache[key]?.let { return it }
+        return SubredditRule.listFrom(client.get("/r/$subreddit/about/rules")).also { reportRulesCache[key] = it }
     }
 
     /** Reports a user to Reddit's admins (#221). */

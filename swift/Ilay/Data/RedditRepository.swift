@@ -136,6 +136,8 @@ final class RedditRepository: Sendable {
         // post, or it couldn't be resolved (not tried again); missing but asked: in flight.
         var shareLinkTargets: [String: String] = [:]
         var shareLinksAsked: Set<String> = []
+        // Each sub's rules for the Report sheet, by lowercased name (#325).
+        var reportRules: [String: [SubredditRule]] = [:]
     }
     private let state = OSAllocatedUnfairLock(initialState: State())
 
@@ -933,8 +935,18 @@ final class RedditRepository: Sendable {
         try await client.post(hidden ? "/api/hide" : "/api/unhide", [("id", fullname)])
     }
 
-    func report(_ fullname: String, reason: String) async throws {
-        try await client.post("/api/report", [("thing_id", fullname), ("reason", reason)])
+    /// Reports `fullname`; `subRule` sends `reason` as one of `subreddit`'s own rules (#325).
+    func report(_ fullname: String, reason: String, subreddit: String? = nil, subRule: Bool = false) async throws {
+        try await client.post("/api/report", reportParams(fullname, reason: reason, subreddit: subreddit, subRule: subRule))
+    }
+
+    /// A sub's rules for the Report sheet, fetched once per sub per app run (#325).
+    func getReportRules(_ subreddit: String) async throws -> [SubredditRule] {
+        let key = subreddit.lowercased()
+        if let cached = state.withLock({ $0.reportRules[key] }) { return cached }
+        let rules = SubredditRule.list(from: try await client.get("/r/\(subreddit)/about/rules"))
+        state.withLock { $0.reportRules[key] = rules }
+        return rules
     }
 
     /// Reports a user to Reddit's admins (#221).

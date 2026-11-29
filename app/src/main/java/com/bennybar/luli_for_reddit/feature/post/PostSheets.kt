@@ -116,6 +116,9 @@ import com.bennybar.luli_for_reddit.feature.markdown.MarkdownToolbar
 import com.bennybar.luli_for_reddit.feature.markdown.RedditMarkdown
 import com.bennybar.luli_for_reddit.model.Comment
 import com.bennybar.luli_for_reddit.model.Post
+import com.bennybar.luli_for_reddit.model.SubredditRule
+import androidx.compose.runtime.produceState
+import androidx.compose.material3.CircularProgressIndicator
 import com.bennybar.luli_for_reddit.settings.PostDisplay
 import com.bennybar.luli_for_reddit.nav.Route
 import com.bennybar.luli_for_reddit.ui.Overlays
@@ -549,7 +552,7 @@ private fun PostActionsSheet(post: Post, onComment: (() -> Unit)?, done: () -> U
                 }
             }
             MenuGroup {
-                act(Icons.Outlined.Flag, "Report") { showReportDialog(post.fullname) }
+                act(Icons.Outlined.Flag, "Report") { showReportDialog(post.fullname, post.subreddit) }
                 act(Icons.Rounded.Block, "Block u/${post.author}") { confirmBlockUser(post.author) }
             }
             if (post.canModPost) {
@@ -636,29 +639,59 @@ private val reportReasons = listOf(
 )
 
 /** Report dialog: preset reasons or a custom one. Works for posts and comments. */
-/** Reports [fullname] (a post or comment), or what [send] reports (a user, #221). */
-suspend fun showReportDialog(fullname: String, send: (suspend (String) -> Unit)? = null) {
-    val reason = Overlays.show<String> { done ->
-        var selected by remember { mutableStateOf<String?>(null) }
+/**
+ * Reports [fullname] (a post or comment), or what [send] reports (a user, #221).
+ * With [subreddit], the sub's own rules are listed first (#325): picking one
+ * reports to that sub's mods. They load in the background; Reddit's reasons
+ * are usable right away, and a failed fetch just leaves the section out.
+ */
+suspend fun showReportDialog(fullname: String, subreddit: String? = null, send: (suspend (String) -> Unit)? = null) {
+    val sub = subreddit?.takeIf { it.isNotEmpty() && send == null && !it.startsWith("u_") }
+    // (reason, is a sub rule)
+    val picked = Overlays.show<Pair<String, Boolean>> { done ->
+        var selected by remember { mutableStateOf<Pair<String, Boolean>?>(null) }
         var custom by remember { mutableStateOf("") }
+        val subRules by produceState<List<SubredditRule>?>(if (sub == null) emptyList() else null) {
+            if (sub != null) {
+                value = runCatching { SubredditRule.forThing(app.repository.getReportRules(sub), fullname) }.getOrDefault(emptyList())
+            }
+        }
+        @Composable
+        fun reasonRow(r: String, rule: Boolean) {
+            val choice = r to rule
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .selectable(selected = selected == choice, role = Role.RadioButton) { selected = choice; custom = "" }
+                    .padding(vertical = 2.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                RadioButton(selected = selected == choice, onClick = null)
+                Spacer(Modifier.size(12.dp))
+                Text(r, style = MaterialTheme.typography.bodyMedium)
+            }
+        }
         AlertDialog(
             onDismissRequest = { done(null) },
             title = { Text("Report") },
             text = {
                 Column(Modifier.verticalScroll(rememberScrollState())) {
-                    for (r in reportReasons) {
-                        Row(
-                            Modifier
-                                .fillMaxWidth()
-                                .selectable(selected = selected == r, role = Role.RadioButton) { selected = r; custom = "" }
-                                .padding(vertical = 2.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            RadioButton(selected = selected == r, onClick = null)
-                            Spacer(Modifier.size(12.dp))
-                            Text(r, style = MaterialTheme.typography.bodyMedium)
+                    if (sub != null) {
+                        val rules = subRules
+                        if (rules == null) {
+                            Row(Modifier.padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                                CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
+                                Spacer(Modifier.size(12.dp))
+                                Text("Loading r/$sub rules…", style = MaterialTheme.typography.bodySmall)
+                            }
+                        } else if (rules.isNotEmpty()) {
+                            Text("r/$sub rules", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(vertical = 4.dp))
+                            for (r in rules) reasonRow(r.shortName, rule = true)
+                            Spacer(Modifier.height(8.dp))
+                            Text("Reddit rules", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(vertical = 4.dp))
                         }
                     }
+                    for (r in reportReasons) reasonRow(r, rule = false)
                     Spacer(Modifier.height(8.dp))
                     TextField(
                         value = custom,
@@ -671,13 +704,14 @@ suspend fun showReportDialog(fullname: String, send: (suspend (String) -> Unit)?
                 }
             },
             confirmButton = {
-                Button(onClick = { (custom.trim().ifEmpty { null } ?: selected)?.let(done) }) { Text("Report") }
+                Button(onClick = { (custom.trim().ifEmpty { null }?.let { it to false } ?: selected)?.let(done) }) { Text("Report") }
             },
             dismissButton = { TextButton(onClick = { done(null) }) { Text("Cancel") } },
         )
     } ?: return
+    val (reason, subRule) = picked
     try {
-        if (send != null) send(reason) else app.repository.report(fullname, reason)
+        if (send != null) send(reason) else app.repository.report(fullname, reason, sub, subRule)
         snack("Reported. Thanks.")
     } catch (e: Exception) {
         snack("Could not report: ${errorText(e)}")

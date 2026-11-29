@@ -438,7 +438,7 @@ private struct PostActionsSheet: View {
                     if app.session.session?.anonymous == false {
                         item("text.badge.plus", "Add r/\(post.subreddit) to a custom feed") { await showAddToCustomFeed(post.subreddit) }
                     }
-                    item("flag", "Report") { await showReportDialog(post.fullname) }
+                    item("flag", "Report") { await showReportDialog(post.fullname, subreddit: post.subreddit) }
                     item("hand.raised", "Block u/\(post.author)", role: .destructive) { await confirmBlockUser(post.author) }
                 }
                 if post.canModPost {
@@ -563,38 +563,77 @@ private let reportReasons = [
 
 /// Report: preset reasons or a custom one. Works for posts and comments.
 /// Reports `fullname` (a post or comment), or what `send` reports (a user, #221).
-@MainActor func showReportDialog(_ fullname: String, send: ((String) async throws -> Void)? = nil) async {
-    let picked: String? = await Overlays.show(detents: [.medium, .large]) { done in ReportSheet(done: done) }
-    guard let reason = picked else { return }
+/// With `subreddit`, the sub's own rules are listed first (#325): picking one
+/// reports to that sub's mods. They load in the background; Reddit's reasons
+/// are usable right away, and a failed fetch just leaves the section out.
+@MainActor func showReportDialog(_ fullname: String, subreddit: String? = nil, send: ((String) async throws -> Void)? = nil) async {
+    let sub = subreddit.flatMap { $0.isEmpty || send != nil || $0.hasPrefix("u_") ? nil : $0 }
+    let picked: ReportChoice? = await Overlays.show(detents: [.medium, .large]) { done in
+        ReportSheet(fullname: fullname, subreddit: sub, done: done)
+    }
+    guard let picked else { return }
     do {
-        if let send { try await send(reason) } else { try await app.repository.report(fullname, reason: reason) }
+        if let send {
+            try await send(picked.reason)
+        } else {
+            try await app.repository.report(fullname, reason: picked.reason, subreddit: sub, subRule: picked.subRule)
+        }
         snack("Reported. Thanks.")
     } catch {
         snack("Could not report: \(errorText(error))")
     }
 }
 
+private struct ReportChoice: Equatable {
+    let reason: String
+    var subRule = false
+}
+
 private struct ReportSheet: View {
-    let done: (String?) -> Void
-    @State private var selected: String?
+    let fullname: String
+    let subreddit: String?
+    let done: (ReportChoice?) -> Void
+    @State private var selected: ReportChoice?
     @State private var custom = ""
+    /// nil while loading.
+    @State private var subRules: [SubredditRule]?
+
+    private func row(_ choice: ReportChoice) -> some View {
+        Button {
+            selected = choice
+            custom = ""
+        } label: {
+            HStack {
+                Text(choice.reason).foregroundStyle(.primary)
+                Spacer()
+                if selected == choice { Image(systemName: "checkmark").foregroundStyle(.tint).fontWeight(.semibold) }
+            }
+        }
+    }
 
     var body: some View {
         NavigationStack {
             Form {
-                Section {
-                    ForEach(reportReasons, id: \.self) { r in
-                        Button {
-                            selected = r
-                            custom = ""
-                        } label: {
-                            HStack {
-                                Text(r).foregroundStyle(.primary)
-                                Spacer()
-                                if selected == r { Image(systemName: "checkmark").foregroundStyle(.tint).fontWeight(.semibold) }
+                if let subreddit {
+                    if let subRules {
+                        if !subRules.isEmpty {
+                            Section("r/\(subreddit) rules") {
+                                ForEach(subRules, id: \.shortName) { r in row(ReportChoice(reason: r.shortName, subRule: true)) }
+                            }
+                        }
+                    } else {
+                        Section {
+                            HStack(spacing: 12) {
+                                ProgressView()
+                                Text("Loading r/\(subreddit) rules…").foregroundStyle(.secondary)
                             }
                         }
                     }
+                }
+                Section {
+                    ForEach(reportReasons, id: \.self) { r in row(ReportChoice(reason: r)) }
+                } header: {
+                    if subRules?.isEmpty == false { Text("Reddit rules") }
                 }
                 Section {
                     TextField("Other reason (optional)", text: $custom)
@@ -608,11 +647,16 @@ private struct ReportSheet: View {
                     Button("Cancel", systemImage: "xmark", role: .cancel) { done(nil) }
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Report") { done(custom.trimmed.nilIfEmpty ?? selected) }
+                    Button("Report") { done(custom.trimmed.nilIfEmpty.map { ReportChoice(reason: $0) } ?? selected) }
                         .disabled(custom.isBlank && selected == nil)
                         .buttonStyle(.glassProminent)
                 }
             }
+        }
+        .task {
+            guard let subreddit, subRules == nil else { return }
+            let all = (try? await app.repository.getReportRules(subreddit)) ?? []
+            subRules = SubredditRule.forThing(all, fullname)
         }
     }
 }
