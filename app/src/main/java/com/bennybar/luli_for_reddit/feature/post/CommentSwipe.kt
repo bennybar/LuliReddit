@@ -1,13 +1,16 @@
 package com.bennybar.luli_for_reddit.feature.post
 
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.spring
-import androidx.compose.foundation.background
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.absoluteOffset
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.Immutable
@@ -35,6 +38,14 @@ import kotlinx.coroutines.launch
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
+/**
+ * How far the row being swiped has come loose from its neighbours (#331): 0 at rest,
+ * 1 while dragged. A Calm thread row reads it (in the draw phase) to open small gaps
+ * above and below its slice of the container and round its corners, so the slice
+ * slides out like a card of its own and re-joins when it springs back.
+ */
+val LocalSwipeDetach = compositionLocalOf<() -> Float> { { 0f } }
+
 /** One side of a swipe: what it shows while dragging, and what it does. */
 @Immutable
 class SwipeSpec(val icon: ImageVector, val color: Color, val onTrigger: () -> Unit)
@@ -44,9 +55,9 @@ class SwipeSpec(val icon: ImageVector, val color: Color, val onTrigger: () -> Un
  * from the start edge toward the end (rightward in left-to-right languages,
  * leftward in Hebrew/Arabic), [end] the other way. A null side does nothing.
  * Reveals the action's pill as you drag and fires on release past the
- * threshold. A [content] with no background of its own (the Calm rows)
- * passes [slideColor]: it's filled with it while dragged, so it slides like a
- * card. One with a margin around its card passes it as [actionInset].
+ * threshold. [content] slides whole, its card with it; a Calm row's slice of
+ * its thread container comes loose first ([LocalSwipeDetach]). One with a
+ * margin around its card passes it as [actionInset].
  */
 @Composable
 fun SwipeActions(
@@ -54,7 +65,6 @@ fun SwipeActions(
     start: SwipeSpec?,
     end: SwipeSpec?,
     modifier: Modifier = Modifier,
-    slideColor: Color? = null,
     actionInset: PaddingValues = PaddingValues(0.dp),
     content: @Composable () -> Unit,
 ) {
@@ -73,11 +83,14 @@ fun SwipeActions(
     var dx by remember { mutableFloatStateOf(0f) }
     val scope = rememberCoroutineScope()
     var settling by remember { mutableStateOf<Job?>(null) }
+    val detach = remember { Animatable(0f) }
+    val detached = remember(detach) { { detach.value } }
 
-    /** Springs the row back into place, the pill closing behind it. */
+    /** Springs the row back into place, the pill closing behind it, then lets it re-join. */
     fun settle() {
         settling = scope.launch {
             animate(dx, 0f, animationSpec = spring(stiffness = Spring.StiffnessMediumLow)) { v, _ -> dx = v }
+            detach.animateTo(0f, tween(180))
         }
     }
 
@@ -88,7 +101,10 @@ fun SwipeActions(
         modifier.pointerInput(rtl, maxDrag) {
             var fired = false
             detectSwipeDrags(
-                onDragStart = { settling?.cancel() },
+                onDragStart = {
+                    settling?.cancel()
+                    scope.launch { detach.animateTo(1f, tween(160)) }
+                },
                 onDragEnd = {
                     if (abs(dx) >= threshold) specFor(dx)?.onTrigger?.invoke()
                     settle()
@@ -117,10 +133,8 @@ fun SwipeActions(
         if (spec != null && abs(dx) > 2f) {
             SwipeBackground(spec.icon, spec.color, dx, threshold, abs(dx) >= threshold, actionInset)
         }
-        Box(
-            Modifier
-                .absoluteOffset { IntOffset(dx.roundToInt(), 0) }
-                .then(if (slideColor != null && dx != 0f) Modifier.background(slideColor) else Modifier),
-        ) { content() }
+        Box(Modifier.absoluteOffset { IntOffset(dx.roundToInt(), 0) }) {
+            CompositionLocalProvider(LocalSwipeDetach provides detached) { content() }
+        }
     }
 }

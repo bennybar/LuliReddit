@@ -182,6 +182,11 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.RoundRect
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.graphics.Outline
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Color
@@ -915,32 +920,35 @@ private fun CommentList(
                     val first = i == 0 || c.depth == 0
                     val last = i == flat.lastIndex || flat[i + 1].depth == 0
                     val rails = CalmRails(c.depth, prev = if (i == 0) 0 else flat[i - 1].depth, next = if (i == flat.lastIndex) 0 else flat[i + 1].depth)
+                    val highlighted = currentMatchId == c.fullname
                     Box(Modifier.animateItem(commentFadeIn, commentMove, commentFadeOut)) {
-                    CalmThreadRow(first, last, highlighted = currentMatchId == c.fullname) {
                         if (c.isMore) {
-                            Box(Modifier.fillMaxWidth().calmRails(rails)) {
-                                MoreRow(c, loading = c.fullname in thread.loadingMore, onClick = { actions.loadMore(c) }, start = calmIndent(c.depth) - 6.dp)
+                            CalmThreadRow(first, last, highlighted) {
+                                Box(Modifier.fillMaxWidth().calmRails(rails)) {
+                                    MoreRow(c, loading = c.fullname in thread.loadingMore, onClick = { actions.loadMore(c) }, start = calmIndent(c.depth) - 6.dp)
+                                }
                             }
                         } else {
                             val folded = CommentTree.folded(c.id) in thread.collapsed && c.id !in thread.collapsed
-                            Column {
-                                CalmCommentRow(
-                                    comment = c,
-                                    // Folded replies under it carry the lines on.
-                                    rails = if (folded) CalmRails(rails.depth, rails.prev, next = rails.depth) else rails,
-                                    isNew = isNew(c),
-                                    isOwn = username.isNotEmpty() && c.author == username,
-                                    opAuthor = thread.post.author,
-                                    collapsed = c.id in thread.collapsed,
-                                    settings = settings,
-                                    actions = actions,
-                                )
-                                if (folded) {
-                                    Box(Modifier.fillMaxWidth().calmRails(CalmRails(rails.depth, prev = rails.depth, rails.next))) { FoldedReplies(c, actions) }
-                                }
-                            }
+                            // The row draws its own slice of the container, so a swipe slides it out whole (#331).
+                            CalmCommentRow(
+                                comment = c,
+                                // Folded replies under it carry the lines on.
+                                rails = if (folded) CalmRails(rails.depth, rails.prev, next = rails.depth) else rails,
+                                first = first,
+                                last = last,
+                                highlighted = highlighted,
+                                isNew = isNew(c),
+                                isOwn = username.isNotEmpty() && c.author == username,
+                                opAuthor = thread.post.author,
+                                collapsed = c.id in thread.collapsed,
+                                settings = settings,
+                                actions = actions,
+                                below = if (!folded) null else {
+                                    { Box(Modifier.fillMaxWidth().calmRails(CalmRails(rails.depth, prev = rails.depth, rails.next))) { FoldedReplies(c, actions) } }
+                                },
+                            )
                         }
-                    }
                     }
                 }
             } else {
@@ -2150,27 +2158,49 @@ private fun Modifier.calmRails(rails: CalmRails) = drawBehind {
  * One row of a Calm thread container (surfaceContainerLow, radius 24, 12dp
  * side margin): [first] rounds the top and adds the container's top inset,
  * [last] rounds the bottom and leaves the 10dp gap to the next thread. Its
- * content draws the rails ([calmRails]).
+ * content draws the rails ([calmRails]). While its comment is swiped
+ * ([LocalSwipeDetach], #331), its slice comes loose: [CalmSliceShape] opens a
+ * gap above and below it and rounds its corners, drawn, not laid out, so the
+ * list doesn't re-measure while it animates.
  */
 @Composable
 private fun CalmThreadRow(first: Boolean, last: Boolean, highlighted: Boolean, content: @Composable () -> Unit) {
     val cs = MaterialTheme.colorScheme
     val r = com.bennybar.luli_for_reddit.ui.theme.commentCorner(CalmRadius) // Settings › Comment corner roundness (#331)
-    val shape = RoundedCornerShape(
-        topStart = if (first) r else 0.dp,
-        topEnd = if (first) r else 0.dp,
-        bottomStart = if (last) r else 0.dp,
-        bottomEnd = if (last) r else 0.dp,
-    )
+    val detach = LocalSwipeDetach.current
     Box(
         Modifier
             .fillMaxWidth()
             .padding(start = 12.dp, end = 12.dp, bottom = if (last) 10.dp else 0.dp)
-            .clip(shape)
+            .graphicsLayer {
+                shape = CalmSliceShape(first, last, r, detach())
+                clip = true
+            }
             .background(com.bennybar.luli_for_reddit.feature.feed.calmCardColor())
             .padding(top = if (first) 6.dp else 0.dp, bottom = if (last) 6.dp else 0.dp)
             .then(if (highlighted) Modifier.background(cs.primaryContainer) else Modifier),
     ) { content() }
+}
+
+/** The gap a swiped Calm row opens above and below its slice (#331). */
+private val CalmDetachGap = 4.dp
+
+/**
+ * A Calm row's slice of its thread container: [first] / [last] round its top / bottom.
+ * [detach] (0 to 1) insets its open edges by up to [CalmDetachGap] and rounds them too, so a
+ * swiped row reads as a card of its own (#331). At 0 it's the plain container slice.
+ */
+private class CalmSliceShape(val first: Boolean, val last: Boolean, val radius: Dp, val detach: Float) : Shape {
+    override fun createOutline(size: Size, layoutDirection: LayoutDirection, density: Density): Outline {
+        val r = with(density) { radius.toPx() }
+        val gap = with(density) { CalmDetachGap.toPx() } * detach
+        val top = if (first) 0f else gap
+        val bottom = size.height - if (last) 0f else gap
+        val half = ((bottom - top) / 2).coerceAtLeast(0f)
+        val rt = CornerRadius((if (first) r else r * detach).coerceAtMost(half))
+        val rb = CornerRadius((if (last) r else r * detach).coerceAtMost(half))
+        return Outline.Rounded(RoundRect(0f, top, size.width, bottom, rt, rt, rb, rb))
+    }
 }
 
 /**
@@ -2183,12 +2213,16 @@ private fun CalmThreadRow(first: Boolean, last: Boolean, highlighted: Boolean, c
 private fun CalmCommentRow(
     comment: Comment,
     rails: CalmRails,
+    first: Boolean,
+    last: Boolean,
+    highlighted: Boolean,
     isNew: Boolean,
     isOwn: Boolean,
     opAuthor: String,
     collapsed: Boolean,
     settings: Settings,
     actions: ThreadActions,
+    below: (@Composable () -> Unit)? = null,
 ) {
     val cs = MaterialTheme.colorScheme
     val votes = LocalVoteColors.current
@@ -2225,12 +2259,21 @@ private fun CalmCommentRow(
         SwipeAction.HIDE, SwipeAction.DISMISS, SwipeAction.HIDE_SUB, SwipeAction.NONE -> null
     }
 
+    // The row's slice of its thread container slides out whole, the action's pill in the
+    // space it leaves (#331): the swipe wraps the container row, not just the comment.
     SwipeActions(
         enabled = settings.swipeActions,
         start = swipe(settings.swipeCommentStart),
         end = swipe(settings.swipeCommentEnd),
-        slideColor = com.bennybar.luli_for_reddit.feature.feed.calmCardColor(),
+        actionInset = PaddingValues(
+            start = 12.dp,
+            end = 12.dp,
+            top = if (first) 0.dp else CalmDetachGap,
+            bottom = if (last) 10.dp else CalmDetachGap,
+        ),
     ) {
+    CalmThreadRow(first, last, highlighted) {
+    Column {
         Column(
             Modifier
                 .fillMaxWidth()
@@ -2337,6 +2380,9 @@ private fun CalmCommentRow(
             if (buttonsOnTap) AnimatedVisibility(showButtons, enter = commentButtonsIn, exit = commentButtonsOut) { CalmCommentButtons(comment, isOwn, actions, toggle) }
             else CalmCommentButtons(comment, isOwn, actions, toggle)
         }
+        below?.invoke()
+    }
+    }
     }
 }
 
@@ -2651,9 +2697,7 @@ internal fun SampleCommentThread(comments: List<Comment>, opAuthor: String, sett
                 val first = i == 0 || c.depth == 0
                 val last = i == comments.lastIndex || comments[i + 1].depth == 0
                 val rails = CalmRails(c.depth, prev = if (i == 0) 0 else comments[i - 1].depth, next = if (i == comments.lastIndex) 0 else comments[i + 1].depth)
-                CalmThreadRow(first, last, highlighted = false) {
-                    CalmCommentRow(c, rails, isNew = false, isOwn = false, opAuthor = opAuthor, collapsed = false, settings = settings, actions = actions)
-                }
+                CalmCommentRow(c, rails, first, last, highlighted = false, isNew = false, isOwn = false, opAuthor = opAuthor, collapsed = false, settings = settings, actions = actions)
             } else {
                 CommentTile(c, highlighted = false, isNew = false, isOwn = false, opAuthor = opAuthor, collapsed = false, settings = settings, actions = actions)
             }
