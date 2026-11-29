@@ -578,7 +578,15 @@ private let reportReasons = [
         } else {
             try await app.repository.report(fullname, reason: picked.reason, subreddit: sub, subRule: picked.subRule)
         }
-        snack("Reported. Thanks.")
+        if send == nil, fullname.hasPrefix("t3_") {
+            // A reported post leaves the feeds right away, as in the official app (#325);
+            // mods may remove it anyway. Local only: Reddit's hide isn't called.
+            let id = String(fullname.dropFirst(3))
+            app.hiddenPosts.add(id)
+            app.navigator.showSnackbar("Reported, and hidden from your feeds", actionLabel: "Undo") { app.hiddenPosts.remove(id) }
+        } else {
+            snack("Reported. Thanks.")
+        }
     } catch {
         snack("Could not report: \(errorText(error))")
     }
