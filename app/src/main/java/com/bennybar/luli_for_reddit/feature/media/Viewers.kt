@@ -28,8 +28,6 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.only
-import androidx.compose.foundation.layout.statusBars
-import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.pager.HorizontalPager
@@ -72,7 +70,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import android.view.View
+import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsAnimationCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import com.bennybar.luli_for_reddit.nav.LocalNavigator
@@ -101,6 +102,30 @@ internal fun ImmersiveMode() {
         controller.hide(WindowInsetsCompat.Type.statusBars())
         onDispose { controller.show(WindowInsetsCompat.Type.statusBars()) }
     }
+}
+
+/**
+ * The screens keep the status bar's space while a viewer hides it (#318, #329): they used
+ * to move up by its height as it went (and back down as it came back), so the page jumped
+ * under a picture growing out of it, and one shrinking back landed off its spot. Set on the
+ * activity's content view, it hands everything inside the insets with the status bar shown.
+ * The viewers draw over that space anyway: their controls keep clear of a camera cutout only.
+ */
+fun keepStatusBarSpace(content: View) {
+    ViewCompat.setOnApplyWindowInsetsListener(content) { _, insets -> insets.withStatusBarShown() }
+    ViewCompat.setWindowInsetsAnimationCallback(
+        content,
+        object : WindowInsetsAnimationCompat.Callback(DISPATCH_MODE_CONTINUE_ON_SUBTREE) {
+            override fun onProgress(insets: WindowInsetsCompat, running: MutableList<WindowInsetsAnimationCompat>) =
+                insets.withStatusBarShown()
+        },
+    )
+}
+
+private fun WindowInsetsCompat.withStatusBarShown(): WindowInsetsCompat {
+    val bar = WindowInsetsCompat.Type.statusBars()
+    if (isVisible(bar)) return this
+    return WindowInsetsCompat.Builder(this).setInsets(bar, getInsetsIgnoringVisibility(bar)).setVisible(bar, true).build()
 }
 
 /** Opens [url] in another app (browser / Reddit / player), not a Custom Tab. */
@@ -183,12 +208,10 @@ internal fun ViewerControls(
             .background(Brush.verticalGradient(listOf(Color(0x99000000), Color(0x00000000)))),
     ) {
         Row(
-            // Immersive mode hides the status bar, but keep clear of a camera cutout.
+            // Immersive mode hides the status bar, but keep clear of a camera cutout (the
+            // status bar's own insets stay as if it showed: keepStatusBarSpace).
             Modifier
-                .windowInsetsPadding(
-                    WindowInsets.statusBars.union(WindowInsets.displayCutout)
-                        .only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal),
-                )
+                .windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
                 .padding(horizontal = 8.dp, vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {

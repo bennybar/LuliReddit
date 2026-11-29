@@ -41,12 +41,19 @@ sealed interface MediaViewer {
         val source: String? = null,
     ) : MediaViewer
 
+    /**
+     * [source], [aspect] and [thumb] as for [Image] (#326): it grows out of the card's or the
+     * post's video or GIF, showing [thumb] (the still the spot has) until the clip plays.
+     */
     @Serializable data class Video(
         val url: String,
         val title: String? = null,
         val downloadUrl: String? = null,
         val externalUrl: String? = null,
         val gif: Boolean = false, // a GIF's mp4: it always loops (#156)
+        val source: String? = null,
+        val aspect: Float = 0f,
+        val thumb: String? = null,
     ) : MediaViewer
 
     /**

@@ -7,7 +7,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
 
-/** Where a picture grows out of and shrinks back into (#319). */
+/** Where a picture, a video or a GIF grows out of and shrinks back into (#319, #326). */
 class MediaSourceTest {
     private val added = mutableListOf<Pair<String, MediaSources.Spot>>()
 
@@ -67,5 +67,23 @@ class MediaSourceTest {
         spot("p3", Rect(0f, 0f, 20f, 20f))
         MediaSources.remove("p3", old)
         assertEquals(20f, MediaSources.shown("p3")!!.rect.width)
+    }
+
+    @Test fun aVideoGrowsOutOfItsClip() {
+        spot("v1", Rect(0f, 200f, 400f, 425f))
+        val s = Growth(MediaViewer.Video("https://v.redd.it/x/HLSPlaylist.m3u8", source = "v1", aspect = 16f / 9f)).spot()!!
+        assertEquals(Rect(0f, 200f, 400f, 425f), s.rect)
+        assertEquals(16f / 9f, s.aspect)
+        // Unknown size: the clip's own shape.
+        assertEquals(400f / 225f, Growth(MediaViewer.Video("u", source = "v1")).spot()!!.aspect)
+        assertEquals("v1", Growth(MediaViewer.Video("u", source = "v1")).spotKey())
+    }
+
+    @Test fun aVideoWithNoSpotFades() {
+        spot("v2", Rect(0f, 0f, 100f, 100f), visible = 0.2f)
+        assertNull(Growth(MediaViewer.Video("u", source = "v2")).spot())
+        // A link's video (a comment's) has no spot: it fades as before.
+        spot(MediaSources.urlKey("https://i.imgur.com/a.mp4"), Rect(0f, 0f, 100f, 100f))
+        assertNull(Growth(MediaViewer.Video("https://i.imgur.com/a.mp4")).spot())
     }
 }

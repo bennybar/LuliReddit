@@ -100,9 +100,9 @@ fun Modifier.mediaSource(key: String?, shape: Shape, aspect: Float = 0f, inner: 
 internal class GrowSpot(val rect: Rect, val radius: Float, val aspect: Float)
 
 /**
- * What a viewer and its host share while a picture grows out of its spot (#319): the
- * gallery page shown (it shrinks back into that page's spot when the card shows it, else
- * the card's) and whether it's zoomed (then it fades instead).
+ * What a viewer and its host share while a picture, a video or a GIF grows out of its spot
+ * (#319, #326): the gallery page shown (it shrinks back into that page's spot when the card
+ * shows it, else the card's) and whether it's zoomed (then it fades instead).
  */
 internal class Growth(private val viewer: MediaViewer) {
     var page by mutableIntStateOf((viewer as? MediaViewer.Gallery)?.initialIndex ?: 0)
@@ -120,6 +120,8 @@ internal class Growth(private val viewer: MediaViewer) {
             val h = v.heights.getOrNull(page) ?: 0
             GrowSpot(s.rect, s.radius, if (w > 0 && h > 0) w.toFloat() / h else s.rect.aspect)
         }
+        // A video or GIF grows out of the card's or the post's clip or still (#326).
+        is MediaViewer.Video -> spotKey()?.let(MediaSources::shown)?.let { GrowSpot(it.rect, it.radius, v.aspect.takeIf { a -> a > 0f } ?: it.rect.aspect) }
         else -> null
     }
 
@@ -127,6 +129,7 @@ internal class Growth(private val viewer: MediaViewer) {
     fun spotKey(): String? = when (val v = viewer) {
         is MediaViewer.Image -> if (v.from.isNotEmpty()) null else (v.source ?: MediaSources.urlKey(v.url)).takeIf { MediaSources.shown(it) != null }
         is MediaViewer.Gallery -> v.source?.let { src -> "$src#$page".takeIf { MediaSources.shown(it) != null } ?: src.takeIf { MediaSources.shown(it) != null } }
+        is MediaViewer.Video -> v.source?.takeIf { MediaSources.shown(it) != null }
         else -> null
     }
 }
