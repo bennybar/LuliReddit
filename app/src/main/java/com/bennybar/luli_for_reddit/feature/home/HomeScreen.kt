@@ -755,7 +755,9 @@ private fun KeepAliveTabs(
     Layout(
         content = {
             for (i in 0 until count) {
-                Box(Modifier.fillMaxSize()) { if (composeAll || i == selected) content(i) }
+                Box(Modifier.fillMaxSize()) {
+                    if (composeAll || i == selected) CompositionLocalProvider(LocalTabShown provides (i == selected)) { content(i) }
+                }
             }
         },
         modifier = modifier,
