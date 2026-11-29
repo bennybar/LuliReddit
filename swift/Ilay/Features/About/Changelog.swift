@@ -18,7 +18,7 @@ let CHANGELOG = [
         "GIFs that stayed on one frame now play in the feed and on the post page (#323)",
         "Redgifs in full screen: the sound no longer gets switched off by the silent switch, and a failed lookup is retried instead of quietly playing Reddit's silent copy (#323)",
         "Closing a community or profile picture: the header no longer shifts, so the picture shrinks back into its circle (#318)",
-        "Anonymous usage stats and crash reports now go to Ilay's own server instead of Aptabase: no account, names or content, country only; turn it off in Settings",
+        "Anonymous usage stats and crash reports now go to Ilay's own server instead of Aptabase: no account, names or content, country only; turn it off in Settings › About",
     ]),
     Release(version: "2.0.124", date: "Nov 28, 2026", highlights: [
         "Inbox redesign: rows grouped by day with the subreddit's and the replier's pictures; Messages shows one row per person with a count of new ones, and opening a person shows all your messages with them in one chat (#315)",

@@ -55,7 +55,7 @@ val CHANGELOG = listOf(
             "GIFs that stayed on one frame now play in the feed and on the post page (#323)",
             "Redgifs in full screen: a failed lookup is retried and Ilay tells you if it can't reach Redgifs, instead of playing Reddit's silent copy (#323)",
             "Closing a community or profile picture: the header no longer shifts, so the picture shrinks back into its circle (#318)",
-            "Anonymous usage stats and crash reports now go to Ilay's own server instead of Aptabase: no account, names or content, country only; turn it off in Settings",
+            "Anonymous usage stats and crash reports now go to Ilay's own server instead of Aptabase: no account, names or content, country only; turn it off in Settings › About",
         ),
     ),
     Release(
