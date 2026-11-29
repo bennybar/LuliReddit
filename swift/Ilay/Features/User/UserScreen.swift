@@ -246,8 +246,12 @@ struct UserProfileBody: View {
             postList(source, top: top, emptyLabel: "No posts yet", staleAfter: staleAfter).id(key)
         case "Comments":
             let source: PagedSource<Comment> = model.source("comments_\(sortKey)") { try await repo.getUserComments(username, after: $0, sort: sort, time: sortTime) }
-            PagedList(source: source, itemKey: { AnyHashable($0.fullname) }, emptyLabel: "No comments yet", staleAfterMillis: staleAfter, scrollTop: scrollTop) {
-                ProfileCommentCard(comment: $0)
+            // Connected rows as the Inbox's, the comment swipes voting on them (#321).
+            PagedList(
+                source: source, itemKey: { AnyHashable($0.fullname) }, emptyLabel: "No comments yet",
+                staleAfterMillis: staleAfter, scrollTop: scrollTop, rowSwipes: { profileCommentSwipes($0) }
+            ) {
+                ProfileCommentRow(comment: $0, source: source)
             }
             .background(hook(source.state.items.count, top: top))
             .id("comments_\(sortKey)")
@@ -629,6 +633,99 @@ private struct UserBannerHeader: View {
         .disabled(busy)
         .accessibilityLabel(following ? "Unfollow \(userName(user.name))" : "Follow \(userName(user.name))")
         .accessibilityAddTraits(following ? .isSelected : [])
+    }
+}
+
+/// The vote a comment swipe casts from a profile's Comments list (#321): only the vote swipes act there.
+func profileSwipeVote(_ a: SwipeAction) -> Int? {
+    switch a {
+    case .upvote: 1
+    case .downvote: -1
+    default: nil
+    }
+}
+
+/// A vote `dir` on something you voted `current` on: the same again takes it back.
+func nextVote(current: Int, dir: Int) -> Int { current == dir ? 0 : dir }
+
+/// Settings › Swipe actions' comment swipes on a profile's comment (#321): the vote ones.
+@MainActor func profileCommentSwipes(_ c: Comment) -> (leading: PostSwipe?, trailing: PostSwipe?) {
+    let s = app.settings.value
+    guard s.swipeActions else { return (nil, nil) }
+    let votes = IlayTheme.voteColors(dark: UITraitCollection.current.userInterfaceStyle == .dark)
+    func make(_ a: SwipeAction) -> PostSwipe? {
+        guard let dir = profileSwipeVote(a) else { return nil }
+        return PostSwipe(systemImage: a.icon, color: UIColor(dir == 1 ? votes.up : votes.down), label: a.label) {
+            let current = PostOverrides.dirOf(app.commentVotes.effective(c).likes)
+            let target = nextVote(current: current, dir: dir)
+            app.commentVotes.setVote(c, target: target)
+            Task {
+                do {
+                    try await app.repository.vote(c.fullname, dir: target)
+                } catch {
+                    app.commentVotes.setVote(c, target: current)
+                    AppNavigator.shared.showActionError("vote", error)
+                }
+            }
+        }
+    }
+    return (make(s.swipeCommentStart), make(s.swipeCommentEnd))
+}
+
+/// One comment in a profile's Comments list (#321), as the Inbox's rows (#315): the
+/// subreddit's picture with the author's on its corner, "r/sub · time · score", the
+/// post's title and the comment, in one connected group (round where it starts and ends).
+struct ProfileCommentRow: View {
+    let comment: Comment
+    let source: PagedSource<Comment>
+
+    @Environment(\.colorScheme) private var colorScheme
+
+    var body: some View {
+        let items = source.state.items
+        let first = items.first?.fullname == comment.fullname
+        let last = items.last?.fullname == comment.fullname
+        // Your votes from threads (this list is Reddit's copy from when it loaded).
+        let vote = app.commentVotes.effective(comment)
+        let colors = IlayTheme.voteColors(dark: colorScheme == .dark)
+        let tint: Color = switch vote.likes {
+        case true?: colors.up
+        case false?: colors.down
+        case nil: .secondary
+        }
+        let top: CGFloat = first ? 22 : 5
+        let bottom: CGFloat = last ? 22 : 5
+        HStack(alignment: .top, spacing: 12) {
+            SubredditAuthorAvatar(
+                subreddit: comment.subreddit, author: comment.author,
+                authorIcon: app.authorAvatars.icons[comment.author.lowercased()], ring: Color.pagedCard
+            )
+            VStack(alignment: .leading, spacing: 2) {
+                (Text(subredditName(comment.subreddit)).fontWeight(.semibold).foregroundStyle(.primary)
+                    + Text(" · \(timeAgo(comment.createdUtc)) · ")
+                    + Text("\(compactNumber(vote.score)) pts").foregroundStyle(tint))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                if !comment.linkTitle.isEmpty {
+                    Text(comment.linkTitle).font(.subheadline.weight(.semibold)).lineLimit(1)
+                }
+                Text(inboxPreview(comment.body)).font(.subheadline).foregroundStyle(.secondary).lineLimit(3)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 12)
+        .background(
+            Color.pagedCard,
+            in: UnevenRoundedRectangle(topLeadingRadius: top, bottomLeadingRadius: bottom, bottomTrailingRadius: bottom, topTrailingRadius: top)
+        )
+        .padding(.horizontal, 12)
+        .padding(.top, first ? 8 : 0)
+        .padding(.bottom, last ? 12 : 2)
+        .contentShape(.rect)
+        .onTapGesture { openPermalink(comment.permalink) }
+        .task(id: comment.author) { app.authorAvatars.want(comment.author, id: comment.authorFullname) }
     }
 }
 

@@ -84,7 +84,8 @@ struct Comment: Identifiable, Equatable, Sendable, Copyable {
             saved: d["saved"].isTrue(),
             likes: d["likes"].bool(),
             authorFlair: flairOf(d, "author"),
-            linkTitle: d["link_title"].str()?.trimmed ?? "",
+            // Reddit sends it HTML-escaped, as an inbox item's (decodeEntities).
+            linkTitle: d["link_title"].str().map(decodeEntities)?.trimmed ?? "",
             permalink: d["permalink"].str() ?? "",
             subreddit: d["subreddit"].str() ?? "",
             over18: d["over_18"].isTrue(),

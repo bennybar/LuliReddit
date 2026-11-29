@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.layout.Row
 import androidx.compose.material3.Button
@@ -35,6 +36,7 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.ViewModel
@@ -157,7 +159,11 @@ fun <T> PagedList(
     staleAfterMillis: Long = 5 * 60_000L,
     /** Each new value scrolls the list to its top. */
     scrollTop: Flow<Int>? = null,
-    itemContent: @Composable (T) -> Unit,
+    /** The gap between rows; 0 for a connected group of rows (#321). */
+    itemSpacing: Dp = 8.dp,
+    /** A row that needs its place in the list (a connected group's first and last round off). */
+    rowContent: (@Composable (item: T, index: Int, count: Int) -> Unit)? = null,
+    itemContent: @Composable (T) -> Unit = {},
 ) {
     val state by source.state.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
@@ -216,9 +222,13 @@ fun <T> PagedList(
                 Modifier.fillMaxSize().then(listModifier),
                 state = listState,
                 contentPadding = contentPadding,
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(itemSpacing),
             ) {
-                items(items, key = itemKey, contentType = contentType) { itemContent(it) }
+                if (rowContent != null) {
+                    itemsIndexed(items, key = { _, it -> itemKey(it) }, contentType = { _, it -> contentType(it) }) { i, it -> rowContent(it, i, items.size) }
+                } else {
+                    items(items, key = itemKey, contentType = contentType) { itemContent(it) }
+                }
                 item(key = "__footer") {
                     Box(Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) {
                         when {

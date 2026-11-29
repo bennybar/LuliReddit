@@ -357,7 +357,10 @@ fun UserProfileBody(
                     scrollTop = scrollTop,
                     emptyLabel = "No comments yet",
                     staleAfterMillis = staleAfter,
-                ) { ProfileCommentCard(it) }
+                    // Connected rows as the Inbox's (#321).
+                    itemSpacing = 0.dp,
+                    rowContent = { c, i, n -> ProfileCommentRow(c, i, n) },
+                )
                 "Saved" -> PagedList(
                     rememberPagedSource("u_${username}_saved${if (hideNsfw) "_sfw" else ""}") { a ->
                         repo.getUserSaved(username, after = a)

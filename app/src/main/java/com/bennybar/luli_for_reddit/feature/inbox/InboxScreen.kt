@@ -493,11 +493,28 @@ private fun open(nav: AppNavigator, item: InboxItem) {
     }
 }
 
-/** A row's place in a connected group, as Search's and Settings': round only where the group starts or ends. */
-private fun Modifier.inGroup(i: Int, count: Int): Modifier {
+/**
+ * A row's place in a connected group, as Search's and Settings': round only where the group
+ * starts or ends. [side]: the gap to the screen's edges (a list with its own padding needs less).
+ */
+internal fun Modifier.inGroup(i: Int, count: Int, side: Dp = 12.dp): Modifier {
     val top = if (i == 0) 24.dp else 4.dp
     val bottom = if (i == count - 1) 24.dp else 4.dp
-    return padding(start = 12.dp, end = 12.dp, bottom = 2.dp).clip(RoundedCornerShape(top, top, bottom, bottom))
+    return padding(start = side, end = side, bottom = 2.dp).clip(RoundedCornerShape(top, top, bottom, bottom))
+}
+
+/** A subreddit's picture with [author]'s on its corner, ringed in the row's [bg] (#315, #321). */
+@Composable
+internal fun SubredditAuthorAvatar(sub: String, author: String, authorIcon: String?, bg: Color) {
+    val cs = MaterialTheme.colorScheme
+    Box(Modifier.size(44.dp)) {
+        LetterAvatar(sub, 40.dp, cs.surfaceContainerHighest, cs.onSurfaceVariant, imageUrl = SubredditIcons.icon(sub))
+        LetterAvatar(
+            author, 24.dp, cs.surfaceContainerHighest, cs.onSurfaceVariant,
+            Modifier.align(Alignment.BottomEnd).offset(2.dp, 2.dp).border(2.dp, bg, CircleShape),
+            imageUrl = authorIcon,
+        )
+    }
 }
 
 @Composable
@@ -565,16 +582,11 @@ private fun InboxRow(item: InboxItem, icons: Map<String, String>, me: String, on
         Modifier.fillMaxWidth().background(bg).clickable(onClick = onTap).padding(horizontal = 14.dp, vertical = 12.dp),
         verticalAlignment = Alignment.Top,
     ) {
-        Box(Modifier.size(44.dp)) {
-            val sub = item.subreddit.takeIf { !item.isMessage }
-            if (sub != null) {
-                LetterAvatar(sub, 40.dp, cs.surfaceContainerHighest, cs.onSurfaceVariant, imageUrl = SubredditIcons.icon(sub))
-                LetterAvatar(
-                    item.author, 24.dp, cs.surfaceContainerHighest, cs.onSurfaceVariant,
-                    Modifier.align(Alignment.BottomEnd).offset(2.dp, 2.dp).border(2.dp, bg, CircleShape),
-                    imageUrl = icons[item.author.lowercase()],
-                )
-            } else {
+        val sub = item.subreddit.takeIf { !item.isMessage }
+        if (sub != null) {
+            SubredditAuthorAvatar(sub, item.author, icons[item.author.lowercase()], bg)
+        } else {
+            Box(Modifier.size(44.dp)) {
                 LetterAvatar(
                     who, 40.dp, cs.surfaceContainerHighest, cs.onSurfaceVariant, Modifier.align(Alignment.Center),
                     imageUrl = if (mine) null else icons[item.author.lowercase()],
