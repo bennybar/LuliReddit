@@ -64,7 +64,8 @@ struct FrontpageTab: View {
         }
             .navigationTitle(expandable ? title : "")
             // Expandable: the large title gets the system's ▾ and opens the same menu.
-            .toolbarTitleMenu { if expandable, let picker { picker.items } }
+            // Only with favorites: an empty title menu could still show the ▾.
+            .modifier(TitleMenu(picker: expandable ? picker : nil))
             .navigationSubtitle(expandable ? subtitle : "")
             .navigationBarTitleDisplayMode(expandable ? .large : .inline)
             // What the Search screen grows out of (#271): its button in the bar.
@@ -308,5 +309,13 @@ func homeFavorites(multis: [Multireddit], subs: [Subreddit], owner: (Multireddit
             }
         }
         .pickerStyle(.inline)
+    }
+}
+
+/// The large title's menu (#333), added only when there's something to pick.
+private struct TitleMenu: ViewModifier {
+    let picker: FavoritesPicker?
+    func body(content: Content) -> some View {
+        if let picker { content.toolbarTitleMenu { picker.items } } else { content }
     }
 }
