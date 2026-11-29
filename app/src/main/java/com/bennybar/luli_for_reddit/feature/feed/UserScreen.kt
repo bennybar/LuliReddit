@@ -49,9 +49,19 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.PrimaryScrollableTabRow
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Tab
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.layout.offset
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.material3.Text
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -306,30 +316,22 @@ fun UserProfileBody(
             }
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
-            PrimaryScrollableTabRow(
-                selectedTabIndex = pager.currentPage,
-                modifier = Modifier.weight(1f),
-                edgePadding = 0.dp,
-                containerColor = MaterialTheme.colorScheme.surface,
-            ) {
-                tabs.forEachIndexed { i, t ->
-                    Tab(
-                        selected = pager.currentPage == i,
-                        onClick = { scope.launch { pager.animateScrollToPage(i) } },
-                        text = { Text(t) },
+            StableTabRow(tabs, pager.currentPage, Modifier.weight(1f)) { i ->
+                scope.launch { pager.animateScrollToPage(i) }
+            }
+            // Its place stays on the tabs without a sort, so the tabs never move (#324).
+            Box(Modifier.width(SortBarSlot), contentAlignment = Alignment.Center) {
+                if (tabs[pager.currentPage] == "Posts" || tabs[pager.currentPage] == "Comments") {
+                    SortBar(
+                        sort,
+                        time,
+                        onPick = { s, t ->
+                            sort = s
+                            if (t != null) time = t
+                        },
+                        sorts = listOf(PostSort.NEWEST, PostSort.HOT, PostSort.TOP),
                     )
                 }
-            }
-            if (tabs[pager.currentPage] == "Posts" || tabs[pager.currentPage] == "Comments") {
-                SortBar(
-                    sort,
-                    time,
-                    onPick = { s, t ->
-                        sort = s
-                        if (t != null) time = t
-                    },
-                    sorts = listOf(PostSort.NEWEST, PostSort.HOT, PostSort.TOP),
-                )
             }
         }
         // A drag from the start edge is the side bar's on the Profile tab (#158).
@@ -518,5 +520,65 @@ private fun ProfileCommentCard(comment: Comment) {
             Spacer(Modifier.height(6.dp))
             Text(comment.body.replace('\n', ' '), maxLines = 4, overflow = TextOverflow.Ellipsis, color = cs.onSurface)
         }
+    }
+}
+
+/**
+ * The profile's tabs (#324): they scroll only as far as needed to show the picked tab, and
+ * otherwise stay put. Material's scrollable tab row re-centres the picked tab on every
+ * switch, so the whole row slid sideways as you moved between them.
+ */
+@Composable
+private fun StableTabRow(tabs: List<String>, selected: Int, modifier: Modifier = Modifier, onSelect: (Int) -> Unit) {
+    val cs = MaterialTheme.colorScheme
+    val density = LocalDensity.current
+    val scroll = rememberScrollState()
+    var root by remember { mutableStateOf<LayoutCoordinates?>(null) }
+    var viewport by remember { mutableIntStateOf(0) }
+    // Each tab's span and its label's span, in the scrolled content's pixels.
+    val tabSpans = remember(tabs) { mutableStateMapOf<Int, IntRange>() }
+    val textSpans = remember(tabs) { mutableStateMapOf<Int, IntRange>() }
+    fun span(c: LayoutCoordinates): IntRange? {
+        val r = root ?: return null
+        if (!r.isAttached || !c.isAttached) return null
+        val x = r.localPositionOf(c, Offset.Zero).x.toInt()
+        return x..(x + c.size.width)
+    }
+    LaunchedEffect(selected, viewport, tabSpans[selected]) {
+        val b = tabSpans[selected] ?: return@LaunchedEffect
+        val target = when {
+            b.first < scroll.value -> b.first
+            b.last > scroll.value + viewport -> b.last - viewport
+            else -> return@LaunchedEffect
+        }
+        scroll.animateScrollTo(target)
+    }
+    Box(modifier.background(cs.surface).onSizeChanged { viewport = it.width }) {
+        Box(Modifier.horizontalScroll(scroll).onPlaced { root = it }) {
+            Row {
+                tabs.forEachIndexed { i, t ->
+                    Tab(
+                        selected = i == selected,
+                        onClick = { onSelect(i) },
+                        modifier = Modifier.onPlaced { c -> span(c)?.let { tabSpans[i] = it } },
+                        selectedContentColor = cs.primary,
+                        unselectedContentColor = cs.onSurfaceVariant,
+                        text = {
+                            Text(t, maxLines = 1, modifier = Modifier.onPlaced { c -> span(c)?.let { textSpans[i] = it } })
+                        },
+                    )
+                }
+            }
+            // The indicator under the picked tab's label, as Material's primary tabs draw it.
+            textSpans[selected]?.let { b ->
+                val left by animateDpAsState(with(density) { b.first.toDp() }, label = "tabIndicatorLeft")
+                val width by animateDpAsState(with(density) { (b.last - b.first).toDp() }, label = "tabIndicatorWidth")
+                Box(
+                    Modifier.align(Alignment.BottomStart).offset(x = left).width(width).height(3.dp)
+                        .background(cs.primary, RoundedCornerShape(topStart = 3.dp, topEnd = 3.dp)),
+                )
+            }
+        }
+        HorizontalDivider(Modifier.align(Alignment.BottomCenter), color = cs.surfaceVariant)
     }
 }
