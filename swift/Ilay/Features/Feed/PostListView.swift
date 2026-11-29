@@ -11,8 +11,6 @@ struct PostListView<Header: View>: View {
     var fabScroll: FabScroll? = nil
     /// Hosted by the Posts tab: its re-tap signal and Home's hidden subreddits apply.
     var postsTab = false
-    /// A second row under the chips (Home's favorites, #311).
-    var feedRow: FeedRow? = nil
 
     @Environment(\.scenePhase) private var scenePhase
     @State private var resumedOnce = false
@@ -24,11 +22,10 @@ struct PostListView<Header: View>: View {
         self.header = header
     }
 
-    init(feedKey: String, postsTab: Bool = false, fabScroll: FabScroll? = nil, feedRow: FeedRow? = nil, optionalHeader: (() -> Header)?) {
+    init(feedKey: String, postsTab: Bool = false, fabScroll: FabScroll? = nil, optionalHeader: (() -> Header)?) {
         self.feedKey = feedKey
         self.postsTab = postsTab
         self.fabScroll = fabScroll
-        self.feedRow = feedRow
         header = optionalHeader
     }
 
@@ -75,8 +72,7 @@ struct PostListView<Header: View>: View {
             markReadOnScroll: s.markReadOnScroll && s.trackHistory,
             scrollSignal: postsTab ? app.navigator.frontpageScrollSignal : 0,
             header: header.map { make in AnyView(make()) },
-            fabScroll: fabScroll,
-            feedRow: feedRow
+            fabScroll: fabScroll
         ))
         .ignoresSafeArea()
         .overlay(alignment: .top) {
@@ -134,13 +130,6 @@ private struct NewPostsPill: View {
     }
 }
 
-/// A row under the chips (Home's favorites, #311): `id` changes whenever it must be laid
-/// out again (it's hosted with the chips, measured once).
-struct FeedRow {
-    let id: String
-    let make: (FeedChipsState) -> AnyView
-}
-
 /// Everything the collection needs from SwiftUI, for one update.
 struct PostListModel {
     let controller: FeedController
@@ -159,7 +148,6 @@ struct PostListModel {
     let scrollSignal: Int
     let header: AnyView?
     let fabScroll: FabScroll?
-    let feedRow: FeedRow?
 }
 
 private struct PostCollection: UIViewRepresentable {
@@ -415,7 +403,6 @@ private enum FeedItem: Hashable {
         let replacedController = model.controller !== new.controller
         // Home's feed and a favorite shown in its place (#311) each keep their place.
         if replacedController { offsets[ObjectIdentifier(model.controller)] = collectionView.contentOffset.y }
-        let rowChanged = new.feedRow?.id != model.feedRow?.id
         model = new
         let width = collectionView.bounds.width
         var config = new.config
@@ -458,7 +445,7 @@ private enum FeedItem: Hashable {
             accent = IlayTheme.accent
         }
         collectionView.backgroundColor = config.isCarded ? .systemGroupedBackground : .systemBackground
-        if styleChanged || replacedController || rowChanged || chipsView == nil { makeChips() }
+        if styleChanged || replacedController || chipsView == nil { makeChips() }
 
         if collectionView.window != nil || new.controller.browseMedia == nil {
             new.controller.browseMedia = { [weak self] in self?.openMediaBrowser() }
@@ -502,7 +489,6 @@ private enum FeedItem: Hashable {
             let maxY = max(-inset.top, c.contentSize.height + inset.bottom - c.bounds.height)
             c.contentOffset.y = min(max(offsets[ObjectIdentifier(new.controller)] ?? -inset.top, -inset.top), maxY)
         }
-        if rowChanged { positionChips() }
 
         if new.scrollSignal != lastSignal {
             lastSignal = new.scrollSignal
@@ -611,12 +597,11 @@ private enum FeedItem: Hashable {
     // MARK: Chips
 
     private func makeChips() {
-        let (controller, state, row) = (model.controller, chipsState, model.feedRow)
+        let (controller, state) = (model.controller, chipsState)
         let typeRange = IlayTheme.typeRange(app.settings.value.textScale)
         let configuration = UIHostingConfiguration {
             VStack(spacing: 0) {
                 FeedChips(controller: controller, state: state)
-                if let row { row.make(state) }
             }
             .tint(accent)
             .dynamicTypeSize(typeRange)

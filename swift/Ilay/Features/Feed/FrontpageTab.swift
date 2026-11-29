@@ -26,7 +26,8 @@ struct FrontpageTab: View {
         let expandable = settings.topBarMode == .expandable
         let mainTitle = postsAll ? "r/all" : homeOn ? "Home" : blend ? "Blend" : forYou ? "For You" : "Frontpage"
         // Settings › Feed › Favorites on Home (#311): your favorite custom feeds and communities
-        // as a second row of chips. One shows here in place of the feed, which keeps its place.
+        // in a menu on the title, with a ▾ (#333; was a second row of chips). One shows here in
+        // place of the feed, which keeps its place.
         let signedIn = app.session.session?.anonymous == false
         let favorites = settings.favoritesOnHome && signedIn
             ? homeFavorites(multis: app.feed.multireddits.value ?? [], subs: SubscriptionsViewModel.shared.subs.value ?? []) { $0.owner() }
@@ -37,16 +38,15 @@ struct FrontpageTab: View {
         // "On your phone": short, so it fits beside the title (#176).
         let subtitle = fav == nil && !homeOn && forYou ? (blend ? blendSubtitle(engines?.blendState) : "On your phone") : ""
         let nav = app.navigator
-        let row: FeedRow? = favorites.isEmpty ? nil : FeedRow(
-            id: ([mainTitle, fav?.key ?? "", "\(settings.subredditPrefix)"] + favorites.map(\.key)).joined(separator: "|")
-        ) { state in
-            AnyView(FavoritesRow(mainTitle: mainTitle, favorites: favorites, selected: fav?.key, state: state) { favKey = $0 })
-        }
+        // The title's ▾ (#333): Home or one of the favorites, the one shown checked.
+        let picker: FavoritesPicker? = favorites.isEmpty ? nil : FavoritesPicker(
+            mainTitle: mainTitle, favorites: favorites, selected: fav?.key, pick: { favKey = $0 }
+        )
 
         // The title (Full mode) and the Digest's one-time offer, above the chips.
         let offer = fav == nil && !postsAll && DigestOffer.shared.shown
         let header: (() -> FrontpageHeader)? = expandable && !offer ? nil : {
-            FrontpageHeader(title: expandable ? nil : title, subtitle: subtitle, offer: offer)
+            FrontpageHeader(title: expandable ? nil : title, subtitle: subtitle, offer: offer, picker: picker)
         }
         // The Digest's chip (Settings › Digest › Show Digest in › Posts chip): the digest in place of the feed.
         let digestChip = hasEngines && settings.digestEnabled && settings.digestPlace == 0 && app.session.session?.anonymous == false
@@ -56,14 +56,15 @@ struct FrontpageTab: View {
                     VStack(spacing: 0) {
                         if let header { header() }
                         FeedChips(controller: app.feed.controller(""), state: chips)
-                        if let row { row.make(chips) }
                     }
                 }
             } else {
-                PostListView(feedKey: feedKey, postsTab: true, fabScroll: fab, feedRow: row, optionalHeader: header)
+                PostListView(feedKey: feedKey, postsTab: true, fabScroll: fab, optionalHeader: header)
             }
         }
             .navigationTitle(expandable ? title : "")
+            // Expandable: the large title gets the system's ▾ and opens the same menu.
+            .toolbarTitleMenu { if expandable, let picker { picker.items } }
             .navigationSubtitle(expandable ? subtitle : "")
             .navigationBarTitleDisplayMode(expandable ? .large : .inline)
             // What the Search screen grows out of (#271): its button in the bar.
@@ -146,23 +147,37 @@ private struct FrontpageHeader: View {
     let title: String?
     let subtitle: String
     let offer: Bool
+    let picker: FavoritesPicker?
 
     var body: some View {
         VStack(spacing: 0) {
-            if let title { FrontpageTitle(title: title, subtitle: subtitle) }
+            if let title { FrontpageTitle(title: title, subtitle: subtitle, picker: picker) }
             if offer { DigestOfferCard() }
         }
     }
 }
 
-/// Full mode's title: it scrolls with the feed.
+/// Full mode's title: it scrolls with the feed. With favorites, it's a menu with a ▾,
+/// as Profile's name is for the accounts (#144, #333).
 private struct FrontpageTitle: View {
     let title: String
     let subtitle: String
+    let picker: FavoritesPicker?
 
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
-            Text(title).font(.title2.bold())
+            if let picker {
+                Menu { picker.items } label: {
+                    HStack(spacing: 4) {
+                        Text(title).font(.title2.bold()).lineLimit(1)
+                        Image(systemName: "chevron.down").font(.caption.bold()).foregroundStyle(.secondary)
+                    }
+                }
+                .buttonStyle(.plain)
+                .accessibilityHint("Choose what Home shows")
+            } else {
+                Text(title).font(.title2.bold())
+            }
             if !subtitle.isEmpty {
                 Text(subtitle).font(.caption).foregroundStyle(.secondary).lineLimit(1)
             }
@@ -277,44 +292,21 @@ func homeFavorites(multis: [Multireddit], subs: [Subreddit], owner: (Multireddit
 
 @MainActor private func favoriteLabel(_ f: HomeFavorite) -> String { f.multi ? f.name : subredditName(f.name) }
 
-/// Home's second row (#311): the feed itself, then each favorite, as glass capsules like the sort's.
-private struct FavoritesRow: View {
+/// The title's menu (#333, was a second row of chips): the feed itself, then each favorite,
+/// the one shown checked. Custom feeds and communities get their own symbol.
+@MainActor struct FavoritesPicker {
     let mainTitle: String
     let favorites: [HomeFavorite]
     let selected: String?
-    let state: FeedChipsState
     let pick: (String?) -> Void
 
-    var body: some View {
-        ScrollView(.horizontal) {
-            HStack(spacing: 8) {
-                chip(mainTitle, on: selected == nil) { pick(nil) }
-                ForEach(favorites, id: \.key) { f in
-                    chip(favoriteLabel(f), on: f.key == selected) { pick(f.key) }
-                }
+    @ViewBuilder var items: some View {
+        Picker("Show on Home", selection: Binding(get: { selected ?? "" }, set: { pick($0.isEmpty ? nil : $0) })) {
+            Label(mainTitle, systemImage: "house").tag("")
+            ForEach(favorites, id: \.key) { f in
+                Label(favoriteLabel(f), systemImage: f.multi ? "rectangle.stack" : "person.3").tag(f.key)
             }
-            .padding(.horizontal, 16)
         }
-        .scrollIndicators(.hidden)
-        // The same 12 as between two cards.
-        .padding(.bottom, 12)
-        .sensoryFeedback(.selection, trigger: selected)
-    }
-
-    private func chip(_ label: String, on: Bool, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Text(label)
-                .font(.subheadline.weight(on ? .semibold : .medium))
-                .lineLimit(1)
-                .fixedSize()
-                .foregroundStyle(on ? Color.white : Color.primary)
-                .padding(.horizontal, 14)
-                .frame(minHeight: 36)
-                .glassEffect(on ? .regular.tint(.accentColor).interactive() : .regular.interactive(), in: .capsule)
-                // Over the list, an outline keeps it apart from what passes beneath (#80).
-                .overlay { Capsule().strokeBorder(Color(.separator), lineWidth: 1).opacity(state.floating && !on ? 1 : 0).allowsHitTesting(false) }
-        }
-        .buttonStyle(.plain)
-        .accessibilityAddTraits(on ? .isSelected : [])
+        .pickerStyle(.inline)
     }
 }

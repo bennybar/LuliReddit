@@ -186,8 +186,6 @@ fun PostListView(
     postsTab: Boolean = false,
     /** Bumped to take the posts you've read off the list, with Undo (the Hide read posts floating button, #99). */
     hideReadRequests: Int = 0,
-    /** A second row under the chips, in the list and floating (Home's favorites, #311); given the chips' outline. */
-    feedRow: (@Composable (Float) -> Unit)? = null,
 ) {
     val controller = rememberFeedController(feedKey)
     val ui by controller.ui.collectAsStateWithLifecycle()
@@ -228,7 +226,6 @@ fun PostListView(
             digest = showDigest,
             onDigest = if (digestChip) ({ on: Boolean -> app.digest.onPosts.value = on }) else null,
         )
-        feedRow?.invoke(outline)
     } }
     // Under a fixed top bar (subreddits, custom feeds, #86) the floating row
     // follows the finger on its own, as Home's does with its bar: out as you
