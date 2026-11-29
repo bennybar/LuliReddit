@@ -892,7 +892,13 @@ private fun CommentList(
         val mine = me?.iconUrl?.takeIf { username.isNotEmpty() && username.lowercase() !in found }
         if (mine == null) found else found + (username.lowercase() to mine)
     }
-    CompositionLocalProvider(LocalListScrolling provides scrolling, LocalAuthorIcons provides if (settings.commentAvatars) icons else emptyMap()) {
+    // Which Calm row is swiped out of its thread, for its neighbours' corners (#339).
+    val detached = remember { SwipeDetachState() }
+    CompositionLocalProvider(
+        LocalListScrolling provides scrolling,
+        LocalAuthorIcons provides if (settings.commentAvatars) icons else emptyMap(),
+        LocalSwipeDetachState provides detached,
+    ) {
         LazyColumn(
             Modifier.fillMaxSize(),
             state = listState,
@@ -921,9 +927,12 @@ private fun CommentList(
                     val last = i == flat.lastIndex || flat[i + 1].depth == 0
                     val rails = CalmRails(c.depth, prev = if (i == 0) 0 else flat[i - 1].depth, next = if (i == flat.lastIndex) 0 else flat[i + 1].depth)
                     val highlighted = currentMatchId == c.fullname
+                    // The rows either side in the same container: one swiped out rounds the corners facing it (#339).
+                    val prevKey = if (first) null else flat[i - 1].fullname
+                    val nextKey = if (last) null else flat[i + 1].fullname
                     Box(Modifier.animateItem(commentFadeIn, commentMove, commentFadeOut)) {
                         if (c.isMore) {
-                            CalmThreadRow(first, last, highlighted) {
+                            CalmThreadRow(first, last, highlighted, prevKey, nextKey) {
                                 Box(Modifier.fillMaxWidth().calmRails(rails)) {
                                     MoreRow(c, loading = c.fullname in thread.loadingMore, onClick = { actions.loadMore(c) }, start = calmIndent(c.depth) - 6.dp)
                                 }
@@ -938,6 +947,8 @@ private fun CommentList(
                                 first = first,
                                 last = last,
                                 highlighted = highlighted,
+                                prevKey = prevKey,
+                                nextKey = nextKey,
                                 isNew = isNew(c),
                                 isOwn = username.isNotEmpty() && c.author == username,
                                 opAuthor = thread.post.author,
@@ -2161,19 +2172,32 @@ private fun Modifier.calmRails(rails: CalmRails) = drawBehind {
  * content draws the rails ([calmRails]). While its comment is swiped
  * ([LocalSwipeDetach], #331), its slice comes loose: [CalmSliceShape] opens a
  * gap above and below it and rounds its corners, drawn, not laid out, so the
- * list doesn't re-measure while it animates.
+ * list doesn't re-measure while it animates. The rows either side ([prevKey],
+ * [nextKey]) round the corners that face it as it goes (#339).
  */
 @Composable
-private fun CalmThreadRow(first: Boolean, last: Boolean, highlighted: Boolean, content: @Composable () -> Unit) {
+private fun CalmThreadRow(
+    first: Boolean,
+    last: Boolean,
+    highlighted: Boolean,
+    prevKey: String? = null,
+    nextKey: String? = null,
+    content: @Composable () -> Unit,
+) {
     val cs = MaterialTheme.colorScheme
     val r = com.bennybar.luli_for_reddit.ui.theme.commentCorner(CalmRadius) // Settings › Comment corner roundness (#331)
     val detach = LocalSwipeDetach.current
+    val neighbours = LocalSwipeDetachState.current
     Box(
         Modifier
             .fillMaxWidth()
             .padding(start = 12.dp, end = 12.dp, bottom = if (last) 10.dp else 0.dp)
             .graphicsLayer {
-                shape = CalmSliceShape(first, last, r, detach())
+                val own = detach()
+                // Read here, in the draw phase: a neighbour's swipe only redraws this row.
+                val top = maxOf(own, neighbours?.of(prevKey) ?: 0f)
+                val bottom = maxOf(own, neighbours?.of(nextKey) ?: 0f)
+                shape = CalmSliceShape(first, last, r, own, top, bottom)
                 clip = true
             }
             .background(com.bennybar.luli_for_reddit.feature.feed.calmCardColor())
@@ -2187,18 +2211,26 @@ private val CalmDetachGap = 4.dp
 
 /**
  * A Calm row's slice of its thread container: [first] / [last] round its top / bottom.
- * [detach] (0 to 1) insets its open edges by up to [CalmDetachGap] and rounds them too, so a
- * swiped row reads as a card of its own (#331). At 0 it's the plain container slice.
+ * [detach] (0 to 1) insets its open edges by up to [CalmDetachGap], so a swiped row reads as a
+ * card of its own (#331). [roundTop] / [roundBottom] (0 to 1) round its open edges: its own
+ * swipe, or the row beside it coming loose (#339). At 0 it's the plain container slice.
  */
-private class CalmSliceShape(val first: Boolean, val last: Boolean, val radius: Dp, val detach: Float) : Shape {
+private class CalmSliceShape(
+    val first: Boolean,
+    val last: Boolean,
+    val radius: Dp,
+    val detach: Float,
+    val roundTop: Float = detach,
+    val roundBottom: Float = detach,
+) : Shape {
     override fun createOutline(size: Size, layoutDirection: LayoutDirection, density: Density): Outline {
         val r = with(density) { radius.toPx() }
         val gap = with(density) { CalmDetachGap.toPx() } * detach
         val top = if (first) 0f else gap
         val bottom = size.height - if (last) 0f else gap
         val half = ((bottom - top) / 2).coerceAtLeast(0f)
-        val rt = CornerRadius((if (first) r else r * detach).coerceAtMost(half))
-        val rb = CornerRadius((if (last) r else r * detach).coerceAtMost(half))
+        val rt = CornerRadius((if (first) r else r * roundTop).coerceAtMost(half))
+        val rb = CornerRadius((if (last) r else r * roundBottom).coerceAtMost(half))
         return Outline.Rounded(RoundRect(0f, top, size.width, bottom, rt, rt, rb, rb))
     }
 }
@@ -2223,6 +2255,8 @@ private fun CalmCommentRow(
     settings: Settings,
     actions: ThreadActions,
     below: (@Composable () -> Unit)? = null,
+    prevKey: String? = null,
+    nextKey: String? = null,
 ) {
     val cs = MaterialTheme.colorScheme
     val votes = LocalVoteColors.current
@@ -2271,8 +2305,9 @@ private fun CalmCommentRow(
             top = if (first) 0.dp else CalmDetachGap,
             bottom = if (last) 10.dp else CalmDetachGap,
         ),
+        detachKey = comment.fullname,
     ) {
-    CalmThreadRow(first, last, highlighted) {
+    CalmThreadRow(first, last, highlighted, prevKey, nextKey) {
     Column {
         Column(
             Modifier
