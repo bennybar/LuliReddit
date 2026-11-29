@@ -1,7 +1,10 @@
 package com.bennybar.luli_for_reddit.nav
 
 import androidx.compose.animation.core.MutableTransitionState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.listSaver
 import kotlinx.serialization.Serializable
@@ -68,6 +71,9 @@ class ViewerStack(restored: List<MediaViewer> = emptyList()) {
     class Entry(val viewer: MediaViewer, val id: Long, visible: Boolean) {
         val visibility = MutableTransitionState(visible).apply { targetState = true }
         val closing get() = !visibility.targetState
+
+        /** How far a back swipe has gone, 0 → 1 (#332); kept as it was when the swipe closes it. */
+        var back by mutableFloatStateOf(0f)
     }
 
     private var nextId = 0L

@@ -10,7 +10,12 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.carousel.rememberCarouselState
 import androidx.compose.material3.carousel.HorizontalMultiBrowseCarousel
 import android.net.Uri
-import androidx.activity.compose.BackHandler
+import androidx.activity.compose.PredictiveBackHandler
+import androidx.compose.animation.core.animate
+import androidx.compose.runtime.rememberCoroutineScope
+import com.bennybar.luli_for_reddit.feature.home.BackSwipeEasing
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.launch
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterExitState
 import androidx.compose.animation.EnterTransition
@@ -399,7 +404,22 @@ fun MediaViewerHost(stack: ViewerStack) {
     val top = stack.entries.lastOrNull { !it.closing }
     // Re-registered whenever a viewer opens, so it outranks any back handler
     // the screen beneath added after app start.
-    key(top?.id) { BackHandler(enabled = top != null) { nav.closeViewer() } }
+    // A back swipe (#332) shrinks it toward where it opened from as the finger moves (or,
+    // when it can't, scales it down a little); letting go closes it from there, cancelling
+    // brings it back. 3-button Back sends no progress, so it just closes.
+    val scope = rememberCoroutineScope()
+    key(top?.id) {
+        PredictiveBackHandler(enabled = top != null) { events ->
+            val entry = top
+            try {
+                events.collect { entry?.back = it.progress }
+                nav.closeViewer()
+            } catch (e: CancellationException) {
+                if (entry != null) scope.launch { animate(entry.back, 0f) { v, _ -> entry.back = v } }
+                throw e
+            }
+        }
+    }
     // The screen beneath stays composed, so pause its inline clip meanwhile.
     val covered = stack.entries.isNotEmpty()
     LaunchedEffect(covered) { app.media.inlinePlayer.setCovered(covered) }
@@ -413,7 +433,13 @@ fun MediaViewerHost(stack: ViewerStack) {
             }
             val grows = remember(entry.id) { growth?.spot() != null }
             val closing = entry.closing
-            val growsBack = remember(closing) { if (closing) growth?.let { !it.zoomed && it.spot() != null } == true else grows }
+            // After a back swipe that only scaled it down, it fades from there (#332).
+            val growsBack = remember(closing) {
+                if (closing) growth?.let { !it.zoomed && it.spot() != null && (grows || entry.back == 0f) } == true else grows
+            }
+            // A back swipe shrinks it toward its spot when it grew out of it and isn't zoomed in (#332).
+            val backShrinks = { grows && growth?.zoomed == false }
+            val back = { BackSwipeEasing.transform(entry.back) }
             if (growth != null) {
                 // Its spot is hidden while it grows out and back (a gallery's follows its page), so
                 // the picture never shows twice; a viewer that fades leaves its spot as it is.
@@ -438,10 +464,26 @@ fun MediaViewerHost(stack: ViewerStack) {
                     transitionSpec = { tween(if (targetState == EnterExitState.Visible) 320 else 260, easing = FastOutSlowInEasing) },
                     label = "grow",
                 ) { if (it == EnterExitState.Visible) 1f else 0f } else null
-                val progress = { if (growing != null && (if (entry.closing) growsBack else grows)) growing.value else 1f }
+                val progress = {
+                    if (growing != null && (if (entry.closing) growsBack else grows)) {
+                        growing.value * (if (backShrinks()) 1f - BackShrink * back() else 1f)
+                    } else 1f
+                }
                 if (growing != null) SideEffect { MediaSources.awayProgress = { growing.value } }
                 // Swallows touches the viewer doesn't use, so they never reach the screen beneath.
-                Box(Modifier.fillMaxSize().pointerInput(Unit) { awaitPointerEventScope { while (true) awaitPointerEvent() } }) {
+                Box(
+                    Modifier
+                        .fillMaxSize()
+                        // A back swipe that can't shrink it into its spot scales it down a little (#332).
+                        .graphicsLayer {
+                            val b = back()
+                            if (b > 0f && !(growing != null && backShrinks())) {
+                                scaleX = 1f - BackScale * b
+                                scaleY = 1f - BackScale * b
+                            }
+                        }
+                        .pointerInput(Unit) { awaitPointerEventScope { while (true) awaitPointerEvent() } },
+                ) {
                     when (val v = entry.viewer) {
                         is MediaViewer.Image -> ImageViewer(v, progress, growth)
                         is MediaViewer.Gallery -> GalleryViewer(v, progress, growth)
@@ -456,6 +498,12 @@ fun MediaViewerHost(stack: ViewerStack) {
         }
     }
 }
+
+/** How far toward its spot a full back swipe shrinks a viewer that grew out of it (#332). */
+private const val BackShrink = 0.5f
+
+/** How much a full back swipe scales down a viewer that can't shrink into its spot (#332). */
+private const val BackScale = 0.1f
 
 /** Spoiler / NSFW posts revealed this session, by post id: one reveal covers the feed card and the post page. */
 object RevealedMedia {
