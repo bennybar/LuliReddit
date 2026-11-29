@@ -47,6 +47,18 @@ class Release(val version: String, val date: String, val highlights: List<String
  */
 val CHANGELOG = listOf(
     Release(
+        "2.0.125", "Nov 29, 2026",
+        listOf(
+            "Your profile's and users' Comments tab: connected rows with the community and author pictures, swipe to upvote or downvote (#321); comment post titles show emoji instead of HTML codes",
+            "Threads: an ↑ arrow beside ↓ goes to the previous comment and then to the post; tapping the community name at the top opens it (#322)",
+            "The top bar and the filter chips hide and come back together, Favorites row included (#320)",
+            "GIFs that stayed on one frame now play in the feed and on the post page (#323)",
+            "Redgifs in full screen: a failed lookup is retried and Ilay tells you if it can't reach Redgifs, instead of playing Reddit's silent copy (#323)",
+            "Closing a community or profile picture: the header no longer shifts, so the picture shrinks back into its circle (#318)",
+            "Anonymous usage stats and crash reports now go to Ilay's own server instead of Aptabase: no account, names or content, country only; turn it off in Settings",
+        ),
+    ),
+    Release(
         "2.0.124", "Nov 28, 2026",
         listOf(
             "Inbox redesign: rows grouped by day with the subreddit's and the replier's pictures; Messages shows one row per person with a count of new ones, and opening a person shows all your messages with them in one chat (#315)",

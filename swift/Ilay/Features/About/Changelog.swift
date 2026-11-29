@@ -12,6 +12,14 @@ struct Release: Identifiable {
 /// 2.0 (the native app, with Reddit Home). Add the new release at the top
 /// with every release.
 let CHANGELOG = [
+    Release(version: "2.0.125", date: "Nov 29, 2026", highlights: [
+        "Your profile's and users' Comments tab: connected rows with the community and author pictures, swipe to upvote or downvote (#321); comment post titles show emoji instead of HTML codes",
+        "Threads: an ↑ arrow beside ↓ goes to the previous comment and then to the post; tapping the community name at the top opens it (#322)",
+        "GIFs that stayed on one frame now play in the feed and on the post page (#323)",
+        "Redgifs in full screen: the sound no longer gets switched off by the silent switch, and a failed lookup is retried instead of quietly playing Reddit's silent copy (#323)",
+        "Closing a community or profile picture: the header no longer shifts, so the picture shrinks back into its circle (#318)",
+        "Anonymous usage stats and crash reports now go to Ilay's own server instead of Aptabase: no account, names or content, country only; turn it off in Settings",
+    ]),
     Release(version: "2.0.124", date: "Nov 28, 2026", highlights: [
         "Inbox redesign: rows grouped by day with the subreddit's and the replier's pictures; Messages shows one row per person with a count of new ones, and opening a person shows all your messages with them in one chat (#315)",
         "Favorites on Home: Settings › Feed › Favorites on Home adds a row of your favorite custom feeds and communities under Home's chips; tap one to show it right there, tap your feed (or Back) to return (#311)",
