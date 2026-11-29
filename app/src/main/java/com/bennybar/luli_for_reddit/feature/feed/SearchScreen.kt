@@ -44,6 +44,7 @@ import androidx.compose.material3.AssistChipDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -441,7 +442,13 @@ fun SearchScreen(subreddit: String?, query: String?, sort: String? = null, time:
                 }
                 if (!restricted) {
                     val selected = if (results) pager.currentPage else picked
-                    PrimaryTabRow(selectedTabIndex = selected, containerColor = cs.surface) {
+                    // Looks like the profile's tabs (#335): its light divider, the picked tab in
+                    // the accent colour and the others in the normal text colour.
+                    PrimaryTabRow(
+                        selectedTabIndex = selected,
+                        containerColor = cs.surface,
+                        divider = { HorizontalDivider(color = cs.surfaceVariant) },
+                    ) {
                         tabs.forEachIndexed { i, t ->
                             Tab(
                                 selected = selected == i,
@@ -449,6 +456,8 @@ fun SearchScreen(subreddit: String?, query: String?, sort: String? = null, time:
                                     picked = i
                                     if (results) scope.launch { pager.animateScrollToPage(i) }
                                 },
+                                selectedContentColor = cs.primary,
+                                unselectedContentColor = cs.onSurfaceVariant,
                                 text = { Text(t) },
                             )
                         }

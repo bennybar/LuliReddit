@@ -74,6 +74,7 @@ import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Dp
 import com.bennybar.luli_for_reddit.data.PostSort
 import com.bennybar.luli_for_reddit.data.TopTime
 import kotlin.math.roundToInt
@@ -563,6 +564,8 @@ private fun StableTabRow(tabs: List<String>, selected: Int, modifier: Modifier =
         scroll.animateScrollTo(target)
     }
     Box(modifier.background(cs.surface).onSizeChanged { viewport = it.width }) {
+        // Drawn first, so the indicator sits on top of it, as on Search (#335).
+        HorizontalDivider(Modifier.align(Alignment.BottomCenter), color = cs.surfaceVariant)
         Box(Modifier.horizontalScroll(scroll).onPlaced { root = it }) {
             Row {
                 tabs.forEachIndexed { i, t ->
@@ -578,16 +581,17 @@ private fun StableTabRow(tabs: List<String>, selected: Int, modifier: Modifier =
                     )
                 }
             }
-            // The indicator under the picked tab's label, as Material's primary tabs draw it.
+            // The indicator under the picked tab's label, the same pill as Search's tab row,
+            // moving with the theme's bouncy spatial spring as it does there (#335).
             textSpans[selected]?.let { b ->
-                val left by animateDpAsState(with(density) { b.first.toDp() }, label = "tabIndicatorLeft")
-                val width by animateDpAsState(with(density) { (b.last - b.first).toDp() }, label = "tabIndicatorWidth")
+                val spec = MaterialTheme.motionScheme.defaultSpatialSpec<Dp>()
+                val left by animateDpAsState(with(density) { b.first.toDp() }, spec, label = "tabIndicatorLeft")
+                val width by animateDpAsState(with(density) { (b.last - b.first).toDp() }, spec, label = "tabIndicatorWidth")
                 Box(
                     Modifier.align(Alignment.BottomStart).offset(x = left).width(width).height(3.dp)
-                        .background(cs.primary, RoundedCornerShape(topStart = 3.dp, topEnd = 3.dp)),
+                        .background(cs.primary, RoundedCornerShape(3.dp)),
                 )
             }
         }
-        HorizontalDivider(Modifier.align(Alignment.BottomCenter), color = cs.surfaceVariant)
     }
 }
