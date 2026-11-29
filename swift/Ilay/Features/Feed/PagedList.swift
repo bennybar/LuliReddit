@@ -120,6 +120,8 @@ struct PagedList<T, Content: View>: View {
     let staleAfterMillis: Int
     let scrollTop: Int
     let posts: PagedPostRows<T>?
+    /// Swipes on a row that isn't a post (a profile's comments, #321).
+    let rowSwipes: ((T) -> (leading: PostSwipe?, trailing: PostSwipe?))?
     let itemContent: (T) -> Content
 
     @State private var appeared = false
@@ -133,6 +135,7 @@ struct PagedList<T, Content: View>: View {
         staleAfterMillis: Int = 5 * 60_000,
         scrollTop: Int = 0,
         posts: PagedPostRows<T>? = nil,
+        rowSwipes: ((T) -> (leading: PostSwipe?, trailing: PostSwipe?))? = nil,
         @ViewBuilder itemContent: @escaping (T) -> Content
     ) {
         self.source = source
@@ -143,6 +146,7 @@ struct PagedList<T, Content: View>: View {
         self.staleAfterMillis = staleAfterMillis
         self.scrollTop = scrollTop
         self.posts = posts
+        self.rowSwipes = rowSwipes
         self.itemContent = itemContent
     }
 
@@ -156,7 +160,7 @@ struct PagedList<T, Content: View>: View {
             } else {
                 PagedCollection(
                     source: source, items: state.items, itemKey: itemKey, contentType: contentType,
-                    scrollTop: scrollTop, posts: posts, itemContent: itemContent
+                    scrollTop: scrollTop, posts: posts, rowSwipes: rowSwipes, itemContent: itemContent
                 )
                 .ignoresSafeArea()
                 .overlay {
@@ -183,10 +187,11 @@ private struct PagedCollection<T, Content: View>: UIViewRepresentable {
     let contentType: ((T) -> Int)?
     let scrollTop: Int
     let posts: PagedPostRows<T>?
+    let rowSwipes: ((T) -> (leading: PostSwipe?, trailing: PostSwipe?))?
     let itemContent: (T) -> Content
 
     func makeCoordinator() -> PagedCoordinator<T, Content> {
-        PagedCoordinator(source: source, itemKey: itemKey, contentType: contentType, posts: posts, itemContent: itemContent, scrollTop: scrollTop)
+        PagedCoordinator(source: source, itemKey: itemKey, contentType: contentType, posts: posts, rowSwipes: rowSwipes, itemContent: itemContent, scrollTop: scrollTop)
     }
 
     func makeUIView(context: Context) -> ListScrollView { context.coordinator.collectionView }
@@ -208,6 +213,7 @@ private enum PagedItem: Hashable {
     private let itemKey: (T) -> AnyHashable
     private let contentType: ((T) -> Int)?
     private var posts: PagedPostRows<T>?
+    private let rowSwipes: ((T) -> (leading: PostSwipe?, trailing: PostSwipe?))?
     private var itemContent: (T) -> Content
     private var byKey: [AnyHashable: T] = [:]
     private var keys: [AnyHashable] = []
@@ -218,11 +224,12 @@ private enum PagedItem: Hashable {
     private lazy var plainRow = makeRegistration()
     private let footer = FeedFooterModel()
 
-    init(source: PagedSource<T>, itemKey: @escaping (T) -> AnyHashable, contentType: ((T) -> Int)?, posts: PagedPostRows<T>?, itemContent: @escaping (T) -> Content, scrollTop: Int) {
+    init(source: PagedSource<T>, itemKey: @escaping (T) -> AnyHashable, contentType: ((T) -> Int)?, posts: PagedPostRows<T>?, rowSwipes: ((T) -> (leading: PostSwipe?, trailing: PostSwipe?))?, itemContent: @escaping (T) -> Content, scrollTop: Int) {
         self.source = source
         self.itemKey = itemKey
         self.contentType = contentType
         self.posts = posts
+        self.rowSwipes = rowSwipes
         self.itemContent = itemContent
         lastScrollTop = scrollTop
         collectionView = ListScrollView(frame: .zero, collectionViewLayout: UICollectionViewFlowLayout())
@@ -320,6 +327,10 @@ private enum PagedItem: Hashable {
     }
 
     private func swipe(_ indexPath: IndexPath, leading: Bool) -> UISwipeActionsConfiguration? {
+        if let rowSwipes, case let .row(key) = dataSource.itemIdentifier(for: indexPath), let value = byKey[key] {
+            let pair = rowSwipes(value)
+            return (leading ? pair.leading : pair.trailing)?.configuration
+        }
         guard let post = post(at: indexPath), let posts else { return nil }
         if let custom = posts.swipes {
             let pair = custom(post)

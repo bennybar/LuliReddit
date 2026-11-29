@@ -100,7 +100,8 @@ data class Comment(
                 scoreHidden = d["score_hidden"].isTrue(),
                 saved = d["saved"].isTrue(),
                 likes = d["likes"].bool(),
-                linkTitle = d["link_title"].str()?.trim() ?: "",
+                // Reddit sends it HTML-escaped, as an inbox item's (InboxItem.decodeEntities).
+                linkTitle = d["link_title"].str()?.let(::decodeEntities)?.trim() ?: "",
                 permalink = d["permalink"].str() ?: "",
                 subreddit = d["subreddit"].str() ?: "",
                 over18 = d["over_18"].isTrue(),

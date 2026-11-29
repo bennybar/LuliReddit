@@ -389,6 +389,24 @@ struct InboxSnippet: Equatable {
 /// One reply, mention or message (#315): who and where in one line, the title, a line of
 /// the text. A reply or mention shows the subreddit's picture with its author's on the
 /// corner; a message, its sender's.
+/// A subreddit's picture with its author's on the corner (#315, #321), ringed in [ring].
+struct SubredditAuthorAvatar: View {
+    let subreddit: String
+    let author: String
+    let authorIcon: String?
+    var ring: Color = Color(.secondarySystemGroupedBackground)
+
+    var body: some View {
+        ZStack(alignment: .bottomTrailing) {
+            LetterAvatar(name: subreddit, size: 40, imageUrl: SubredditIcons.shared.icon(subreddit))
+                .frame(width: 44, height: 44, alignment: .topLeading)
+            LetterAvatar(name: author, size: 22, imageUrl: authorIcon)
+                .overlay(Circle().stroke(ring, lineWidth: 2))
+        }
+        .frame(width: 44, height: 44)
+    }
+}
+
 private struct InboxRow: View {
     let item: InboxItem
     let me: String
@@ -407,12 +425,9 @@ private struct InboxRow: View {
         let title = item.isMessage ? (item.subject.nilIfEmpty ?? "(no subject)") : (item.linkTitle ?? "")
         let icons = app.authorAvatars.icons
         HStack(alignment: .top, spacing: 12) {
-            ZStack(alignment: .bottomTrailing) {
+            Group {
                 if let sub = item.subreddit, !item.isMessage {
-                    LetterAvatar(name: sub, size: 40, imageUrl: SubredditIcons.shared.icon(sub))
-                        .frame(width: 44, height: 44, alignment: .topLeading)
-                    LetterAvatar(name: item.author, size: 22, imageUrl: icons[item.author.lowercased()])
-                        .overlay(Circle().stroke(Color(.secondarySystemGroupedBackground), lineWidth: 2))
+                    SubredditAuthorAvatar(subreddit: sub, author: item.author, authorIcon: icons[item.author.lowercased()])
                 } else {
                     LetterAvatar(name: who, size: 40, imageUrl: mine ? nil : icons[item.author.lowercased()])
                         .frame(width: 44, height: 44)

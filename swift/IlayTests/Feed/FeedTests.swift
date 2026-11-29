@@ -559,3 +559,22 @@ final class BannerWashTests: XCTestCase {
         XCTAssertFalse(needsWash(image: CGSize(width: 1920, height: 640), box: box, upscale: 0.9))
     }
 }
+
+/// A profile's Comments list (#321): only the vote swipes act there, and the same vote again takes it back.
+final class ProfileCommentSwipeTests: XCTestCase {
+    func testOnlyTheVoteSwipesAct() {
+        XCTAssertEqual(profileSwipeVote(.upvote), 1)
+        XCTAssertEqual(profileSwipeVote(.downvote), -1)
+        for a in SwipeAction.allCases where a != .upvote && a != .downvote {
+            XCTAssertNil(profileSwipeVote(a), a.rawValue)
+        }
+    }
+
+    func testTheSameVoteAgainTakesItBack() {
+        XCTAssertEqual(nextVote(current: 0, dir: 1), 1)
+        XCTAssertEqual(nextVote(current: 1, dir: 1), 0)
+        XCTAssertEqual(nextVote(current: 1, dir: -1), -1)
+        XCTAssertEqual(nextVote(current: -1, dir: -1), 0)
+        XCTAssertEqual(nextVote(current: -1, dir: 1), 1)
+    }
+}
