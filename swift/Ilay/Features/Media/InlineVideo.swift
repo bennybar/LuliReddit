@@ -252,7 +252,10 @@ private let visibleThreshold = 0.6
         }
         stopActive()
         guard let best else {
-            VideoAudio.shared.setAudible(false)
+            // Under a viewer the session is the viewer's: handing it back to `.ambient`
+            // here silenced the full-screen clip on a phone set to silent (#323).
+            // setCovered(false) sets it right after.
+            if !covered { VideoAudio.shared.setAudible(false) }
             if !scrolling { player.replaceCurrentItem(with: nil) }
             return
         }
@@ -286,7 +289,7 @@ private let visibleThreshold = 0.6
         activeUrl = card.url
         card.active = true
         player.isMuted = card.muted
-        VideoAudio.shared.setAudible(!card.muted)
+        if !covered { VideoAudio.shared.setAudible(!card.muted) } // Under a viewer: the viewer's (#323).
         let page = card.page.flatMap { Redgifs.id($0) != nil ? $0 : nil }
         guard page != nil || videoAsset(card.url) != nil else { return }
         loadTask = Task { [weak self] in
@@ -390,11 +393,13 @@ struct InlineVideo: View {
     var poster: String? = nil
     /// The post's link: a RedGifs one plays RedGifs' own file, with sound (#310).
     var page: String? = nil
+    /// A GIF's mp4, which has no sound: no mute button (#323).
+    var silent = false
     let onTap: () -> Void
 
     var body: some View {
         // A reused cell keeps a view's state across posts: a new clip must be a new view.
-        InlineVideoImpl(url: url, height: height, poster: poster, page: page, onTap: onTap).id(url)
+        InlineVideoImpl(url: url, height: height, poster: poster, page: page, silent: silent, onTap: onTap).id(url)
     }
 }
 
@@ -403,6 +408,7 @@ private struct InlineVideoImpl: View {
     let height: CGFloat
     let poster: String?
     let page: String?
+    let silent: Bool
     let onTap: () -> Void
 
     @Environment(\.mediaCovered) private var covered
@@ -442,7 +448,8 @@ private struct InlineVideoImpl: View {
         .overlay(alignment: .bottomTrailing) {
             // Mute / unmute toggle. A plain dimmed circle, not glass: this one scrolls
             // with the list, and glass would resample what's beneath it on every frame.
-            if card.ready {
+            // A GIF has no sound to turn on.
+            if card.ready, !silent {
                 Button {
                     app.media.inlinePlayer.setMuted(card, !card.muted)
                 } label: {

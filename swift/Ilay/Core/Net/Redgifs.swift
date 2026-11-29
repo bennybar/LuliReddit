@@ -24,17 +24,40 @@ actor Redgifs {
     /// for the feed (#310). Reddit's own copy of the clip is silent.
     func resolve(_ url: String, hd: Bool = true) async -> String? {
         guard let id = Redgifs.id(url) else { return nil }
-        if let r = resolved[id] { return hd ? r.hd ?? r.sd : r.sd ?? r.hd }
-        // One retry with a fresh token: temporary tokens expire (~24h).
-        for _ in 0..<2 {
+        let r: (hd: String?, sd: String?)?
+        if let done = resolved[id] {
+            r = done
+        } else if let running = lookups[id] {
+            r = await running.value
+        } else {
+            // The feed card and the full-screen viewer often ask for the same clip at
+            // once: one lookup (and one token) for both.
+            let task = Task { await lookup(id) }
+            lookups[id] = task
+            r = await task.value
+            lookups[id] = nil
+        }
+        guard let r else { return nil }
+        return hd ? r.hd ?? r.sd : r.sd ?? r.hd
+    }
+
+    private var lookups: [String: Task<(hd: String?, sd: String?)?, Never>] = [:]
+
+    /// (HD, SD) for clip `id`. A slow or refused moment (a dropped connection, a 429 or a
+    /// 5xx) is tried again: giving up played Reddit's silent copy instead (#323). An
+    /// expired token (temporary ones last a day, tied to the network) gets a fresh one.
+    private func lookup(_ id: String) async -> (hd: String?, sd: String?)? {
+        for attempt in 0..<3 {
+            if attempt > 0 { try? await Task.sleep(for: .milliseconds(600 * attempt)) }
             do {
                 var t = token
                 if t == nil {
                     let res = try await session.send(URLRequest(url: URL(string: "https://api.redgifs.com/v2/auth/temporary")!))
+                    guard (200..<300).contains(res.status) else { continue }
                     t = try AppJson.parse(res.body)["token"].str()
                     token = t
                 }
-                guard let t else { return nil }
+                guard let t else { continue }
                 var req = URLRequest(url: URL(string: "https://api.redgifs.com/v2/gifs/\(id)")!)
                 req.setValue("Bearer \(t)", forHTTPHeaderField: "Authorization")
                 let res = try await session.send(req)
@@ -42,13 +65,15 @@ actor Redgifs {
                     token = nil
                     continue
                 }
-                guard (200..<300).contains(res.status) else { return nil }
+                if res.status == 429 || res.status >= 500 { continue }
+                guard (200..<300).contains(res.status) else { return nil } // Gone, or never was.
                 let urls = try AppJson.parse(res.body)["gif"]["urls"]
                 let h = urls["hd"].str(), s = urls["sd"].str()
-                if h != nil || s != nil { resolved[id] = (h, s) }
-                return hd ? h ?? s : s ?? h
+                guard h != nil || s != nil else { return nil }
+                resolved[id] = (h, s)
+                return (h, s)
             } catch {
-                return nil
+                continue
             }
         }
         return nil

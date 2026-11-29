@@ -224,6 +224,8 @@ import com.bennybar.luli_for_reddit.feature.markdown.IconTooltip
 import com.bennybar.luli_for_reddit.feature.markdown.RedditMarkdown
 import com.bennybar.luli_for_reddit.feature.media.GalleryCarousel
 import com.bennybar.luli_for_reddit.feature.media.NsfwBlur
+import com.bennybar.luli_for_reddit.feature.media.InlineVideo
+import com.bennybar.luli_for_reddit.feature.media.autoplayNow
 import com.bennybar.luli_for_reddit.model.Comment
 import com.bennybar.luli_for_reddit.model.Post
 import com.bennybar.luli_for_reddit.model.Flair
@@ -1609,6 +1611,14 @@ private fun PostMedia(p: Post, nav: AppNavigator, radius: androidx.compose.ui.un
     val w = p.previewWidth
     val h = p.previewHeight
     val aspect = if (w != null && h != null && h > 0) (w.toFloat() / h).coerceIn(0.5f, 2f) else 16f / 9f
+    // A GIF moves here as in the feed, through Reddit's mp4 of it, instead of one still frame (#323).
+    val gifClip = p.gifMp4Url
+    if (p.type == PostType.GIF && gifClip != null && !blur && autoplayNow(blurNsfw)) {
+        BoxWithConstraints(Modifier.padding(bottom = 12.dp).fillMaxWidth().clip(shape)) {
+            InlineVideo(gifClip, height = maxWidth / aspect, onTap = { openMedia(p, nav) }, poster = url, silent = true)
+        }
+        return
+    }
     NsfwBlur(blur, Modifier.padding(bottom = 12.dp), blurredImageUrl = p.blurredPreviewUrl, revealKey = p.id, label = label, shape = shape) {
         Box(
             Modifier

@@ -13,6 +13,16 @@ private func post(_ id: String, _ type: PostType, change: (inout Post) -> Void =
 private func image(_ id: String) -> Post { post(id, .image) { $0.previewUrl = "https://i.redd.it/\(id).jpg" } }
 private func text(_ id: String) -> Post { post(id, .selfPost) }
 
+/// A GIF plays in its card through Reddit's mp4 of it, instead of one still frame (#323).
+final class PlaysInlineTests: XCTestCase {
+    func testGifsWithAnMp4PlayInTheirCard() {
+        XCTAssertTrue(playsInline(post("a", .gif) { $0.gifMp4Url = "https://preview.redd.it/a.gif?format=mp4" }))
+        XCTAssertFalse(playsInline(post("b", .gif)))
+        XCTAssertTrue(playsInline(post("c", .video) { $0.hlsUrl = "https://v.redd.it/c/HLSPlaylist.m3u8" }))
+        XCTAssertFalse(playsInline(image("d")))
+    }
+}
+
 /// The media browser's pure parts (#103): what counts as media, where it starts, paging.
 final class MediaBrowserTests: XCTestCase {
     func testClassifiesMediaLikeTappingThePost() {

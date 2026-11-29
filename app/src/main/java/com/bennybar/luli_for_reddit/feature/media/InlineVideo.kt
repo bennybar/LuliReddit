@@ -280,7 +280,7 @@ class InlineVideoPool(private val context: Context) {
  * viewport). Respects Settings › autoplay media.
  */
 @Composable
-internal fun InlineVideoImpl(url: String, height: Dp, onTap: () -> Unit, modifier: Modifier, poster: String?, page: String?) {
+internal fun InlineVideoImpl(url: String, height: Dp, onTap: () -> Unit, modifier: Modifier, poster: String?, page: String?, silent: Boolean = false) {
     val settings by remember { app.settings.state }.collectAsStateWithLifecycle()
     val covered = LocalMediaCovered.current
     val canPlay = autoplayNow(settings) && !covered
@@ -340,8 +340,8 @@ internal fun InlineVideoImpl(url: String, height: Dp, onTap: () -> Unit, modifie
                 // White, as in the full-screen player (#272).
                 Loading(Modifier.align(Alignment.Center).size(40.dp), color = Color.White)
             }
-            // Mute / unmute toggle.
-            if (ready) {
+            // Mute / unmute toggle; a GIF has no sound to turn on.
+            if (ready && !silent) {
                 Box(
                     Modifier
                         .align(Alignment.BottomEnd)
