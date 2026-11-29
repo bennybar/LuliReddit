@@ -47,6 +47,13 @@ class Release(val version: String, val date: String, val highlights: List<String
  */
 val CHANGELOG = listOf(
     Release(
+        "2.0.126", "Nov 29, 2026",
+        listOf(
+            "Pictures and galleries open from where they are: tap one in the feed, on a post or in a comment and it grows out of its spot into the viewer, then shrinks back into it when you close it, even into another gallery image you swiped to (#319)",
+            "Profile and user pages: the tabs stay put when you switch, and the sort is a round icon button with a fixed place (#324)",
+        ),
+    ),
+    Release(
         "2.0.125", "Nov 29, 2026",
         listOf(
             "Your profile's and users' Comments tab: connected rows with the community and author pictures, swipe to upvote or downvote (#321); comment post titles show emoji instead of HTML codes",

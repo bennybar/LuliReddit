@@ -12,6 +12,10 @@ struct Release: Identifiable {
 /// 2.0 (the native app, with Reddit Home). Add the new release at the top
 /// with every release.
 let CHANGELOG = [
+    Release(version: "2.0.126", date: "Nov 29, 2026", highlights: [
+        "Galleries shrink back into the image you swiped to when you close them (#319)",
+        "Profile and user pages: the sort button keeps its place on every tab, so the tabs no longer jump (#324)",
+    ]),
     Release(version: "2.0.125", date: "Nov 29, 2026", highlights: [
         "Your profile's and users' Comments tab: connected rows with the community and author pictures, swipe to upvote or downvote (#321); comment post titles show emoji instead of HTML codes",
         "Threads: an ↑ arrow beside ↓ goes to the previous comment and then to the post; tapping the community name at the top opens it (#322)",
