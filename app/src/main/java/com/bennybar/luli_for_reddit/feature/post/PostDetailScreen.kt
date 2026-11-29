@@ -151,6 +151,7 @@ import androidx.compose.material3.TextField
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
@@ -776,13 +777,16 @@ private class ThreadActions(val vm: CommentsViewModel?, val nav: AppNavigator, v
         app.forYou.learner.comment(p)
     }
 
-    fun replyToPost() {
+    fun replyToPost() = replyToPost(null)
+
+    /** [quote]: selected text, already a Markdown quote (#337). */
+    fun replyToPost(quote: String?) {
         val p = post ?: return
-        scope.launch { showReplySheet(p.fullname, parentDepth = -1, post = p)?.let { onReplied(p.fullname, it) } }
+        scope.launch { showReplySheet(p.fullname, parentDepth = -1, post = p, quote = quote)?.let { onReplied(p.fullname, it) } }
     }
 
-    fun reply(c: Comment) {
-        scope.launch { showReplySheet(c.fullname, c.depth, replyingTo = c.author, post = post)?.let { onReplied(c.fullname, it) } }
+    fun reply(c: Comment, quote: String? = null) {
+        scope.launch { showReplySheet(c.fullname, c.depth, replyingTo = c.author, post = post, quote = quote)?.let { onReplied(c.fullname, it) } }
     }
 
     fun edit(c: Comment) {
@@ -892,7 +896,15 @@ private fun CommentList(
         val mine = me?.iconUrl?.takeIf { username.isNotEmpty() && username.lowercase() !in found }
         if (mine == null) found else found + (username.lowercase() to mine)
     }
-    CompositionLocalProvider(LocalListScrolling provides scrolling, LocalAuthorIcons provides if (settings.commentAvatars) icons else emptyMap()) {
+    // Quote in the post text's selection menu (#337): a reply to the post.
+    val quoteToPost = remember(actions, username) {
+        if (username.isEmpty()) null else { text: String -> quoteForReply(text).takeIf { it.isNotEmpty() }?.let { actions.replyToPost(it) }; Unit }
+    }
+    CompositionLocalProvider(
+        LocalListScrolling provides scrolling,
+        LocalAuthorIcons provides if (settings.commentAvatars) icons else emptyMap(),
+        LocalQuoteToPost provides quoteToPost,
+    ) {
         LazyColumn(
             Modifier.fillMaxSize(),
             state = listState,
@@ -2032,9 +2044,13 @@ private fun CommentActionsRow(c: Comment, isOwn: Boolean, actions: ThreadActions
     }
 }
 
-/** A comment's text in a sheet, to select any part of it and copy that (#198). */
+/**
+ * A comment's text in a sheet, to select any part of it and copy that (#198).
+ * [onQuote] (signed in): the selection's menu also has Quote, which closes the
+ * sheet and hands over the selected text (#337).
+ */
 @OptIn(ExperimentalMaterial3Api::class)
-private fun showSelectText(body: String) {
+private fun showSelectText(body: String, onQuote: ((String) -> Unit)? = null) {
     Overlays.launch { done ->
         ModalBottomSheet(onDismissRequest = done) {
             Column(
@@ -2045,7 +2061,11 @@ private fun showSelectText(body: String) {
                 Spacer(Modifier.height(4.dp))
                 Text("Long press a word, then drag to choose", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Spacer(Modifier.height(12.dp))
-                RedditMarkdown(body, selectable = true)
+                RedditMarkdown(
+                    body,
+                    selectable = true,
+                    onQuote = onQuote?.let { quote -> { text: String -> done(); quote(text) } },
+                )
             }
         }
     }
@@ -2077,7 +2097,19 @@ private fun ColumnScope.CommentMenuItems(
             )
             DropdownMenuItem(text = { Text("Copy text") }, onClick = { pick { copyToClipboard(c.body) } })
             // Part of it (#198), as iOS's: long press stays collapse.
-            DropdownMenuItem(text = { Text("Select text") }, onClick = { pick { showSelectText(c.body) } })
+            DropdownMenuItem(
+                text = { Text("Select text") },
+                onClick = {
+                    pick {
+                        // Quote (#337): reply to this comment with the selection quoted.
+                        val quote = if (app.session.username.isEmpty()) null else { text: String ->
+                            quoteForReply(text).takeIf { it.isNotEmpty() }?.let { actions.reply(c, it) }
+                            Unit
+                        }
+                        showSelectText(c.body, quote)
+                    }
+                },
+            )
             if (c.permalink.isNotEmpty()) DropdownMenuItem(text = { Text("Share") }, onClick = { pick { actions.share(c) } })
             DropdownMenuItem(text = { Text("Share as image") }, onClick = { pick { actions.shareImage(c) } })
         }
@@ -2509,8 +2541,13 @@ private fun PostBody(p: Post) {
     // A spoiler's text stays covered until tapped (#204), as on reddit.com.
     var shown by rememberSaveable(p.id) { mutableStateOf(!p.spoiler) }
     if (!shown) return com.bennybar.luli_for_reddit.feature.feed.SpoilerTextCover { shown = true }
-    ScaledText(TextKind.POST_TEXT) { BodyWithMedia(p.selftext, p.bodyMedia, LocalNavigator.current, maxMedia = 10, selectable = true) }
+    ScaledText(TextKind.POST_TEXT) {
+        BodyWithMedia(p.selftext, p.bodyMedia, LocalNavigator.current, maxMedia = 10, selectable = true, onQuote = LocalQuoteToPost.current)
+    }
 }
+
+/** The post page's reply-to-the-post with selected text quoted (#337); null when signed out. */
+private val LocalQuoteToPost = staticCompositionLocalOf<((String) -> Unit)?> { null }
 
 /**
  * A post / comment body in reading order: markdown text, with each image,
@@ -2518,11 +2555,18 @@ private fun PostBody(p: Post) {
  * shows as that media, not as the link).
  */
 @Composable
-private fun BodyWithMedia(body: String, media: Map<String, String>, nav: AppNavigator, maxMedia: Int, selectable: Boolean = false) {
+private fun BodyWithMedia(
+    body: String,
+    media: Map<String, String>,
+    nav: AppNavigator,
+    maxMedia: Int,
+    selectable: Boolean = false,
+    onQuote: ((String) -> Unit)? = null,
+) {
     val segments = remember(body, media) { bodySegments(body, media, maxMedia) }
     for (seg in segments) {
         when (seg) {
-            is BodySegment.Text -> RedditMarkdown(seg.markdown, selectable = selectable)
+            is BodySegment.Text -> RedditMarkdown(seg.markdown, selectable = selectable, onQuote = onQuote)
             is BodySegment.Media -> CommentMedia("", listOf(seg.uri), nav, max = 1)
         }
     }

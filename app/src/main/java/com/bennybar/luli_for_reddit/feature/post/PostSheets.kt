@@ -172,7 +172,14 @@ internal val BloomFieldShape = RoundedCornerShape(18.dp)
  * GIFs, drafts. Returns the created comment (at depth parentDepth + 1), or
  * null if dismissed.
  */
-suspend fun showReplySheet(parentFullname: String, parentDepth: Int, replyingTo: String? = null, post: Post? = null): Comment? =
+suspend fun showReplySheet(
+    parentFullname: String,
+    parentDepth: Int,
+    replyingTo: String? = null,
+    post: Post? = null,
+    /** Selected text, already a Markdown quote, put under the draft (#337). */
+    quote: String? = null,
+): Comment? =
     Overlays.show<Comment> { done ->
         ComposeSheet(
             title = if (replyingTo == null) "Reply" else "Reply to u/$replyingTo",
@@ -189,6 +196,7 @@ suspend fun showReplySheet(parentFullname: String, parentDepth: Int, replyingTo:
                 }
             },
             initialText = null,
+            quote = quote,
             onSubmit = { text, media ->
                 val repo = app.repository
                 when {
@@ -231,12 +239,15 @@ private fun <T> ComposeSheet(
     draftKey: String?,
     draftInfo: JsonObject? = null,
     initialText: String?,
+    /** Added under the text (a reply's draft), and kept as the draft at once. */
+    quote: String? = null,
     onSubmit: suspend (String, MediaAttachment?) -> T,
     done: (T?) -> Unit,
 ) {
     val scope = rememberCoroutineScope()
     var value by remember {
-        val t = initialText ?: draftKey?.let { app.drafts.get(it) } ?: ""
+        val saved = initialText ?: draftKey?.let { app.drafts.get(it) } ?: ""
+        val t = if (quote.isNullOrEmpty()) saved else withQuote(saved, quote).also { q -> draftKey?.let { app.drafts.save(it, q, draftInfo) } }
         mutableStateOf(TextFieldValue(t, TextRange(t.length)))
     }
     var busy by remember { mutableStateOf(false) }

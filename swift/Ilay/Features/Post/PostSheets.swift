@@ -25,10 +25,12 @@ func errorText(_ e: Error) -> String {
 }
 
 /// A comment's raw text, selectable a word at a time, as in Mail's "Select text".
-@MainActor func showSelectText(_ text: String) {
+/// `onQuote` (signed in): the selection's menu also has Quote, which closes the
+/// sheet and hands over the selected text (#337).
+@MainActor func showSelectText(_ text: String, onQuote: ((String) -> Void)? = nil) {
     Overlays.launch(detents: [.medium, .large]) { done in
         NavigationStack {
-            SelectableText(text: text)
+            SelectableText(text: text, onQuote: onQuote.map { quote in { selected in done(); quote(selected) } })
                 .ignoresSafeArea(edges: .bottom)
                 .navigationTitle("Select text")
                 .navigationBarTitleDisplayMode(.inline)
@@ -43,9 +45,26 @@ func errorText(_ e: Error) -> String {
 
 private struct SelectableText: UIViewRepresentable {
     let text: String
+    var onQuote: ((String) -> Void)?
+
+    func makeCoordinator() -> Coordinator { Coordinator() }
+
+    /// Adds Quote to the selection's edit menu (#337).
+    final class Coordinator: NSObject, UITextViewDelegate {
+        var onQuote: ((String) -> Void)?
+
+        func textView(_ textView: UITextView, editMenuForTextIn range: NSRange, suggestedActions: [UIMenuElement]) -> UIMenu? {
+            guard let onQuote, range.length > 0 else { return nil }
+            let selected = (textView.text as NSString).substring(with: range)
+            let quote = UIAction(title: "Quote", image: UIImage(systemName: "text.quote")) { _ in onQuote(selected) }
+            return UIMenu(children: suggestedActions + [quote])
+        }
+    }
 
     func makeUIView(context: Context) -> UITextView {
         let view = UITextView()
+        context.coordinator.onQuote = onQuote
+        view.delegate = context.coordinator
         view.isEditable = false
         view.isSelectable = true
         view.backgroundColor = .clear
@@ -57,7 +76,7 @@ private struct SelectableText: UIViewRepresentable {
         return view
     }
 
-    func updateUIView(_ view: UITextView, context: Context) {}
+    func updateUIView(_ view: UITextView, context: Context) { context.coordinator.onQuote = onQuote }
 }
 
 // ---------------------------------------------------------------------------
@@ -70,7 +89,8 @@ private struct SelectableText: UIViewRepresentable {
 ///
 /// `showReplySheet(parent.fullname, parentDepth: parent.depth, replyingTo: parent.author, post: post)`,
 /// or for a top-level comment `showReplySheet(post.fullname, parentDepth: -1, post: post)`.
-@MainActor func showReplySheet(_ parentFullname: String, parentDepth: Int, replyingTo: String? = nil, post: Post? = nil) async -> Comment? {
+/// `quote`: selected text, already a Markdown quote, put under the draft (#337).
+@MainActor func showReplySheet(_ parentFullname: String, parentDepth: Int, replyingTo: String? = nil, post: Post? = nil, quote: String? = nil) async -> Comment? {
     // For You → Drafts: the thread it belongs to.
     var info: JsonObject?
     if let post {
@@ -83,12 +103,15 @@ private struct SelectableText: UIViewRepresentable {
         if let replyingTo { o["to"] = .string(replyingTo) }
         info = o
     }
+    // Quote (#337): into the draft first, so the composer opens with it.
+    let draftKey = "reply_\(parentFullname)"
+    if let quote, !quote.isEmpty { app.drafts.save(draftKey, withQuote(app.drafts.get(draftKey), quote), info: info) }
     return await presentComposer(
         title: replyingTo.map { "Reply to u/\($0)" } ?? "Reply",
         submitLabel: "Reply",
         allowAttachments: true,
         limit: TextLimit.comment,
-        draftKey: "reply_\(parentFullname)",
+        draftKey: draftKey,
         draftInfo: info,
         initialText: nil
     ) { text, media in

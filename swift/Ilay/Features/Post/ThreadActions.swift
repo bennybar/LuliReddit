@@ -49,9 +49,10 @@ import SwiftUI
         }
     }
 
-    func reply(_ c: Comment) {
+    /// `quote`: selected text, already a Markdown quote (#337).
+    func reply(_ c: Comment, quote: String? = nil) {
         Task {
-            if let reply = await showReplySheet(c.fullname, parentDepth: c.depth, replyingTo: c.author, post: post) { onReplied(c.fullname, reply) }
+            if let reply = await showReplySheet(c.fullname, parentDepth: c.depth, replyingTo: c.author, post: post, quote: quote) { onReplied(c.fullname, reply) }
         }
     }
 
@@ -178,7 +179,14 @@ import SwiftUI
             item("Copy text", "doc.on.doc") { copyToClipboard(c.body) },
             // Rows aren't selectable while scrolling (a selectable paragraph is far
             // heavier to build, and swallows taps): like Mail, it opens on its own.
-            item("Select text", "selection.pin.in.out") { showSelectText(c.body) },
+            item("Select text", "selection.pin.in.out") { [self] in
+                // Quote (#337): reply to this comment with the selection quoted.
+                let signedIn = !app.session.username.isEmpty
+                showSelectText(c.body, onQuote: signedIn ? { [self] text in
+                    let q = quoteForReply(text)
+                    if !q.isEmpty { reply(c, quote: q) }
+                } : nil)
+            },
         ]
         if !c.permalink.isEmpty { text.append(item("Share", "square.and.arrow.up") { [self] in self.share(c) }) }
         text.append(item("Share as image", "photo") { [self] in shareImage(c) })

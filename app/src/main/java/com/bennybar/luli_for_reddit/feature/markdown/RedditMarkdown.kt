@@ -17,6 +17,11 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.contextmenu.builder.item
+import androidx.compose.foundation.text.contextmenu.data.TextContextMenuItem
+import androidx.compose.foundation.text.contextmenu.data.TextContextMenuKeys
+import androidx.compose.foundation.text.contextmenu.modifier.appendTextContextMenuComponents
+import androidx.compose.foundation.text.contextmenu.modifier.filterTextContextMenuComponents
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.LocalContentColor
@@ -28,6 +33,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
@@ -49,6 +55,9 @@ import androidx.compose.ui.text.style.BaselineShift
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.platform.ClipEntry
+import androidx.compose.ui.platform.Clipboard
+import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.text.style.TextDecoration
@@ -83,6 +92,8 @@ fun RedditMarkdown(
     maxLines: Int = Int.MAX_VALUE,
     selectable: Boolean = false,
     onLinkClick: ((String) -> Unit)? = null,
+    /** With [selectable]: a "Quote" item beside Copy, handed the selected text (#337). */
+    onQuote: ((String) -> Unit)? = null,
 ) {
     val doc = remember(text) { RedditMarkdownParser.parse(text) }
     val nav = LocalNavigator.current
@@ -130,12 +141,68 @@ fun RedditMarkdown(
     // Full width when RTL, so the text can sit against the right edge.
     val box = if (rtl) modifier.fillMaxWidth() else modifier
     CompositionLocalProvider(LocalLayoutDirection provides direction) {
-        if (selectable) {
+        if (selectable && onQuote != null) {
+            QuotableSelection(box, onQuote) { Blocks(doc.blocks, ctx, Modifier) }
+        } else if (selectable) {
             SelectionContainer(box) { Blocks(doc.blocks, ctx, Modifier) }
         } else {
             Blocks(doc.blocks, ctx, box)
         }
     }
+}
+
+/**
+ * A selection whose menu has "Quote" beside Copy (#337). Compose doesn't hand
+ * out the selected text, so Quote runs the menu's own Copy into a stand-in
+ * clipboard that passes the text to [onQuote] instead (the real clipboard is
+ * left alone); Copy itself still copies.
+ */
+@Composable
+private fun QuotableSelection(modifier: Modifier, onQuote: (String) -> Unit, content: @Composable () -> Unit) {
+    val real = LocalClipboard.current
+    val latest by rememberUpdatedState(onQuote)
+    val quoting = remember(real) { QuoteClipboard(real) }
+    CompositionLocalProvider(LocalClipboard provides quoting) {
+        SelectionContainer(
+            modifier
+                .appendTextContextMenuComponents {
+                    quoting.copyItem = null // found again by the filter below, on every showing
+                    item(QuoteMenuKey, "Quote") {
+                        val copy = quoting.copyItem
+                        if (copy != null) {
+                            quoting.onText = { latest(it) }
+                            copy.onClick(this)
+                            quoting.onText = null
+                        }
+                        close()
+                    }
+                }
+                // Filters run after every builder: the place to find this showing's Copy.
+                .filterTextContextMenuComponents { c ->
+                    if (c.key === TextContextMenuKeys.CopyKey && c is TextContextMenuItem) quoting.copyItem = c
+                    true
+                },
+        ) { content() }
+    }
+}
+
+private object QuoteMenuKey
+
+/** The clipboard, except while Quote runs Copy: then the text goes to [onText]. */
+private class QuoteClipboard(private val real: Clipboard) : Clipboard {
+    var copyItem: TextContextMenuItem? = null
+    var onText: ((String) -> Unit)? = null
+
+    override suspend fun getClipEntry(): ClipEntry? = real.getClipEntry()
+
+    override suspend fun setClipEntry(clipEntry: ClipEntry?) {
+        val to = onText ?: return real.setClipEntry(clipEntry)
+        onText = null
+        val data = clipEntry?.clipData ?: return
+        if (data.itemCount > 0) data.getItemAt(0).text?.toString()?.let(to)
+    }
+
+    override val nativeClipboard get() = real.nativeClipboard
 }
 
 /** More right-to-left letters (Hebrew, Arabic…) than left-to-right ones. */
