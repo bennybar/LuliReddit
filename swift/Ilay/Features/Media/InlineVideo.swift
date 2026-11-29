@@ -302,6 +302,7 @@ private let visibleThreshold = 0.6
             let item = AVPlayerItem(asset: asset)
             self.limitResolution(of: item, to: card)
             self.statusObservation = item.observe(\.status) { [weak self, weak card] item, _ in
+                if item.status == .failed { Analytics.mediaError(host: (item.asset as? AVURLAsset)?.url.host, type: "video") }
                 guard item.status == .readyToPlay else { return }
                 DispatchQueue.main.async {
                     MainActor.assumeIsolated {

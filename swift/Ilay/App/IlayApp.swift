@@ -8,6 +8,7 @@ struct IlayApp: App {
         // Hosted unit tests start the app too: they must not read the real login.
         guard !isRunningTests else { return }
         app.start()
+        Analytics.start()
         app.session.reload()
         app.inbox.onAppStart()
         SharedHandover.start()

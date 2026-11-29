@@ -154,10 +154,12 @@ enum Translate {
             do {
                 res = try await Http.session.send(req)
             } catch is URLError {
+                Analytics.aiError(baseUrl: c.url!.absoluteString, status: 0, feature: "translate")
                 throw AppException("Couldn't reach Azure Translator: \(req.url?.host ?? "")")
             }
             let json = try? AppJson.parse(res.body)
             if res.status != 200 {
+                Analytics.aiError(baseUrl: c.url!.absoluteString, status: res.status, feature: "translate")
                 let text = String(decoding: res.body, as: UTF8.self)
                 throw AppException("Azure Translator refused it (\(res.status)): \(json["error"]["message"].str() ?? text)")
             }
@@ -187,9 +189,11 @@ enum Translate {
             do {
                 res = try await Http.session.send(req)
             } catch is URLError {
+                Analytics.aiError(baseUrl: host, status: 0, feature: "translate")
                 throw AppException("Couldn't reach DeepL")
             }
             let json = try? AppJson.parse(res.body)
+            if res.status != 200 { Analytics.aiError(baseUrl: host, status: res.status, feature: "translate") }
             switch res.status {
             case 200: break
             case 403: throw AppException("DeepL refused the key: check it in Settings › Translation service")

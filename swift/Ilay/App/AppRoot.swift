@@ -64,9 +64,12 @@ struct AppRoot: View {
         }
         .onChange(of: scenePhase, initial: true) { _, phase in
             switch phase {
-            case .active: onResume()
+            case .active:
+                Analytics.foreground()
+                onResume()
             case .background:
                 Analytics.flushPostsOpened()
+                Analytics.background()
                 app.forYou.redditHome.onAppBackground()
                 app.forYou.flush() // For You's batched stats: iOS may end the app from here
                 if app.settings.value.notifyInbox { app.inbox.registerPolling() }
@@ -74,10 +77,25 @@ struct AppRoot: View {
             }
         }
         .onChange(of: app.loadedIdentity) { importSharedSummaries() }
+        // Screen stats: the kind of screen shown ("Subreddit", "Post"), never what's on it.
+        .onChange(of: screenName(nav, showHome: showHome), initial: true) { _, name in Analytics.screen(name) }
         .task {
+            Analytics.firstFrameDrawn()
             trackAppStarted()
             await prestartFrontpage()
         }
+    }
+
+    /// The screen on top, by its kind only: a media viewer, the pushed page, or the tab.
+    private func screenName(_ nav: AppNavigator, showHome: Bool) -> String {
+        func kind(_ value: Any) -> String {
+            let name = String(describing: value).prefix { $0 != "(" }
+            return name.prefix(1).uppercased() + name.dropFirst()
+        }
+        if let viewer = nav.viewers.entries.last { return kind(viewer.viewer) + "Viewer" }
+        guard showHome else { return nav.loginPath.last.map(kind) ?? (setup ? "Setup" : "Login") }
+        if let route = nav.paths[nav.selectedTab].last { return kind(route) }
+        return ["Posts", "Explore", "Inbox", "Profile", "Digest"][nav.selectedTab]
     }
 
     /// Anonymous: which login method this install uses.

@@ -53,7 +53,7 @@ enum AiService {
         let lang = language.isEmpty ? "Write the summary in the same language as the thread."
             : "Write the summary in \(language), whatever language the thread is in."
         let system = "You summarize Reddit threads accurately and neutrally. Do not invent details. \(style.instruction) \(lang)"
-        return try await chat(baseUrl: baseUrl, apiKey: apiKey, model: model, messages: [("system", system), ("user", threadText)])
+        return try await chat(baseUrl: baseUrl, apiKey: apiKey, model: model, messages: [("system", system), ("user", threadText)], feature: "summary")
     }
 
     /// Answers [question] about the thread in [threadText], continuing the
@@ -73,7 +73,7 @@ enum AiService {
         ]
         for m in history { messages.append((m.fromUser ? "user" : "assistant", m.text)) }
         messages.append(("user", question))
-        return try await chat(baseUrl: baseUrl, apiKey: apiKey, model: model, messages: messages)
+        return try await chat(baseUrl: baseUrl, apiKey: apiKey, model: model, messages: messages, feature: "ask")
     }
 
     /// [texts] translated into [language] (its English name), in order: the
@@ -84,7 +84,7 @@ enum AiService {
             + "links, line breaks, u/ and r/ names as they are. Reply with only a JSON array of the "
             + "translations: the same number of strings, in the same order."
         return try await translateBatches(texts) { batch in
-            try await chat(baseUrl: baseUrl, apiKey: apiKey, model: model, messages: [("system", system), ("user", JsonElement.strings(batch).encoded())])
+            try await chat(baseUrl: baseUrl, apiKey: apiKey, model: model, messages: [("system", system), ("user", JsonElement.strings(batch).encoded())], feature: "translate")
         }
     }
 
@@ -140,10 +140,11 @@ enum AiService {
     /// One /v1/chat/completions call; returns the reply text or throws with a readable message.
     /// The Digest's one request (DigestAiPrompt.swift builds it and parses the reply).
     static func digest(baseUrl: String, apiKey: String, model: String, system: String, user: String) async throws -> String {
-        try await chat(baseUrl: baseUrl, apiKey: apiKey, model: model, messages: [("system", system), ("user", user)])
+        try await chat(baseUrl: baseUrl, apiKey: apiKey, model: model, messages: [("system", system), ("user", user)], feature: "digest")
     }
 
-    private static func chat(baseUrl: String, apiKey: String, model: String, messages: [(String, String)]) async throws -> String {
+    /// A failure is counted (anonymously: the provider's host, the status, [feature]).
+    private static func chat(baseUrl: String, apiKey: String, model: String, messages: [(String, String)], feature: String) async throws -> String {
         guard let url = URL(string: chatUrl(baseUrl)), url.host != nil else {
             throw AppException("Could not reach the AI endpoint: bad address \(baseUrl)")
         }
@@ -163,6 +164,7 @@ enum AiService {
                 res = try await client.send(req)
             } catch let e as URLError {
                 if e.code == .cancelled { throw e }
+                Analytics.aiError(baseUrl: baseUrl, status: 0, feature: feature)
                 if e.code == .timedOut { throw AppException("The AI didn't answer in time. It may be busy: try again in a moment.") }
                 throw AppException("Could not reach the AI endpoint: \(e.localizedDescription)")
             }
@@ -172,7 +174,10 @@ enum AiService {
             try await Task.sleep(for: .seconds(wait))
         }
         let data = try? AppJson.parse(res.body)
-        if res.status != 200 { throw AppException(failureMessage(res.status, res.body)) }
+        if res.status != 200 {
+            Analytics.aiError(baseUrl: baseUrl, status: res.status, feature: feature)
+            throw AppException(failureMessage(res.status, res.body))
+        }
         let content = data["choices"][0]["message"]["content"].content()
         guard let out = content?.trimmed.nilIfEmpty else { throw AppException("The AI returned an empty answer.") }
         return out

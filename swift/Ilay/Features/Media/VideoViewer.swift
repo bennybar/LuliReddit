@@ -118,6 +118,7 @@ import SwiftUI
         switch item.status {
         case .failed:
             error = item.error?.localizedDescription ?? "Playback error"
+            Analytics.mediaError(host: (item.asset as? AVURLAsset)?.url.host, type: "video")
         case .readyToPlay where !ready:
             if let startAt { player.seek(to: startAt, toleranceBefore: .zero, toleranceAfter: .zero) }
             ready = true

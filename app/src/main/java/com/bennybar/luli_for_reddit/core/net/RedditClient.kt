@@ -1,6 +1,7 @@
 package com.bennybar.luli_for_reddit.core.net
 
 import com.bennybar.luli_for_reddit.auth.AuthRepository
+import com.bennybar.luli_for_reddit.core.Analytics
 import com.bennybar.luli_for_reddit.core.AppJson
 import com.bennybar.luli_for_reddit.core.RedditConstants
 import com.bennybar.luli_for_reddit.core.get
@@ -247,17 +248,19 @@ class RedditClient(
                 return res.code to withContext(Dispatchers.IO) { res.body.string() }
             }
         }
-        val first = once()
-        if (!webMode && first.first == 401) {
+        var result = once()
+        if (!webMode && result.first == 401) {
             val newToken = auth.refresh()
             if (newToken != null) {
                 token = newToken
                 tokenExpiry = store.tokenExpiry()
                 // If the retry itself fails, fall through to the original answer.
-                return try { once() } catch (_: IOException) { first }
+                result = try { once() } catch (_: IOException) { result }
             }
         }
-        return first
+        // Anonymous error stats: the address as a template, never its names or ids.
+        if (result.first >= 400) Analytics.apiError(url, result.first)
+        return result
     }
 
     /**
@@ -317,6 +320,7 @@ class RedditClient(
                 if (attempt == 0) delay(250)
             }
         }
+        Analytics.apiError(url, 0)
         if (cacheOn) cache.read(cacheKey(path, query))?.let { return ApiResult(it, fromCache = true) }
         throw lastError!!
     }

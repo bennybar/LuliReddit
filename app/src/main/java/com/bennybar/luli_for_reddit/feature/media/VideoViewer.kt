@@ -101,6 +101,7 @@ import androidx.media3.datasource.cache.SimpleCache
 import androidx.media3.exoplayer.trackselection.AdaptiveTrackSelection
 import androidx.media3.exoplayer.trackselection.DefaultTrackSelector
 import com.bennybar.luli_for_reddit.app
+import com.bennybar.luli_for_reddit.core.Analytics
 import java.io.File
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
@@ -247,6 +248,7 @@ internal fun VideoViewer(route: MediaViewer.Video) {
 
             override fun onPlayerError(e: PlaybackException) {
                 error = e.message ?: e.errorCodeName
+                Analytics.mediaError(player.currentMediaItem?.localConfiguration?.uri?.host, "video")
             }
         }
         player.addListener(listener)

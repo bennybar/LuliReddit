@@ -143,6 +143,143 @@ final class AnalyticsBucketTests: XCTestCase {
     }
 }
 
+/// Requests to our Countly server: what's in them, and what never is.
+final class CountlyTests: XCTestCase {
+    private let tz = TimeZone(identifier: "Asia/Jerusalem")!
+    private let now = Date(timeIntervalSince1970: 1_795_939_200) // 2026-11-29 08:00 UTC, a Sunday
+
+    private func dict(_ base: [(String, String)]) -> [String: String] {
+        Dictionary(base, uniquingKeysWith: { a, _ in a })
+    }
+
+    func testEveryRequestHidesTheIpAndCarriesOnlyTheRegion() {
+        let b = dict(Countly.base(deviceId: "dev-1", countryCode: "il", sdk: "ilay-ios", appVersion: "2.0.125", now: now, timeZone: tz))
+        XCTAssertEqual(b["app_key"], Countly.appKey)
+        XCTAssertEqual(b["device_id"], "dev-1")
+        XCTAssertEqual(b["ip_address"], "0.0.0.0")
+        XCTAssertEqual(b["country_code"], "IL")
+        XCTAssertEqual(b["hour"], "10") // 08:00 UTC is 10:00 in Israel
+        XCTAssertEqual(b["dow"], "0")
+        XCTAssertEqual(b["tz"], "120")
+        XCTAssertEqual(b["timestamp"], "1795939200000")
+        XCTAssertNil(b["city"])
+        XCTAssertNil(b["location"])
+        XCTAssertNil(dict(Countly.base(deviceId: "d", countryCode: "", sdk: "s", appVersion: "1", now: now))["country_code"])
+        XCTAssertNil(dict(Countly.base(deviceId: "d", countryCode: "419", sdk: "s", appVersion: "1", now: now))["country_code"])
+        XCTAssertNil(dict(Countly.base(deviceId: "d", countryCode: nil, sdk: "s", appVersion: "1", now: now))["country_code"])
+    }
+
+    func testSessionsAndEvents() throws {
+        let base = Countly.base(deviceId: "d", countryCode: "US", sdk: "s", appVersion: "1", now: now, timeZone: tz)
+        let begin = Countly.beginSession(base, metrics: ["_os": "iOS", "_app_version": "2.0.125"])
+        XCTAssertEqual(begin["begin_session"], "1")
+        let metrics = try AppJson.parse(Data(begin["metrics"]!.str()!.utf8))
+        XCTAssertEqual(metrics["_os"].str(), "iOS")
+        XCTAssertEqual(metrics["_app_version"].str(), "2.0.125")
+
+        let end = Countly.endSession(base, seconds: 42)
+        XCTAssertEqual(end["end_session"], "1")
+        XCTAssertEqual(end["session_duration"], "42")
+        XCTAssertEqual(Countly.sessionDuration(base, seconds: 60)["session_duration"], "60")
+
+        let e = Countly.event("api_error", segmentation: ["endpoint": "/r/{sub}/hot", "status": 503, "skip": .null], now: now, timeZone: tz)
+        XCTAssertEqual(e["key"].str(), "api_error")
+        XCTAssertEqual(e["count"], 1)
+        XCTAssertEqual(e["segmentation"]?["endpoint"].str(), "/r/{sub}/hot")
+        XCTAssertEqual(e["segmentation"]?["status"], 503)
+        XCTAssertNil(e["segmentation"]?["skip"])
+        XCTAssertNil(e["dur"])
+        XCTAssertEqual(Countly.event("thread_load", now: now, dur: 1.5)["dur"], 1.5)
+        XCTAssertNil(Countly.event("x", now: now)["segmentation"])
+
+        let events = try AppJson.parse(Data(Countly.events(base, [e])["events"]!.str()!.utf8))
+        XCTAssertEqual(events.arr()?.count, 1)
+    }
+
+    func testBulkBodyIsAFormWithTheRequests() throws {
+        let base = Countly.base(deviceId: "d", countryCode: "US", sdk: "s", appVersion: "1", now: now)
+        let body = Countly.bulkBody([Countly.sessionDuration(base, seconds: 5), Countly.endSession(base, seconds: 7)])
+        var form: [String: String] = [:]
+        for pair in body.split(separator: "&") {
+            let kv = pair.split(separator: "=", maxSplits: 1).map(String.init)
+            form[kv[0]] = kv[1].removingPercentEncoding
+        }
+        XCTAssertEqual(form["app_key"], Countly.appKey)
+        let requests = try AppJson.parse(Data(form["requests"]!.utf8))
+        XCTAssertEqual(requests.arr()?.count, 2)
+        XCTAssertEqual(requests[1]["session_duration"].str(), "7")
+    }
+
+    func testEndpointsLoseNamesIdsAndQueries() {
+        XCTAssertEqual(Countly.endpointTemplate("/r/AskReddit/hot"), "/r/{sub}/hot")
+        XCTAssertEqual(Countly.endpointTemplate("/r/pics/comments/1abc2de/my_cat_photo/"), "/r/{sub}/comments/{id}/{slug}")
+        XCTAssertEqual(Countly.endpointTemplate("/comments/1abc2de"), "/comments/{id}")
+        XCTAssertEqual(Countly.endpointTemplate("/user/some_person/about"), "/user/{user}/about")
+        XCTAssertEqual(Countly.endpointTemplate("/api/multi/user/me/m/news"), "/api/multi/user/{user}/m/{multi}")
+        XCTAssertEqual(Countly.endpointTemplate("/by_id/t3_a1b2c,t3_d4e5f"), "/by_id/{ids}")
+        XCTAssertEqual(Countly.endpointTemplate("/search?q=private+words"), "/search")
+        XCTAssertEqual(Countly.endpointTemplate("/svc/shreddit/feeds/home-feed"), "/svc/shreddit/feeds/home-feed")
+        XCTAssertEqual(Countly.endpointTemplate("/api/t1_abc99"), "/api/{id}")
+        XCTAssertEqual(Countly.endpointTemplate(URL(string: "https://oauth.reddit.com/r/pics/hot?after=t3_x1")!.path), "/r/{sub}/hot")
+        XCTAssertEqual(Countly.endpointTemplate("/"), "/")
+    }
+
+    func testMediaHostsAndProvidersAreOnlyKinds() {
+        XCTAssertEqual(Countly.mediaHostKind("i.redd.it"), "reddit_image")
+        XCTAssertEqual(Countly.mediaHostKind("external-preview.redd.it"), "reddit_preview")
+        XCTAssertEqual(Countly.mediaHostKind("v.redd.it"), "reddit_video")
+        XCTAssertEqual(Countly.mediaHostKind("i.imgur.com"), "imgur")
+        XCTAssertEqual(Countly.mediaHostKind("media.redgifs.com"), "redgifs")
+        XCTAssertEqual(Countly.mediaHostKind("example.org"), "other")
+        XCTAssertEqual(Countly.mediaHostKind(nil), "unknown")
+        XCTAssertEqual(Countly.providerHost("https://api.groq.com/openai/v1"), "api.groq.com")
+        XCTAssertEqual(Countly.providerHost("http://localhost:11434/v1"), "localhost")
+    }
+
+    func testCrashTextLosesLinksAndNames() {
+        let s = Countly.scrub("Error: failed https://oauth.reddit.com/r/pics/hot?x=1 for r/AskReddit by u/someone (t3_abc12)\n0 Ilay 0x1234 main + 10")
+        XCTAssertFalse(s.contains("reddit.com"))
+        XCTAssertFalse(s.contains("AskReddit"))
+        XCTAssertFalse(s.contains("someone"))
+        XCTAssertFalse(s.contains("t3_abc12"))
+        XCTAssertTrue(s.contains("r/<name>") && s.contains("u/<name>") && s.contains("<url>") && s.contains("<id>"))
+        XCTAssertTrue(s.contains("0 Ilay 0x1234 main + 10"))
+    }
+
+    func testThrottleCapsPerKindAndInAll() {
+        let t = CountlyThrottle(perKey: 2, total: 3)
+        XCTAssertTrue(t.allow("a"))
+        XCTAssertTrue(t.allow("a"))
+        XCTAssertFalse(t.allow("a"))
+        XCTAssertTrue(t.allow("b"))
+        XCTAssertFalse(t.allow("c")) // 3 in all
+        t.reset()
+        XCTAssertTrue(t.allow("a"))
+    }
+
+    func testQueueKeepsTheNewestWithinItsCap() {
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent("countly-\(UUID().uuidString).jsonl")
+        defer { try? FileManager.default.removeItem(at: file) }
+        let q = CountlyQueue(file: file, cap: 3)
+        for n in 1...5 { q.add(Countly.request([("n", String(n))])) }
+        XCTAssertEqual(q.count, 3)
+        XCTAssertEqual(q.peek(10).map { $0["n"]?.str() }, ["3", "4", "5"])
+        q.drop(2)
+        XCTAssertEqual(q.peek(10).map { $0["n"]?.str() }, ["5"])
+        // Read back from disk by a new queue (the app restarted).
+        XCTAssertEqual(CountlyQueue(file: file, cap: 3).count, 1)
+        q.clear()
+        XCTAssertEqual(q.count, 0)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: file.path))
+    }
+
+    func testDurationBuckets() {
+        XCTAssertEqual(Countly.durationBucket(120), "<0.5s")
+        XCTAssertEqual(Countly.durationBucket(1_500), "1-2s")
+        XCTAssertEqual(Countly.durationBucket(20_000), "8s+")
+    }
+}
+
 final class TranslateTests: XCTestCase {
     func testBatchesKeepOrderAndRespectBothLimits() {
         let texts = ["aaaa", "bb", "cccccc", "d", "ee"]

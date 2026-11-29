@@ -13,7 +13,7 @@ the GitHub branches `flutter` and `flutter-port`.
 ## Never rename (users depend on these)
 applicationId/namespace `com.bennybar.luli_for_reddit`; OAuth redirect
 `luli://oauth` (+ `redreader://rr_oauth_redir`); GitHub repo `bennybar/LuliReddit`;
-Aptabase key; cache dir `luli_cache`; every prefs key and secure-storage key.
+Countly app key (analytics, countly.ibarak.org); cache dir `luli_cache`; every prefs key and secure-storage key.
 
 ## Build
 ```
@@ -46,7 +46,7 @@ commonmark-java. minSdk 33 (Android 13; lowered from 34 in 2.0.19, issue #21 —
 - `core/` — Json helpers (`el["a"]["b"].str()`), RedditConstants, deep links,
   media links, net (RedditClient, Http, Catbox, Redgifs), storage (Prefs with
   Flutter-compatible types, FlutterMigration, SecureStore reading the Flutter
-  encrypted file in place), Analytics (Aptabase), Backup, UpdateChecker.
+  encrypted file in place), Analytics + Countly (stats and crash reports to our own Countly server, plain HTTP, no SDK), Backup, UpdateChecker.
 - `model/` — Post, Comment, InboxItem, Subreddit, RedditUser, Multireddit,
   Flair, Listing (immutable data classes, parsed exactly like the Dart models).
 - `nav/` — `Route` (all destinations), `NavCache` (pass Post/InboxItem by id),

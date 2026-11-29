@@ -5,6 +5,7 @@ import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.bennybar.luli_for_reddit.app
+import com.bennybar.luli_for_reddit.core.Analytics
 import com.bennybar.luli_for_reddit.core.Translate
 import com.bennybar.luli_for_reddit.data.COMMENT_SORTS
 import com.bennybar.luli_for_reddit.model.Comment
@@ -194,7 +195,10 @@ class CommentsViewModel(
         loadJob = viewModelScope.launch {
             try {
                 touched = false
+                val started = android.os.SystemClock.elapsedRealtime()
                 val (t, more) = build()
+                // How long opening a thread takes (not a refresh of one on screen).
+                if (showLoading) Analytics.threadLoaded(android.os.SystemClock.elapsedRealtime() - started)
                 val shown = _state.value
                 _state.value = ThreadUiState(
                     thread = t, loading = false, sort = sort, fullPagePending = more,
