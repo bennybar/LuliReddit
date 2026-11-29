@@ -12,6 +12,11 @@ struct Release: Identifiable {
 /// 2.0 (the native app, with Reddit Home). Add the new release at the top
 /// with every release.
 let CHANGELOG = [
+    Release(version: "2.0.127", date: "Nov 29, 2026", highlights: [
+        "A GIF playing on the post page now grows into the player and shrinks back on close (#326)",
+        "Report: the community's own rules are listed above Reddit's, so the report goes to its mods (#325)",
+        "Profile and user pages: on tabs without a sort, the sort button leaves and the tabs widen into the space (#327)",
+    ]),
     Release(version: "2.0.126", date: "Nov 29, 2026", highlights: [
         "Galleries shrink back into the image you swiped to when you close them (#319)",
         "Profile and user pages: the sort button keeps its place on every tab, so the tabs no longer jump (#324)",

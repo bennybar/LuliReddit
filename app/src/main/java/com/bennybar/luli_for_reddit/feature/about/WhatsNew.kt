@@ -47,6 +47,16 @@ class Release(val version: String, val date: String, val highlights: List<String
  */
 val CHANGELOG = listOf(
     Release(
+        "2.0.127", "Nov 29, 2026",
+        listOf(
+            "Videos and GIFs open from where they are too: they grow out of their card or the post into the player and shrink back on close (#326)",
+            "Opening a picture or video no longer scrolls the page behind it up (#329)",
+            "Report: the community's own rules are listed above Reddit's, so the report goes to its mods (#325)",
+            "Switching from your profile to Home no longer leaves the status bar in the header's colours (#328)",
+            "Profile and user pages: on tabs without a sort, its space closes smoothly and the tabs get the room (#327)",
+        ),
+    ),
+    Release(
         "2.0.126", "Nov 29, 2026",
         listOf(
             "Pictures and galleries open from where they are: tap one in the feed, on a post or in a comment and it grows out of its spot into the viewer, then shrinks back into it when you close it, even into another gallery image you swiped to (#319)",
