@@ -155,6 +155,19 @@ extension View {
     func barSearch(text: Binding<String>, prompt: String) -> some View {
         modifier(BarSearchModifier(text: text, prompt: prompt, full: app.settings.value.topBarMode == .full))
     }
+
+    /// The same search on a page whose title stays in its bar (a thread, #341): always the 🔍,
+    /// only while `enabled`. `onSubmit` runs on the keyboard's search key; `accessory` sits
+    /// after the field (a thread's 2/5 ↑ ↓).
+    func barSearch<Accessory: View>(
+        text: Binding<String>, prompt: String, enabled: Bool, onSubmit: @escaping () -> Void,
+        @ViewBuilder accessory: () -> Accessory
+    ) -> some View {
+        modifier(BarSearchModifier(
+            text: text, prompt: prompt, full: false, inline: true, enabled: enabled,
+            onSubmit: onSubmit, accessory: AnyView(accessory())
+        ))
+    }
 }
 
 /// The page's bar search is open (`barSearch`): the page hides its own bar buttons
@@ -168,6 +181,11 @@ private struct BarSearchModifier: ViewModifier {
     @Binding var text: String
     let prompt: String
     let full: Bool
+    /// The page keeps its inline title (no big one while closed).
+    var inline = false
+    var enabled = true
+    var onSubmit: (() -> Void)? = nil
+    var accessory: AnyView? = nil
 
     @State private var open = false
     /// The button it was opened from, on screen: the field grows out of it.
@@ -179,12 +197,15 @@ private struct BarSearchModifier: ViewModifier {
         content
             .onGeometryChange(for: CGFloat.self, of: { $0.size.width }) { width = $0 }
             .navigationBarBackButtonHidden(open)
-            .navigationBarTitleDisplayMode(open || full ? .inline : .large)
+            .navigationBarTitleDisplayMode(open || full || inline ? .inline : .large)
             .preference(key: BarSearchOpenKey.self, value: open)
             .toolbar {
                 if open {
                     ToolbarItem(placement: .principal) {
-                        BarSearchField(text: $text, prompt: prompt, fromSearchBar: full, from: from, width: max(0, width - 32)) {
+                        BarSearchField(
+                            text: $text, prompt: prompt, fromSearchBar: full, from: from, width: max(0, width - 32),
+                            onSubmit: onSubmit, accessory: accessory
+                        ) {
                             text = ""
                             open = false
                         }
@@ -198,7 +219,7 @@ private struct BarSearchModifier: ViewModifier {
                                 .frame(width: 220, alignment: .center)
                         }
                     }
-                } else {
+                } else if enabled {
                     ToolbarItem(placement: .topBarTrailing) {
                         Button(prompt, systemImage: "magnifyingglass", action: openField)
                     }
@@ -221,6 +242,8 @@ private struct BarSearchField: View {
     let fromSearchBar: Bool
     let from: CGRect?
     let width: CGFloat
+    var onSubmit: (() -> Void)? = nil
+    var accessory: AnyView? = nil
     let onClose: () -> Void
 
     @State private var grown = false
@@ -234,11 +257,13 @@ private struct BarSearchField: View {
             TextField(prompt, text: $text)
                 .submitLabel(.search)
                 .autocorrectionDisabled()
+                .onSubmit { onSubmit?() }
             if !text.isEmpty {
                 Button("Clear", systemImage: "xmark.circle.fill") { text = "" }
                     .labelStyle(.iconOnly)
                     .foregroundStyle(.secondary)
             }
+            if let accessory { accessory.opacity(grown ? 1 : 0) }
         }
         .padding(.leading, 4)
         .padding(.trailing, 12)

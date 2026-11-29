@@ -35,7 +35,6 @@ import com.bennybar.luli_for_reddit.state.LocalAuthorIcons
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.ui.graphics.Brush
-import com.bennybar.luli_for_reddit.ui.SearchIcon
 import com.bennybar.luli_for_reddit.ui.subredditName
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.ui.input.nestedscroll.nestedScroll
@@ -92,8 +91,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.foundation.lazy.layout.LazyLayoutCacheWindow
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.Reply
@@ -108,7 +105,6 @@ import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Bookmark
 import androidx.compose.material.icons.rounded.BookmarkBorder
 import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.FiberNew
 import androidx.compose.material.icons.rounded.Forum
@@ -125,7 +121,6 @@ import androidx.compose.material.icons.rounded.RecordVoiceOver
 import androidx.compose.material.icons.rounded.PushPin
 import androidx.compose.material.icons.rounded.Repeat
 import androidx.compose.material.icons.rounded.Share
-import androidx.compose.material.icons.rounded.SearchOff
 import androidx.compose.material.icons.rounded.UnfoldLess
 import androidx.compose.material.icons.rounded.UnfoldMore
 import androidx.compose.material.icons.rounded.Delete
@@ -147,8 +142,6 @@ import androidx.compose.material3.Surface
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TextField
-import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.staticCompositionLocalOf
@@ -178,8 +171,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.geometry.Rect
@@ -198,7 +189,6 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
@@ -264,6 +254,9 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.drop
+import com.bennybar.luli_for_reddit.feature.feed.BloomTopBar
+import com.bennybar.luli_for_reddit.feature.feed.rememberBarSearch
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.rememberUpdatedState
 import kotlinx.coroutines.launch
@@ -323,8 +316,8 @@ fun PostDetailScreen(subreddit: String, postId: String, focusCommentId: String?)
 
     // In-post comment search. Matches by fullname, not list position:
     // collapsing or loading more replies shifts positions.
-    var searchOpen by remember { mutableStateOf(false) }
-    var query by remember { mutableStateOf("") }
+    // The field is the bar's own search, as on Settings and History (#341).
+    val queryState = remember { mutableStateOf("") }
     var matchIds by remember { mutableStateOf<List<String>>(emptyList()) }
     var matchPos by remember { mutableIntStateOf(0) }
     var currentMatchId by remember { mutableStateOf<String?>(null) }
@@ -359,14 +352,24 @@ fun PostDetailScreen(subreddit: String, postId: String, focusCommentId: String?)
         scrollToMatch()
     }
 
-    fun toggleSearch() {
-        searchOpen = !searchOpen
-        if (!searchOpen) {
-            query = ""
-            matchIds = emptyList()
-            currentMatchId = null
+    val barSearch = rememberBarSearch("Search comments", queryState, onSearch = { stepMatch(1) }) {
+        val total = matchIds.size
+        if (queryState.value.isNotBlank()) {
+            Text(if (total == 0) "0/0" else "${matchPos + 1}/$total", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        IconTooltip("Previous") {
+            IconButton(onClick = { stepMatch(-1) }, enabled = total > 0, modifier = Modifier.size(40.dp)) {
+                Icon(Icons.Rounded.KeyboardArrowUp, "Previous")
+            }
+        }
+        IconTooltip("Next") {
+            IconButton(onClick = { stepMatch(1) }, enabled = total > 0, modifier = Modifier.size(40.dp)) {
+                Icon(Icons.Rounded.KeyboardArrowDown, "Next")
+            }
         }
     }
+    // Typing searches; closing the field empties it, which clears the highlights.
+    LaunchedEffect(barSearch) { snapshotFlow { queryState.value }.drop(1).collect { runSearch(it) } }
 
     /**
      * Scrolls to the next comment below the current top that passes [match],
@@ -422,7 +425,7 @@ fun PostDetailScreen(subreddit: String, postId: String, focusCommentId: String?)
         val h = listState.layoutInfo.viewportSize.height
         listState.animateScrollToItem(ci + 1, -(h * 0.25f).toInt())
         delay(1800)
-        if (currentMatchId == id && !searchOpen) currentMatchId = null
+        if (currentMatchId == id && !barSearch.open) currentMatchId = null
         revealId = null
     }
 
@@ -436,8 +439,9 @@ fun PostDetailScreen(subreddit: String, postId: String, focusCommentId: String?)
     val hideButtons = settings.threadButtonsHideOnScroll && fingerScroll
     Scaffold(
         topBar = {
-            TopAppBar(
-                title = {
+            BloomTopBar(
+                "",
+                titleContent = {
                     // Its name opens the community, as on a card (#322).
                     val community = thread?.post?.subreddit ?: subreddit.takeIf { it != "_" }
                     Text(
@@ -447,17 +451,14 @@ fun PostDetailScreen(subreddit: String, postId: String, focusCommentId: String?)
                         overflow = TextOverflow.Ellipsis,
                     )
                 },
-                navigationIcon = {
+                navigation = {
                     IconButton(onClick = { nav.pop() }) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back") }
                 },
+                // Comment search (#341): the 🔍 opens the bar's field, as on Settings and History.
+                search = barSearch.takeIf { thread != null },
                 actions = {
                     if (thread != null) {
                         SortMenu(vm.currentSort, vm::changeSort)
-                        IconTooltip("Search comments") {
-                            IconButton(onClick = ::toggleSearch) {
-                                Icon(if (searchOpen) Icons.Rounded.SearchOff else SearchIcon, "Search comments")
-                            }
-                        }
                         IconButton(onClick = { showPostActionsSheet(thread.post, onComment = actions::replyToPost) }) { Icon(Icons.Rounded.MoreVert, "More") }
                         if (username.isNotEmpty() && thread.post.author == username) OwnPostMenu(thread.post, vm, nav)
                     }
@@ -559,17 +560,6 @@ fun PostDetailScreen(subreddit: String, postId: String, focusCommentId: String?)
                 onTop = { backNotice = false; scope.launch { listState.animateScrollToItem(0) } },
                 onDone = { backNotice = false },
             )
-            if (searchOpen && thread != null) {
-                SearchBar(
-                    query = query,
-                    onQuery = { query = it; runSearch(it) },
-                    total = matchIds.size,
-                    pos = matchPos,
-                    onStep = ::stepMatch,
-                    onClose = ::toggleSearch,
-                    modifier = Modifier.align(Alignment.TopCenter).padding(8.dp),
-                )
-            }
         }
     }
 }
@@ -1104,63 +1094,6 @@ private fun OwnPostMenu(post: Post, vm: CommentsViewModel, nav: AppNavigator) {
                     }
                 }
             })
-        }
-    }
-}
-
-@Composable
-private fun SearchBar(
-    query: String,
-    onQuery: (String) -> Unit,
-    total: Int,
-    pos: Int,
-    onStep: (Int) -> Unit,
-    onClose: () -> Unit,
-    modifier: Modifier,
-) {
-    val cs = MaterialTheme.colorScheme
-    val focus = remember { FocusRequester() }
-    LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
-    Surface(
-        modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(28.dp),
-        color = cs.surfaceContainerHigh,
-        shadowElevation = 4.dp,
-    ) {
-        Row(Modifier.padding(horizontal = 8.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            Spacer(Modifier.width(6.dp))
-            Icon(SearchIcon, null, Modifier.size(20.dp), tint = cs.onSurfaceVariant)
-            TextField(
-                value = query,
-                onValueChange = onQuery,
-                modifier = Modifier.weight(1f).focusRequester(focus),
-                placeholder = { Text("Search comments") },
-                singleLine = true,
-                colors = androidx.compose.material3.TextFieldDefaults.colors(
-                    focusedContainerColor = Color.Transparent,
-                    unfocusedContainerColor = Color.Transparent,
-                    focusedIndicatorColor = Color.Transparent,
-                    unfocusedIndicatorColor = Color.Transparent,
-                ),
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                keyboardActions = KeyboardActions(onSearch = { onStep(1) }),
-            )
-            if (query.isNotBlank()) {
-                Text(if (total == 0) "0/0" else "${pos + 1}/$total", fontSize = 12.sp, color = cs.onSurfaceVariant)
-            }
-            IconTooltip("Previous") {
-                IconButton(onClick = { onStep(-1) }, enabled = total > 0, modifier = Modifier.size(40.dp)) {
-                    Icon(Icons.Rounded.KeyboardArrowUp, "Previous")
-                }
-            }
-            IconTooltip("Next") {
-                IconButton(onClick = { onStep(1) }, enabled = total > 0, modifier = Modifier.size(40.dp)) {
-                    Icon(Icons.Rounded.KeyboardArrowDown, "Next")
-                }
-            }
-            IconTooltip("Close") {
-                IconButton(onClick = onClose, modifier = Modifier.size(40.dp)) { Icon(Icons.Rounded.Close, "Close") }
-            }
         }
     }
 }

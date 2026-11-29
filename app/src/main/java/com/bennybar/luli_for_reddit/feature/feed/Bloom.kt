@@ -425,17 +425,32 @@ class BarSearch internal constructor(
     /** The 🔍 (or the Full bar's search bar), in the window: where the field grows from (#285). */
     internal var origin by mutableStateOf<androidx.compose.ui.geometry.Rect?>(null)
 
+    /** The keyboard's search key; a page's own buttons after the field, e.g. a thread's 2/5 ↑ ↓ (#341). */
+    internal var onSearch: (() -> Unit)? = null
+    internal var trailing: (@Composable androidx.compose.foundation.layout.RowScope.() -> Unit)? = null
+
     fun close() {
         open = false
         query = ""
     }
 }
 
-/** [query] is the page's filter text; the field stays open across a rotation while it has some. */
+/**
+ * [query] is the page's filter text; the field stays open across a rotation while it has some.
+ * [onSearch] runs on the keyboard's search key, [trailing] sits after the field.
+ */
 @Composable
-fun rememberBarSearch(placeholder: String, query: androidx.compose.runtime.MutableState<String>): BarSearch {
+fun rememberBarSearch(
+    placeholder: String,
+    query: androidx.compose.runtime.MutableState<String>,
+    onSearch: (() -> Unit)? = null,
+    trailing: (@Composable androidx.compose.foundation.layout.RowScope.() -> Unit)? = null,
+): BarSearch {
     val open = androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(query.value.isNotEmpty()) }
-    return remember(placeholder, query, open) { BarSearch(placeholder, query, open) }
+    return remember(placeholder, query, open) { BarSearch(placeholder, query, open) }.also {
+        it.onSearch = onSearch
+        it.trailing = trailing
+    }
 }
 
 /**
@@ -513,14 +528,17 @@ private fun BarSearchRow(search: BarSearch, collapsing: Boolean, full: Boolean) 
                         textStyle = MaterialTheme.typography.bodyLarge.copy(color = cs.onSurface),
                         cursorBrush = androidx.compose.ui.graphics.SolidColor(cs.primary),
                         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                        keyboardActions = KeyboardActions(onSearch = { search.onSearch?.invoke() }),
                         modifier = Modifier.fillMaxWidth().focusRequester(focus),
                     )
                 }
+                val trailing = search.trailing
                 if (search.query.isNotEmpty()) {
                     IconButton(onClick = { search.query = "" }) { Icon(androidx.compose.material.icons.Icons.Rounded.Close, "Clear") }
-                } else {
+                } else if (trailing == null) {
                     Spacer(Modifier.width(12.dp))
                 }
+                if (trailing != null) trailing()
             }
         }
     }

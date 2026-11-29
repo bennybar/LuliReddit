@@ -16,12 +16,12 @@ struct PostDetailScreen: View {
 
     // In-post comment search. Matches by fullname, not list position:
     // collapsing or loading more replies shifts positions.
-    @State private var searchOpen = false
+    // The field is the bar's own search, as on Settings and History (#341).
+    @State private var searching = false
     @State private var query = ""
     @State private var matchIds: [String] = []
     @State private var matchPos = 0
     @State private var currentMatchId: String?
-    @FocusState private var searchFocused: Bool
     // A reply just posted: once it's in the list, scroll to it and highlight it for a moment.
     @State private var revealId: String?
     // Your own post's sub's post flairs: "Edit flair" only shows where there are some (#88).
@@ -88,6 +88,12 @@ struct PostDetailScreen: View {
             // The thread takes the whole screen; its floating buttons sit where the tab bar was.
             .toolbar(.hidden, for: .tabBar)
             .toolbar { toolbarItems }
+            .barSearch(text: $query, prompt: "Search comments", enabled: thread != nil, onSubmit: { stepMatch(1) }) {
+                searchAccessory
+            }
+            .onPreferenceChange(BarSearchOpenKey.self) { searching = $0 }
+            // Typing searches; closing the field empties it, which clears the highlights.
+            .onChange(of: query) { _, q in runSearch(q) }
             .task {
                 vm.start()
                 dwell.start()
@@ -150,7 +156,7 @@ struct PostDetailScreen: View {
             let position = app.settings.value.threadFabPosition
             ZStack(alignment: position == .left ? .bottomLeading : position == .middle ? .bottom : .bottomTrailing) {
                 list.ignoresSafeArea()
-                    if !searchOpen, let thread {
+                    if let thread {
                         let settings = app.settings.value
                         let opAuthor = thread.post.author
                         let hasOp = settings.threadJumpOp && !opAuthor.isEmpty && opAuthor != "[deleted]" && flat.contains { !$0.isMore && $0.author == opAuthor }
@@ -179,7 +185,6 @@ struct PostDetailScreen: View {
                         .allowsHitTesting(!(settings.threadButtonsHideOnScroll && toolbarScroll.userScrolling))
                         .animation(.easeOut(duration: 0.2), value: toolbarScroll.userScrolling)
                     }
-                if searchOpen, thread != nil { searchBar }
                 if focusCommentId != nil, !focusDismissed {
                     // Stays while you scroll; swipe it sideways to put it away (#264).
                     focusBanner
@@ -245,7 +250,8 @@ struct PostDetailScreen: View {
 
     @ToolbarContentBuilder private var toolbarItems: some ToolbarContent {
         // The title opens the community, as on a card (#322).
-        if let community = thread?.post.subreddit ?? (subreddit == "_" ? nil : subreddit), !community.isEmpty {
+        // While searching, the field has the bar (#341).
+        if !searching, let community = thread?.post.subreddit ?? (subreddit == "_" ? nil : subreddit), !community.isEmpty {
             ToolbarItem(placement: .principal) {
                 Button {
                     app.navigator.openSubreddit(community)
@@ -259,17 +265,10 @@ struct PostDetailScreen: View {
                 .accessibilityHint("Opens the community")
             }
         }
-        if let thread {
+        if !searching, let thread {
             ToolbarItem(placement: .topBarTrailing) {
                 PickOneMenu(options: COMMENT_SORTS.map { (key: $0.id, label: $0.label) }, selected: vm.currentSort, onPick: { vm.changeSort($0) }) {
                     Label("Sort comments", systemImage: "arrow.up.arrow.down")
-                }
-            }
-            ToolbarItem(placement: .topBarTrailing) {
-                Button {
-                    toggleSearch()
-                } label: {
-                    Label("Search comments", systemImage: "magnifyingglass")
                 }
             }
             ToolbarItem(placement: .topBarTrailing) {
@@ -362,51 +361,22 @@ struct PostDetailScreen: View {
         .glassEffect(.regular, in: .capsule)
     }
 
-    /// Find in this thread, like Safari's find on page: over the keyboard.
-    private var searchBar: some View {
-        GlassEffectContainer {
-            HStack(spacing: 8) {
-                HStack(spacing: 6) {
-                    Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
-                    TextField("Search comments", text: $query)
-                        .focused($searchFocused)
-                        .submitLabel(.search)
-                        .autocorrectionDisabled()
-                        .onSubmit { stepMatch(1) }
-                        .onChange(of: query) { _, q in runSearch(q) }
-                    if !query.isBlank {
-                        Text(verbatim: matchIds.isEmpty ? "0/0" : "\(matchPos + 1)/\(matchIds.count)")
-                            .font(.footnote.monospacedDigit())
-                            .foregroundStyle(.secondary)
-                    }
-                }
-                .padding(.horizontal, 14)
-                .frame(height: 44)
-                .glassEffect(.regular.interactive(), in: .capsule)
-                HStack(spacing: 0) {
-                    Button { stepMatch(-1) } label: {
-                        Image(systemName: "chevron.up").frame(width: 40, height: 44).contentShape(.rect)
-                    }
-                    .accessibilityLabel("Previous")
-                    Button { stepMatch(1) } label: {
-                        Image(systemName: "chevron.down").frame(width: 40, height: 44).contentShape(.rect)
-                    }
-                    .accessibilityLabel("Next")
-                }
-                .buttonStyle(.plain)
-                .disabled(matchIds.isEmpty)
-                .glassEffect(.regular.interactive(), in: .capsule)
-                Button { toggleSearch() } label: {
-                    Image(systemName: "xmark").frame(width: 44, height: 44).contentShape(.circle)
-                }
-                .buttonStyle(.plain)
-                .glassEffect(.regular.interactive(), in: .circle)
-                .accessibilityLabel("Close")
-            }
+    /// After the bar's search field: the match count and ↑ ↓ (#341).
+    @ViewBuilder private var searchAccessory: some View {
+        if !query.isBlank {
+            Text(verbatim: matchIds.isEmpty ? "0/0" : "\(matchPos + 1)/\(matchIds.count)")
+                .font(.footnote.monospacedDigit())
+                .foregroundStyle(.secondary)
+                .fixedSize()
         }
-        .padding(.horizontal, 12)
-        .padding(.bottom, 8)
-        .onAppear { searchFocused = true }
+        Button("Previous", systemImage: "chevron.up") { stepMatch(-1) }
+            .labelStyle(.iconOnly)
+            .frame(width: 32, height: 36)
+            .disabled(matchIds.isEmpty)
+        Button("Next", systemImage: "chevron.down") { stepMatch(1) }
+            .labelStyle(.iconOnly)
+            .frame(width: 32, height: 36)
+            .disabled(matchIds.isEmpty)
     }
 
     private func isNew(_ c: Comment) -> Bool { isNewComment(c, since: dwell.since, me: username) }
@@ -437,15 +407,6 @@ struct PostDetailScreen: View {
         scrollToMatch()
     }
 
-    private func toggleSearch() {
-        searchOpen.toggle()
-        if !searchOpen {
-            query = ""
-            matchIds = []
-            currentMatchId = nil
-        }
-    }
-
     /// Scrolls to the next comment below the current top that passes [match],
     /// wrapping to the first (backwards: the one above, no wrap). False when there's none.
     @discardableResult private func jumpNext(backwards: Bool = false, match: (Comment) -> Bool) -> Bool {
@@ -473,7 +434,7 @@ struct PostDetailScreen: View {
             try? await Task.sleep(for: .milliseconds(50))
             handle.scroll(to: id, fraction: 0.25)
             try? await Task.sleep(for: .milliseconds(1800))
-            if currentMatchId == id, !searchOpen { currentMatchId = nil }
+            if currentMatchId == id, !searching { currentMatchId = nil }
             revealId = nil
         }
     }
