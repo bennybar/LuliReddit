@@ -26,7 +26,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.systemBarsIgnoringVisibility
 import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
@@ -482,7 +481,7 @@ private fun GalleryPage(p: Post, decodeSize: coil3.size.Size, onTap: () -> Unit,
         Column(
             Modifier
                 .align(Alignment.TopCenter)
-                .windowInsetsPadding(WindowInsets.statusBars.union(WindowInsets.displayCutout).only(WindowInsetsSides.Top))
+                .windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Top))
                 .padding(top = 60.dp)
                 .background(Color.Black.copy(alpha = 0.54f), CircleShape)
                 .padding(horizontal = 10.dp, vertical = 5.dp)

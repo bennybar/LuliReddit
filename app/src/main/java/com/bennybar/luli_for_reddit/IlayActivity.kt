@@ -155,6 +155,7 @@ class IlayActivity : ComponentActivity() {
             val settings by app.settings.state.collectAsStateWithLifecycle()
             IlayTheme(settings) { AppRoot(pendingLink) }
         }
+        com.bennybar.luli_for_reddit.feature.media.keepStatusBarSpace(findViewById(android.R.id.content))
         // Load-time stats: from the process starting to the first frame (once per process).
         OneShotPreDrawListener.add(window.decorView) { Analytics.firstFrameDrawn() }
     }
