@@ -78,6 +78,7 @@ import com.bennybar.luli_for_reddit.feature.digest.digestRows
 import com.bennybar.luli_for_reddit.feature.digest.rememberDigestUnread
 import com.bennybar.luli_for_reddit.feature.digest.rememberDigestView
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -174,6 +175,8 @@ fun PostListView(
      * it goes, given its height, so it moves with the top bar and leaves with it.
      */
     floatingChipsY: ((Int) -> Int)? = null,
+    /** The floating row's height while it's there, 0 when it's gone: the bar leaves with it (#320). */
+    onFloatingChipsHeight: (Int) -> Unit = {},
     /** Bumped to go to the top and refresh, with the spinner (the Refresh floating button, #90). */
     refreshRequests: Int = 0,
     /** Hosted by the Posts tab: its re-tap and Back signals, and Home's hidden subreddits, apply. */
@@ -484,6 +487,12 @@ fun PostListView(
         // slowly they swap back and forth, so the chips blinked (#242, #248).
         if (chipsAt != null && isData) {
             var height by remember { mutableIntStateOf(0) }
+            // Only the bar that places it (Home's, a subreddit's): its own float has no bar.
+            if (floatingChipsY != null) {
+                val report by rememberUpdatedState(onFloatingChipsHeight)
+                LaunchedEffect(height) { report(height) }
+                DisposableEffect(Unit) { onDispose { report(0) } }
+            }
             val barColor = MaterialTheme.colorScheme.surface
             Box(
                 Modifier

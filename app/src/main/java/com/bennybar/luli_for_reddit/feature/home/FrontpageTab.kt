@@ -215,6 +215,7 @@ internal fun FrontpageTab(selected: Boolean) {
             hideReadRequests = hideReadRequests,
             // Right under the bar when it's fully out, off the top when it's gone.
             floatingChipsY = if (!settings.floatingChips) null else bar::chipsY,
+            onFloatingChipsHeight = { bar.chipsHeight = it },
             feedRow = if (favorites.isEmpty()) null else { outline ->
                 FavoritesRow(mainTitle, favorites, fav?.key, outline) { favKey = it }
             },

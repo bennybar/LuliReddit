@@ -83,6 +83,12 @@ import kotlinx.coroutines.launch
 class HidingBar(private val listState: LazyListState, private val scope: CoroutineScope) : NestedScrollConnection {
     var height by mutableIntStateOf(0)
     var shift by mutableFloatStateOf(0f) // 0 = shown, -height = hidden
+    /**
+     * The floating chips' height while the screen has them, else 0 (#320): the bar is
+     * drawn moving as fast as the chips under it, so the two come and go as one piece
+     * instead of the chips sliding up behind the bar.
+     */
+    var chipsHeight by mutableIntStateOf(0)
     private var settling: Job? = null
     private var scrollingUp = false
 
@@ -112,6 +118,10 @@ class HidingBar(private val listState: LazyListState, private val scope: Corouti
         }
         return Velocity.Zero
     }
+
+    /** Where the bar is drawn: [shift], stretched to cover the chips' way out too (#320). */
+    val drawnShift: Float
+        get() = if (height == 0) shift else shift / height * (height + chipsHeight)
 
     /** The floating chips' place (#73): right under the bar when it's fully out, off the top when it's gone. */
     fun chipsY(chipsHeight: Int): Int =
@@ -169,7 +179,7 @@ fun HidingTopBar(bar: HidingBar, modifier: Modifier = Modifier, content: @Compos
         Modifier
             .fillMaxWidth()
             .onSizeChanged { bar.height = it.height }
-            .offset { IntOffset(0, bar.shift.roundToInt()) }
+            .offset { IntOffset(0, bar.drawnShift.roundToInt()) }
             .background(cs.surface)
             // Its empty space takes the tap: it floats over the list, and a tap there
             // opened whatever post was under it (#196).

@@ -38,6 +38,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -209,6 +210,9 @@ fun SavedScreen() {
         }
         if (floatChips && past) {
             var height by remember { mutableIntStateOf(0) }
+            // The bar leaves with the row, as one piece (#320).
+            LaunchedEffect(height) { bar.chipsHeight = height }
+            DisposableEffect(Unit) { onDispose { bar.chipsHeight = 0 } }
             chipsRow(
                 Modifier
                     .fillMaxWidth()

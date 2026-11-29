@@ -58,6 +58,7 @@ fun MultiredditScreen(username: String, name: String) {
                 )
             },
             floatingChipsY = if (!settings.floatingChips) null else bar::chipsY,
+            onFloatingChipsHeight = { bar.chipsHeight = it },
         )
         HidingTopBar(bar) {
             BloomTopBar(

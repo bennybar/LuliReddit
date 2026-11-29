@@ -294,6 +294,7 @@ fun SubredditScreen(name: String) {
                     }
                 },
                 floatingChipsY = if (!settings.floatingChips) null else bar::chipsY,
+                onFloatingChipsHeight = { bar.chipsHeight = it },
             )
             // Above the floating button, in the theme's inverse colours (#277).
             AnimatedVisibility(
