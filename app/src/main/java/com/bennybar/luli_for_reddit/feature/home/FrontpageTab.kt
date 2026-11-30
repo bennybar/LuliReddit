@@ -457,7 +457,14 @@ internal fun showFloatingToolbar(nav: AppNavigator, username: String, onBrowseMe
             compact = compact,
             onSearch = { close { nav.push(Route.Search()) } },
             onNewPost = { close { nav.push(Route.Submit()) } },
-            onProfile = { close { nav.push(Route.User(username)) } },
+            // The Profile tab (always one of the tabs), at its top and showing your profile,
+            // rather than a second copy of your page pushed over this one.
+            onProfile = {
+                close {
+                    app.feed.tabReselect(3).value++
+                    nav.openTabFromSideBar(3)
+                }
+            },
             onSettings = { close { nav.push(Route.Settings) } },
             // Only a feed has media to browse: not on Explore (#172).
             onBrowseMedia = onBrowseMedia?.let { { close(it) } },
