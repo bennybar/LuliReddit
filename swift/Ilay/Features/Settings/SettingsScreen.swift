@@ -443,7 +443,20 @@ struct SettingsCatalog {
     private func appearance(_ b: RowBuilder) {
         b.section("Appearance")
         b.choice("Theme", value: s.themeMode, options: ThemeMode.allCases.map { PickOption(value: $0, label: themeLabel($0)) }, set: ctrl.setThemeMode)
-        b.custom("accent", title: "Accent color", search: "Accent color") { AccentPicker(selected: s.seedColor) }
+        b.custom("accent", title: "Accent color", search: "Accent color") {
+            AccentPicker(title: s.separateDarkColors ? "Light mode accent" : "Accent color", selected: s.seedColor, set: ctrl.setSeedColor)
+        }
+        // #356: dark mode can have an accent of its own.
+        b.toggle(
+            "Different accent in dark mode",
+            "Pick dark mode's accent on its own",
+            s.separateDarkColors, set: ctrl.setSeparateDarkColors
+        )
+        if s.separateDarkColors {
+            b.custom("darkAccent", title: "Dark mode accent", search: "Dark mode accent color separate different colours") {
+                AccentPicker(title: "Dark mode accent", selected: s.darkSeedColor, set: ctrl.setDarkSeedColor)
+            }
+        }
         b.custom("appIcon", title: "App icon", search: "App icon home screen colour") { AppIconRow(current: AppIcon.parse(s.appIcon)) }
         b.custom("fontSize", title: "Font size", search: "Font size text \(Int((s.textScale * 100).rounded()))% of normal") {
             FontSizeRow(scale: s.textScale)
@@ -1006,15 +1019,18 @@ let homeAmber = Color(uiColor: UIColor { traits in
 })
 
 private struct AccentPicker: View {
+    var title = "Accent color"
     let selected: Int
+    /// Light mode's (or both modes') accent, or dark mode's own (#356).
+    let set: (Int) -> Void
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text("Accent color")
+            Text(title)
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 40), spacing: 10)], spacing: 10) {
                 ForEach(accentSwatches, id: \.argb) { swatch in
                     Button {
-                        app.settings.setSeedColor(swatch.argb)
+                        set(swatch.argb)
                     } label: {
                         Circle()
                             .fill(Color(argb: swatch.argb))

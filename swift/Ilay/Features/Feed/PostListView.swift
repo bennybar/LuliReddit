@@ -261,6 +261,7 @@ private enum FeedItem: Hashable {
     private struct Style: Equatable {
         let display: PostDisplay
         let seedColor: Int
+        let darkSeedColor: Int
         let textScale: Double
         let titleTextScale: Double
         let postTextScale: Double
@@ -270,7 +271,7 @@ private enum FeedItem: Hashable {
     init(model: PostListModel) {
         self.model = model
         lastSignal = model.scrollSignal
-        lastStyle = Style(display: model.config.display, seedColor: model.config.seedColor, textScale: model.config.textScale, titleTextScale: model.config.titleTextScale, postTextScale: model.config.postTextScale, floatingChips: model.floatingChips)
+        lastStyle = Style(display: model.config.display, seedColor: model.config.seedColor, darkSeedColor: model.config.darkSeedColor, textScale: model.config.textScale, titleTextScale: model.config.titleTextScale, postTextScale: model.config.postTextScale, floatingChips: model.floatingChips)
         // A placeholder layout: the real one needs self.
         collectionView = ListScrollView(frame: .zero, collectionViewLayout: UICollectionViewFlowLayout())
         // A screen pushed over this one has a PagedListHook, which could find this list on
@@ -443,7 +444,7 @@ private enum FeedItem: Hashable {
             visibleIds = visiblePosts.map(\.id)
         }
 
-        let style = Style(display: config.display, seedColor: config.seedColor, textScale: config.textScale, titleTextScale: config.titleTextScale, postTextScale: config.postTextScale, floatingChips: new.floatingChips)
+        let style = Style(display: config.display, seedColor: config.seedColor, darkSeedColor: config.darkSeedColor, textScale: config.textScale, titleTextScale: config.titleTextScale, postTextScale: config.postTextScale, floatingChips: new.floatingChips)
         let styleChanged = style != lastStyle
         if styleChanged {
             lastStyle = style

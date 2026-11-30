@@ -20,14 +20,16 @@ enum IlayTheme {
             : VoteColors(up: Color(argb: 0xFFD93900), down: Color(argb: 0xFF605BFF))
     }
 
-    /// The accent setting's colour. In dark mode a dark seed is lifted so it stays readable on black.
+    /// The accent setting's colour: dark mode's own when it has one (#356). In dark mode a
+    /// dark seed is lifted so it stays readable on black.
     @MainActor static var accent: Color {
-        let seed = Color(argb: app.settings.value.seedColor)
-        let light = UIColor(seed)
+        let settings = app.settings.value
+        let light = UIColor(Color(argb: settings.accentSeed(dark: false)))
+        let darkSeed = UIColor(Color(argb: settings.accentSeed(dark: true)))
         return Color(uiColor: UIColor { traits in
             guard traits.userInterfaceStyle == .dark else { return light }
             var h: CGFloat = 0, s: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
-            light.getHue(&h, saturation: &s, brightness: &b, alpha: &a)
+            darkSeed.getHue(&h, saturation: &s, brightness: &b, alpha: &a)
             return UIColor(hue: h, saturation: s, brightness: max(b, 0.9), alpha: a)
         })
     }

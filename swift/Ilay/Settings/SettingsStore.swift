@@ -53,6 +53,8 @@ final class SettingsStore {
         s.swipeCommentStart = SwipeAction.parse(p.getString("swipeCommentStart"), .upvote)
         s.swipeCommentEnd = SwipeAction.parse(p.getString("swipeCommentEnd"), .downvote)
         s.seedColor = p.getLong("seedColor").map { $0 & 0xFFFF_FFFF } ?? s.seedColor
+        s.separateDarkColors = b("separateDarkColors", s.separateDarkColors)
+        s.darkSeedColor = p.getLong("darkSeedColor").map { $0 & 0xFFFF_FFFF } ?? s.darkSeedColor
         s.blurNsfw = b("blurNsfw", s.blurNsfw)
         s.defaultSort = idx("defaultSort", s.defaultSort)
         for row in p.getStringList("subredditSorts") ?? [] {
@@ -179,6 +181,14 @@ final class SettingsStore {
     func setThemeMode(_ v: ThemeMode) { p.setInt("themeMode", v.rawValue); set { $0.themeMode = v } }
     func setAmoled(_ v: Bool) { p.setBool("amoled", v); set { $0.amoled = v } }
     func setSeedColor(_ argb: Int) { p.setLong("seedColor", argb); set { $0.seedColor = argb } }
+    /// "Different accent in dark mode" (#356). Turned on the first time, dark mode starts
+    /// from the current accent, so nothing changes until one is picked for it.
+    func setSeparateDarkColors(_ v: Bool) {
+        if v && p.getLong("darkSeedColor") == nil { setDarkSeedColor(value.seedColor) }
+        p.setBool("separateDarkColors", v)
+        set { $0.separateDarkColors = v }
+    }
+    func setDarkSeedColor(_ argb: Int) { p.setLong("darkSeedColor", argb); set { $0.darkSeedColor = argb } }
     func setBlurNsfw(_ v: Bool) { p.setBool("blurNsfw", v); set { $0.blurNsfw = v } }
     func setDefaultSort(_ v: PostSort) { p.setInt("defaultSort", v.rawValue); set { $0.defaultSort = v } }
 

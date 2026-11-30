@@ -296,6 +296,9 @@ struct Settings: Equatable, Sendable {
     var swipeCommentStart: SwipeAction = .upvote
     var swipeCommentEnd: SwipeAction = .downvote
     var seedColor = Settings.defaultSeed // ARGB
+    // Dark mode's own accent (#356). Off: seedColor applies in both modes, as before.
+    var separateDarkColors = false
+    var darkSeedColor = Settings.defaultSeed // ARGB
     var blurNsfw = true
     var defaultSort: PostSort = .best
     var subredditSorts: [String: SubredditSort] = [:] // by lowercase name; overrides defaultSort there
@@ -408,6 +411,10 @@ enum ReadDim: Hashable, Sendable { case off, card, text }
 
 extension Settings {
     var readDim: ReadDim { !dimRead ? .off : dimReadTextOnly ? .text : .card }
+
+    /// The accent in light or `dark` mode (#356): dark mode's own when "Different accent in
+    /// dark mode" is on; otherwise one accent for both, as before.
+    func accentSeed(dark: Bool) -> Int { dark && separateDarkColors ? darkSeedColor : seedColor }
 
     /// The Posts tab's feed key: the frontpage, or r/all with `postsTabAll`.
     var postsTabKey: String { postsTabAll ? "all" : "" }

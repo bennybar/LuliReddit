@@ -19,6 +19,8 @@ struct FeedRowConfig: Equatable {
     var dimReadTextOnly: Bool
     var dimRead: Bool
     var seedColor: Int
+    /// Dark mode's accent (#356), the same as `seedColor` unless it has its own.
+    var darkSeedColor = 0
     var textScale: Double
     var titleTextScale = 1.0
     var postTextScale = 1.0
@@ -67,6 +69,7 @@ struct FeedRowConfig: Equatable {
             dimReadTextOnly: s.dimReadTextOnly,
             dimRead: s.dimRead,
             seedColor: s.seedColor,
+            darkSeedColor: s.accentSeed(dark: true),
             textScale: s.textScale,
             titleTextScale: s.titleTextScale,
             postTextScale: s.postTextScale,
