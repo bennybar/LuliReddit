@@ -52,6 +52,8 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -157,7 +159,14 @@ fun rememberHidingBar(listState: LazyListState): HidingBar {
  * icons stay readable (#74, #80). The bar covers it when it's out.
  */
 @Composable
-fun HidingTopBar(bar: HidingBar, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+fun HidingTopBar(
+    bar: HidingBar,
+    modifier: Modifier = Modifier,
+    /** px at its foot left without the bar's background: a row of chips there that follows
+     *  Settings' transparent chips background (Inbox's, #360). */
+    clearBelow: Int = 0,
+    content: @Composable () -> Unit,
+) {
     val cs = MaterialTheme.colorScheme
     val fade = cs.surface
     // Long and gradual, as Google Discover's (#226): the status bar's icons stay readable
@@ -180,7 +189,10 @@ fun HidingTopBar(bar: HidingBar, modifier: Modifier = Modifier, content: @Compos
             .fillMaxWidth()
             .onSizeChanged { bar.height = it.height }
             .offset { IntOffset(0, bar.drawnShift.roundToInt()) }
-            .background(cs.surface)
+            .then(
+                if (clearBelow <= 0) Modifier.background(cs.surface)
+                else Modifier.drawBehind { drawRect(cs.surface, size = Size(size.width, (size.height - clearBelow).coerceAtLeast(0f))) }
+            )
             // Its empty space takes the tap: it floats over the list, and a tap there
             // opened whatever post was under it (#196).
             .pointerInput(Unit) { detectTapGestures { } }
