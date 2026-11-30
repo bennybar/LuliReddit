@@ -47,6 +47,15 @@ class Release(val version: String, val date: String, val highlights: List<String
  */
 val CHANGELOG = listOf(
     Release(
+        "2.0.133", "Nov 30, 2026",
+        listOf(
+            "Translate no longer goes missing when you reopen a post you've seen (#345)",
+            "Your own comments show first in a thread (under its default sort), with their replies (#344)",
+            "Settings › Appearance › Subreddit icons: Icon, Letter, or Hidden for a cleaner feed and post page (#343)",
+            "Post page title size: a new slider under Post titles makes the big title on the post page smaller or larger (#342)",
+        ),
+    ),
+    Release(
         "2.0.132", "Nov 29, 2026",
         listOf(
             "Comment search uses the same search bar as Settings and History, with the match count and ↑ ↓ beside the field (#341)",

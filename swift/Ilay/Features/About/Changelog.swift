@@ -12,6 +12,11 @@ struct Release: Identifiable {
 /// 2.0 (the native app, with Reddit Home). Add the new release at the top
 /// with every release.
 let CHANGELOG = [
+    Release(version: "2.0.133", date: "Nov 30, 2026", highlights: [
+        "Your own comments show first in a thread (under its default sort), with their replies (#344)",
+        "Subreddit icons: Icon, Letter, or Hidden for a cleaner feed and post page (#343)",
+        "Post page title size: make the big title on the post page smaller or larger (#342)",
+    ]),
     Release(version: "2.0.132", date: "Nov 29, 2026", highlights: [
         "Comment search uses the same search bar as Settings and History, with the match count and ↑ ↓ beside the field (#341)",
         "Inbox: the Sent tab is gone; your sent messages are in each chat under Messages (#340)",
