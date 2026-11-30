@@ -962,12 +962,20 @@ private fun FeedChips(
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-internal fun FeedChip(label: String, selected: Boolean, outline: Float = 0f, onClick: () -> Unit) {
+internal fun FeedChip(
+    label: String,
+    selected: Boolean,
+    outline: Float = 0f,
+    /** Always shown in place of the tick (Appearance's post layouts keep their icons, #351). */
+    icon: ImageVector? = null,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit,
+) {
     val cs = MaterialTheme.colorScheme
     val corner by animateDpAsState(if (selected) 18.dp else 8.dp, MaterialTheme.motionScheme.fastSpatialSpec(), label = "chipCorner")
     // The tick sits inside the label, so it starts from the label's padding:
     // pull it out toward the chip's edge, where a chip's leading icon belongs (#57).
-    val pull by animateDpAsState(if (selected) 8.dp else 0.dp, MaterialTheme.motionScheme.fastSpatialSpec(), label = "chipTick")
+    val pull by animateDpAsState(if (selected || icon != null) 8.dp else 0.dp, MaterialTheme.motionScheme.fastSpatialSpec(), label = "chipTick")
     FilterChip(
         selected = selected,
         onClick = onClick,
@@ -980,20 +988,25 @@ internal fun FeedChip(label: String, selected: Boolean, outline: Float = 0f, onC
                 },
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                AnimatedVisibility(
-                    selected,
-                    enter = expandHorizontally(MaterialTheme.motionScheme.fastSpatialSpec()) + fadeIn(),
-                    exit = shrinkHorizontally(MaterialTheme.motionScheme.fastSpatialSpec()) + fadeOut(),
-                ) {
-                    Row {
-                        Icon(Icons.Rounded.Check, null, Modifier.size(18.dp))
-                        Spacer(Modifier.width(8.dp))
+                if (icon != null) {
+                    Icon(icon, null, Modifier.size(18.dp))
+                    Spacer(Modifier.width(8.dp))
+                } else {
+                    AnimatedVisibility(
+                        selected,
+                        enter = expandHorizontally(MaterialTheme.motionScheme.fastSpatialSpec()) + fadeIn(),
+                        exit = shrinkHorizontally(MaterialTheme.motionScheme.fastSpatialSpec()) + fadeOut(),
+                    ) {
+                        Row {
+                            Icon(Icons.Rounded.Check, null, Modifier.size(18.dp))
+                            Spacer(Modifier.width(8.dp))
+                        }
                     }
                 }
                 Text(label)
             }
         },
-        modifier = Modifier.height(36.dp),
+        modifier = modifier.height(36.dp),
         shape = RoundedCornerShape(corner),
         border = if (outline > 0f) BorderStroke(1.dp, cs.outlineVariant.copy(alpha = outline)) else null,
         colors = FilterChipDefaults.filterChipColors(

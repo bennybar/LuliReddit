@@ -177,7 +177,7 @@ enum class ThreadFabPosition(val label: String) {
 
 /** How posts are laid out in feeds. Persisted by index (`postDisplay`). */
 enum class PostDisplay(val label: String, val icon: ImageVector) {
-    LARGE("Default", Icons.Outlined.ViewAgenda),
+    LARGE("Classic", Icons.Outlined.ViewAgenda), // was "Default" (#350): no longer the default; stored by index
     CARD("Cards", Icons.Rounded.CalendarViewDay),
     MINI("Mini cards", Icons.AutoMirrored.Rounded.ViewList),
     CALM("Calm", Icons.Rounded.Spa),

@@ -98,7 +98,7 @@ enum PostDisplay: Int, CaseIterable, Sendable {
 
     var label: String {
         switch self {
-        case .large: return "Default"
+        case .large: return "Classic" // was "Default" (#350)
         case .card: return "Cards"
         case .mini: return "Mini cards"
         case .calm: return "Calm"
