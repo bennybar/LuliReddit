@@ -194,6 +194,7 @@ import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.material3.LocalTextStyle
+import kotlin.math.roundToInt
 import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.graphics.isSpecified
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -2675,10 +2676,23 @@ private fun CommunityTraveller(post: Post, lift: CommunityLift, calm: Boolean) {
     val cs = MaterialTheme.colorScheme
     val settings by app.settings.state.collectAsState()
     fun Modifier.travel(part: LiftPart) = this
-        // As wide as the header's copy (the name's ellipsis), laid out at the overlay's corner.
+        // Laid out at the overlay's corner, then moved and scaled where it is.
         .layout { m, c ->
-            val w = lift.from(part)?.size?.width
-            val placeable = m.measure(if (w != null && w > 0) Constraints(maxWidth = w) else c.copy(minWidth = 0, minHeight = 0))
+            // As wide as the copy it is at that moment: the header's (in the bar's text,
+            // which is drawn smaller, so wider before scaling) turning into the bar's.
+            val a = lift.from(part)
+            val b = lift.to(part)
+            val max = when {
+                a == null || a.size.width <= 0 -> null
+                part == LiftPart.ICON || b == null || b.size.height <= 0 -> a.size.width
+                else -> {
+                    // Room to spare: the two styles' letters aren't exactly in proportion, and
+                    // a name that fits in both places mustn't get an ellipsis on the way.
+                    val k = a.size.height.toFloat() / b.size.height
+                    (maxOf(a.size.width / k, b.size.width.toFloat()) * 1.25f).roundToInt().coerceAtLeast(1)
+                }
+            }
+            val placeable = m.measure(if (max != null) Constraints(maxWidth = max) else c.copy(minWidth = 0, minHeight = 0))
             layout(placeable.width, placeable.height) { placeable.place(0, 0) }
         }
         .graphicsLayer {
@@ -2709,28 +2723,30 @@ private fun CommunityTraveller(post: Post, lift: CommunityLift, calm: Boolean) {
             )
         }
         val name = subredditName(post.subredditPrefixed.ifEmpty { post.subreddit })
-        Box(Modifier.travel(LiftPart.NAME)) {
-            // The header's look fading into the bar's: the bar's text, set to the header's
-            // height here, so both scale together to the bar's at the end.
-            Text(name, Modifier.graphicsLayer { alpha = 1f - lift.progress() }, style = lift.headerStyle, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(
-                name,
-                Modifier.graphicsLayer {
-                    alpha = lift.progress()
-                    val a = lift.headerName
-                    val b = lift.barName
-                    if (a != null && b != null && b.size.height > 0) {
-                        transformOrigin = TransformOrigin(0f, 0f)
-                        val k = a.size.height.toFloat() / b.size.height
-                        scaleX = k
-                        scaleY = k
-                    }
-                },
-                style = lift.barStyle,
-                maxLines = 1,
-                softWrap = false,
-            )
-        }
+        // One text, in the bar's style, started at the header's height: two copies fading
+        // across each other showed doubled while it moved. Its colour turns from the header's
+        // to the bar's in steps (a recomposition of this text alone, not per frame).
+        val step by remember(lift) { derivedStateOf { (lift.progress() * 10f).roundToInt() / 10f } }
+        val from = lift.headerStyle.color
+        val to = lift.barStyle.color
+        Text(
+            name,
+            Modifier.travel(LiftPart.NAME).graphicsLayer {
+                // The bar's text is taller than the header's: start it at the header's height.
+                val a = lift.headerName
+                val b = lift.barName
+                if (a != null && b != null && b.size.height > 0) {
+                    transformOrigin = TransformOrigin(0f, 0f)
+                    val k = a.size.height.toFloat() / b.size.height
+                    scaleX = k
+                    scaleY = k
+                }
+            },
+            color = if (from.isSpecified && to.isSpecified) androidx.compose.ui.graphics.lerp(from, to, step) else Color.Unspecified,
+            style = lift.barStyle.copy(fontWeight = lift.headerStyle.fontWeight),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
 }
 
