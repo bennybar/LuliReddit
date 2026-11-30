@@ -169,6 +169,8 @@ final class ListScrollView: UICollectionView {
     var onWindowChange: ((Bool) -> Void)?
     /// Every layout pass, which a scroll view gets on every scrolled frame.
     var onLayout: (() -> Void)?
+    /// A `PagedList`'s, which a `PagedListHook` sets up; a feed's isn't (see PostListCoordinator).
+    var takesPagedHook = true
     private var lastWidth: CGFloat = 0
     /// Posted when a list enters a window, for `PagedListHook`.
     static let didAppear = Notification.Name("ListScrollView.didAppear")
@@ -271,6 +273,9 @@ private enum FeedItem: Hashable {
         lastStyle = Style(display: model.config.display, seedColor: model.config.seedColor, textScale: model.config.textScale, titleTextScale: model.config.titleTextScale, postTextScale: model.config.postTextScale, floatingChips: model.floatingChips)
         // A placeholder layout: the real one needs self.
         collectionView = ListScrollView(frame: .zero, collectionViewLayout: UICollectionViewFlowLayout())
+        // A screen pushed over this one has a PagedListHook, which could find this list on
+        // the way back and leave Home's chips under a gap the height of a profile's header.
+        collectionView.takesPagedHook = false
         super.init()
         collectionView.frame = container.bounds
         collectionView.autoresizingMask = [.flexibleWidth, .flexibleHeight]

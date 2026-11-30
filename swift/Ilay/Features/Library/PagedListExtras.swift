@@ -72,7 +72,10 @@ struct PagedListHook: UIViewRepresentable {
         }
 
         func attach(from view: UIView) {
-            guard let found = Coordinator.find(from: view) else { return }
+            // Its list, once found, for good: a hook lives as long as its list (each list
+            // has its own). Looking again could land on another screen's list on the way
+            // back from this one, Home's feed, and give it this one's room on top.
+            guard let found = list ?? Coordinator.find(from: view) else { return }
             if found !== list {
                 list = found
                 pinned = true
@@ -117,7 +120,8 @@ struct PagedListHook: UIViewRepresentable {
         }
 
         private static func search(_ view: UIView) -> ListScrollView? {
-            if let list = view as? ListScrollView { return list }
+            // Never a feed's list (Posts, a community): it has its own room and colour.
+            if let list = view as? ListScrollView { return list.takesPagedHook ? list : nil }
             for sub in view.subviews {
                 if let list = search(sub) { return list }
             }
