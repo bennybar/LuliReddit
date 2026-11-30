@@ -136,6 +136,7 @@ import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
@@ -1315,7 +1316,8 @@ private fun PostHeader(post: Post, fresh: Boolean, translate: (@Composable (Dp) 
         // Settings › Post page title (#342) on top of the titles' size.
         val titleStyle = MaterialTheme.typography.titleLarge
         ScaledText(TextKind.TITLE) { Text(p.title, style = titleStyle.copy(fontSize = titleStyle.fontSize * settings.postPageTitleTextScale.toFloat(), fontWeight = FontWeight.Bold, lineHeight = 1.3.em)) }
-        p.linkFlair?.let {
+        // Settings › Post flair off (#359): none on the post page either.
+        p.linkFlair?.takeIf { settings.postFlairs }?.let {
             Spacer(Modifier.height(8.dp))
             com.bennybar.luli_for_reddit.feature.feed.Flair(it)
         }
@@ -1389,6 +1391,7 @@ private fun CalmPostHeader(
     val cs = MaterialTheme.colorScheme
     val nav = LocalNavigator.current
     val signedIn = app.session.username.isNotEmpty()
+    val settings by app.settings.state.collectAsState()
     // Icon + membership come from the subreddit's about (fetched once the
     // thread is in; the feed's copy shown while loading skips it).
     val about by androidx.compose.runtime.produceState<Subreddit?>(null, p.subreddit, fresh) {
@@ -1484,7 +1487,7 @@ private fun CalmPostHeader(
                 letterSpacing = (-0.01).em,
             )
         }
-        p.linkFlair?.let { CalmFlair(it, Modifier.padding(top = 8.dp)) }
+        p.linkFlair?.takeIf { settings.postFlairs }?.let { CalmFlair(it, Modifier.padding(top = 8.dp)) }
         p.crosspostFrom?.let { from ->
             Spacer(Modifier.height(8.dp))
             // A tap opens the original post and its comments (#100).
@@ -2023,9 +2026,11 @@ private fun CommentActionsRow(c: Comment, isOwn: Boolean, actions: ThreadActions
 @OptIn(ExperimentalMaterial3Api::class)
 private fun showSelectText(body: String, onQuote: ((String) -> Unit)? = null) {
     Overlays.launch { done ->
-        ModalBottomSheet(onDismissRequest = done) {
+        // Full height inside, so it opens half way up and drags up to the whole screen (#363);
+        // before, it was only as tall as the comment, a thin strip with the menu over it.
+        ModalBottomSheet(onDismissRequest = done, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = false)) {
             Column(
-                Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).navigationBarsPadding()
+                Modifier.fillMaxWidth().fillMaxHeight().verticalScroll(rememberScrollState()).navigationBarsPadding()
                     .padding(start = 20.dp, end = 20.dp, bottom = 24.dp),
             ) {
                 Text("Select text", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)

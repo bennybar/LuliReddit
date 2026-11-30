@@ -10,6 +10,7 @@ struct FeedRowConfig: Equatable {
     var feedGalleryCarousel: Bool
     var subredditIcons: Bool
     var subredditIconsHidden = false // no community icon in the header at all (#343)
+    var postFlairs = true // Settings › Post flair (#359)
     var postAvatars = false
     /// Settings › "r/ and u/ before names" (#97, #289).
     var namePrefix = true
@@ -62,6 +63,7 @@ struct FeedRowConfig: Equatable {
             feedGalleryCarousel: s.feedGalleryCarousel,
             subredditIcons: s.subredditIcons,
             subredditIconsHidden: s.subredditIconsHidden,
+            postFlairs: s.postFlairs,
             postAvatars: s.postAvatars,
             namePrefix: s.subredditPrefix,
             cornerScale: s.cornerRoundness.factor,
@@ -215,17 +217,19 @@ struct PostRow: Identifiable, Equatable {
         snippet = p.snippet
         snippetText = snippetMarkdown(p.snippet)
         var runs: [FlairRun] = []
-        for (i, part) in (p.linkFlair?.parts ?? []).enumerated() {
+        // Settings › Post flair off (#359): no flair on the card.
+        let linkFlair = c.postFlairs ? p.linkFlair : nil
+        for (i, part) in (linkFlair?.parts ?? []).enumerated() {
             if let emoji = part.emojiUrl {
                 runs.append(FlairRun(text: nil, emoji: URL(string: emoji)))
             } else if let text = part.text {
                 // A lone space beside an image is the row's spacing already.
-                let tidy = i == 0 || p.linkFlair?.parts[i - 1].emojiUrl != nil ? text.trimmed : text
+                let tidy = i == 0 || linkFlair?.parts[i - 1].emojiUrl != nil ? text.trimmed : text
                 if !tidy.isEmpty { runs.append(FlairRun(text: tidy, emoji: nil)) }
             }
         }
         flair = runs
-        flairSymbol = p.linkFlair.flatMap { f in runs.contains { $0.emoji != nil } ? nil : Self.flairSymbol(f.text) }
+        flairSymbol = linkFlair.flatMap { f in runs.contains { $0.emoji != nil } ? nil : Self.flairSymbol(f.text) }
 
         let over = p.over18 && c.blurNsfw
         blur = over || p.spoiler

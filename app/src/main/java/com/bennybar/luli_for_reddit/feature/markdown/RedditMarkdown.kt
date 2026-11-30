@@ -17,6 +17,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.collection.MutableObjectList
+import androidx.compose.foundation.text.contextmenu.builder.TextContextMenuBuilderScope
 import androidx.compose.foundation.text.contextmenu.builder.item
 import androidx.compose.foundation.text.contextmenu.data.TextContextMenuItem
 import androidx.compose.foundation.text.contextmenu.data.TextContextMenuKeys
@@ -176,6 +178,7 @@ private fun QuotableSelection(modifier: Modifier, onQuote: (String) -> Unit, con
                         }
                         close()
                     }
+                    moveLastToFront()
                 }
                 // Filters run after every builder: the place to find this showing's Copy.
                 .filterTextContextMenuComponents { c ->
@@ -187,6 +190,27 @@ private fun QuotableSelection(modifier: Modifier, onQuote: (String) -> Unit, con
 }
 
 private object QuoteMenuKey
+
+/**
+ * Quote first in the menu, before Copy (#363). Compose only appends: the selection's own
+ * items (Copy, Select all, Ask Gemini…) are already in the list when this builder runs, and
+ * the menu shows them in list order. So the item just added moves to the front of the
+ * builder's list, found by its contents rather than its (minified) field name. If that
+ * ever fails, Quote simply stays last.
+ */
+private fun TextContextMenuBuilderScope.moveLastToFront() {
+    runCatching {
+        for (field in javaClass.declaredFields) {
+            field.isAccessible = true
+            val list = field.get(this) as? MutableObjectList<*> ?: continue
+            if (list.isEmpty() || list.last() !is TextContextMenuItem) continue
+            @Suppress("UNCHECKED_CAST")
+            val items = list as MutableObjectList<Any?>
+            items.add(0, items.removeAt(items.lastIndex))
+            return
+        }
+    }
+}
 
 /** The clipboard, except while Quote runs Copy: then the text goes to [onText]. */
 private class QuoteClipboard(private val real: Clipboard) : Clipboard {

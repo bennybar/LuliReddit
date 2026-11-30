@@ -97,7 +97,8 @@ struct PostHeaderView: View {
             community
             PostTitleText(title: post.title)
                 .padding(.top, 14)
-            if let flair = post.linkFlair { FlairChip(flair: flair).padding(.top, 8) }
+            // Settings › Post flair off (#359): none on the post page either.
+            if let flair = post.linkFlair, app.settings.value.postFlairs { FlairChip(flair: flair).padding(.top, 8) }
             if let from = post.crosspostFrom {
                 // A tap opens the original post and its comments (#100).
                 Button {
