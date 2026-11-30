@@ -36,6 +36,11 @@ func pagedPostKind(_ post: Post) -> Int {
 /// A card-like row's surface: it has to stand out from the page behind it, which is
 /// plain or grouped by the post layout (see `PagedListHook`).
 extension Color {
+    /// The page behind a `PagedList`'s rows (what `PagedListHook` gives the list).
+    @MainActor static var pagedPage: Color {
+        Color(FeedRowConfig.current().isCarded ? .systemGroupedBackground : .systemBackground)
+    }
+
     @MainActor static var pagedCard: Color {
         Color(FeedRowConfig.current().isCarded ? .secondarySystemGroupedBackground : .secondarySystemBackground)
     }

@@ -26,6 +26,9 @@ private let inboxPages = [
 struct InboxScreen: View {
     /// A page of its own (Settings › Inbox in Profile): its title and Back, no ☰ or search bar.
     var pushed = false
+    /// Shown in place of your profile on the Profile tab (its envelope): Profile's bar keeps
+    /// the ☰, Settings and the way back, so no second set of them here.
+    var inProfile = false
     @Environment(AppNavigator.self) private var nav
     /// The namespace the Search screen grows out of its button in (#295, as Posts' #271).
     @Environment(\.searchZoom) private var homeZoom
@@ -80,14 +83,14 @@ struct InboxScreen: View {
         }
         // Settings › Appearance › Top bar, as Posts and Explore (#214): Full, the search
         // bar in the middle with Inbox's buttons after it; Expandable, the title.
-        .navigationTitle(fullBar && !pushed ? "" : "Inbox")
+        .navigationTitle(fullBar && !pushed && !inProfile ? "" : "Inbox")
         // Opened from Profile, its title big as well with Expandable (#247).
-        .navigationBarTitleDisplayMode(fullBar ? .inline : pushed ? .large : .automatic)
+        .navigationBarTitleDisplayMode(fullBar || inProfile ? .inline : pushed ? .large : .automatic)
         // The Full bar's search: what the Search screen grows out of, as on Posts (#295).
         .barZoomSource(inboxZoomSource, in: homeZoom ?? ownZoom, label: "Search Reddit")
         .toolbar {
-            if !pushed { ToolbarItem(placement: .topBarLeading) { SideBarButton() } }
-            if fullBar && !pushed {
+            if !pushed && !inProfile { ToolbarItem(placement: .topBarLeading) { SideBarButton() } }
+            if fullBar && !pushed && !inProfile {
                 ToolbarItem(placement: .principal) {
                     Button { nav.push(.search(), zoom: true, zoomSource: inboxZoomSource) } label: {
                         Text("Search Reddit").foregroundStyle(.secondary).frame(maxWidth: 220)
@@ -114,7 +117,7 @@ struct InboxScreen: View {
                         }
                     }
                 }
-                SettingsButton()
+                if !inProfile { SettingsButton() }
             }
         }
         .task(id: app.session.state) { webSignIn = await app.secureStore.authMode() == "web" }

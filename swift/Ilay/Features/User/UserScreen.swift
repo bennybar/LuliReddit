@@ -151,6 +151,9 @@ struct UserProfileBody: View {
             } else {
                 ZStack(alignment: .top) {
                     list(current)
+                        // The page colour from the start: the list's own is only set once its
+                        // rows exist, so while loading it showed white behind the header.
+                        .background(Color.pagedPage)
                     ProfileTop(model: model, headerHeight: $headerHeight, tabsHeight: $tabsHeight) {
                         switch model.about {
                         case .loading:
@@ -172,10 +175,11 @@ struct UserProfileBody: View {
                         let shown = ["Posts", "Comments", "Saved"].filter(tabs.contains) + (["Upvoted", "Downvoted"].contains(current) ? [current] : [])
                         let sortable = current == "Posts" || current == "Comments"
                         HStack(spacing: 8) {
-                            Picker("List", selection: $tab) {
-                                ForEach(shown, id: \.self) { Text($0).tag($0) }
+                            // Home's control (For You / Blend / Home / Subs), at its height, so they match.
+                            FeedSegments(labels: shown, selected: shown.firstIndex(of: current) ?? 0) { i in
+                                if shown.indices.contains(i) { tab = shown[i] }
                             }
-                            .pickerStyle(.segmented)
+                            .frame(height: 36)
                             // On the tabs without a sort it folds away smoothly and the segments
                             // grow into its room (#327), rather than leaving a gap (#324's).
                             if sortable {
@@ -238,7 +242,8 @@ struct UserProfileBody: View {
         let sortKey = sort.needsTime ? "\(sort.path)_\(time.param)" : sort.path
         let sortTime = sort.needsTime ? time : nil
         let sort = sort
-        let top = headerHeight + tabsHeight
+        // A little air between the tabs and the first row, as Home has under its chips.
+        let top = headerHeight + tabsHeight + 4
         // "Hide NSFW posts" (Content filters) applies to profiles too (#94), and to
         // the Saved / Upvoted / Downvoted tabs.
         let hideNsfw = app.contentFilters.value.hideNsfw
@@ -366,7 +371,8 @@ private struct ProfileTop<Header: View, Tabs: View>: View {
                 .onGeometryChange(for: CGFloat.self, of: \.size.height) { tabsHeight = $0 }
         }
         .fixedSize(horizontal: false, vertical: true)
-        .background(Color(.systemBackground))
+        // The rows' page colour (grouped behind cards), so the header and the list read as one page.
+        .background(Color.pagedPage)
         .frame(height: max(headerHeight + tabsHeight - model.collapse, 0), alignment: .bottom)
         .clipped()
         .offset(y: model.pull)
@@ -453,7 +459,7 @@ private struct UserBannerBackdrop: View {
     let user: RedditUser
 
     var body: some View {
-        let page = Color(.systemBackground)
+        let page = Color.pagedPage
         Color.clear
             .frame(maxWidth: .infinity)
             .frame(height: profileBanner)

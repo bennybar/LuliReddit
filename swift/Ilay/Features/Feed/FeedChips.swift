@@ -134,8 +134,8 @@ struct FeedChips: View {
 
 /// For You / Blend / Home / Subs: the system segmented control (its own glass and
 /// sliding thumb), from UIKit because SwiftUI's only comes 31 or 48 tall and this
-/// matches the sort button's 36.
-private struct FeedSegments: UIViewRepresentable {
+/// matches the sort button's 36. Profile's Posts / Comments / Saved use it too, to match.
+struct FeedSegments: UIViewRepresentable {
     let labels: [String]
     let selected: Int
     let onPick: (Int) -> Void

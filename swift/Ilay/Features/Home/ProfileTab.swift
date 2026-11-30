@@ -7,6 +7,9 @@ import SwiftUI
 struct ProfileTab: View {
     @Environment(AppNavigator.self) private var nav
     @State private var tab = "Posts"
+    /// The envelope shows Inbox right here instead of your profile; the person icon in its
+    /// place brings the profile back (no page pushed on top).
+    @State private var showInbox = false
     /// The namespace the Search screen grows out of its button in (#295, as Posts' #271).
     @Environment(\.searchZoom) private var homeZoom
     /// Outside Home (previews): one of its own, matching nothing.
@@ -32,6 +35,8 @@ struct ProfileTab: View {
                     }
                 }
                 .listStyle(.insetGrouped)
+            } else if showInbox && app.settings.value.inboxInProfile {
+                InboxScreen(inProfile: true)
             } else {
                 UserProfileBody(username: username, scrollTop: app.navigator.tabReselect[3], tab: $tab) {
                     Task { await showAccountSheet(current: username) }
@@ -48,7 +53,7 @@ struct ProfileTab: View {
         .barZoomSource(profileZoomSource, in: homeZoom ?? ownZoom, label: anonymous || username.isEmpty ? "Search Reddit" : "Search your posts")
         .toolbar {
             ToolbarItem(placement: .topBarLeading) { SideBarButton() }
-            if fullBar {
+            if fullBar && !showInbox {
                 let signedOut = anonymous || username.isEmpty
                 ToolbarItem(placement: .principal) {
                     Button { nav.push(signedOut ? .search() : .search(query: "author:\(username)"), zoom: true, zoomSource: profileZoomSource) } label: {
@@ -57,7 +62,7 @@ struct ProfileTab: View {
                 }
             }
             ToolbarItemGroup(placement: .topBarTrailing) {
-                if !fullBar {
+                if !fullBar && !showInbox {
                     // As the other tabs' (#228): your own posts, or Reddit signed out.
                     let signedOut = anonymous || username.isEmpty
                     Button(signedOut ? "Search Reddit" : "Search your posts", systemImage: "magnifyingglass") {
@@ -66,11 +71,16 @@ struct ProfileTab: View {
                 }
                 if !anonymous && !username.isEmpty {
                     if app.settings.value.inboxInProfile {
-                        // Settings › Inbox in Profile: the envelope opening Inbox, with its unread count.
-                        Button("Inbox", systemImage: app.inbox.unreadCount > 0 ? "envelope.badge" : "envelope") { nav.push(.inbox) }
-                            .badge(app.inbox.unreadCount)
+                        // Settings › Inbox in Profile: the envelope swaps your profile for Inbox in
+                        // place, with its unread count; while Inbox shows, a person icon swaps back.
+                        if showInbox {
+                            Button("Profile", systemImage: "person.crop.circle") { showInbox = false }
+                        } else {
+                            Button("Inbox", systemImage: app.inbox.unreadCount > 0 ? "envelope.badge" : "envelope") { showInbox = true }
+                                .badge(app.inbox.unreadCount)
+                        }
                     }
-                    library
+                    if !showInbox { library }
                 }
                 SettingsButton()
             }
