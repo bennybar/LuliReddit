@@ -120,6 +120,22 @@ func chatEntries(_ threads: [InboxItem], me: String, dividers: Bool) -> [ChatEnt
     return out
 }
 
+/// Where the message at `i` sits in a run of messages from the same person (#358): the first
+/// shows their name, the last gets the bubble's tail; a date line or the "new" line ends a run.
+struct BubbleRun: Equatable {
+    let first: Bool
+    let last: Bool
+}
+
+func bubbleRun(_ entries: [ChatEntry], _ i: Int) -> BubbleRun {
+    guard case let .message(m) = entries[i] else { return BubbleRun(first: true, last: true) }
+    func same(_ j: Int) -> Bool {
+        guard entries.indices.contains(j), case let .message(o) = entries[j] else { return false }
+        return o.author.lowercased() == m.author.lowercased()
+    }
+    return BubbleRun(first: !same(i - 1), last: !same(i + 1))
+}
+
 /// The unread messages from others in `threads`, to mark read together.
 func unreadIn(_ threads: [InboxItem], me: String) -> [String] {
     threads.flatMap(messages).filter { $0.isNew && !isMine($0, me: me) }.map(\.fullname)

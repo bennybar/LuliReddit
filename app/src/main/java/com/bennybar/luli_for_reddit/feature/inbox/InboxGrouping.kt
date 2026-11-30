@@ -100,6 +100,18 @@ internal fun chatEntries(threads: List<InboxItem>, me: String, dividers: Boolean
     return out
 }
 
+/**
+ * Where the message at [i] sits in a run of messages from the same person (#358): the first
+ * shows their name, the last gets the bubble's tail; a date line or the "new" line ends a run.
+ */
+internal data class BubbleRun(val first: Boolean, val last: Boolean)
+
+internal fun bubbleRun(entries: List<ChatEntry>, i: Int): BubbleRun {
+    val author = (entries[i] as ChatEntry.Message).message.author
+    fun same(j: Int) = (entries.getOrNull(j) as? ChatEntry.Message)?.message?.author.equals(author, ignoreCase = true)
+    return BubbleRun(first = !same(i - 1), last = !same(i + 1))
+}
+
 /** The unread messages from others in [threads], to mark read together. */
 internal fun unreadIn(threads: List<InboxItem>, me: String): List<String> =
     threads.flatMap { it.messages() }.filter { it.isNew && !isMine(it, me) }.map { it.fullname }

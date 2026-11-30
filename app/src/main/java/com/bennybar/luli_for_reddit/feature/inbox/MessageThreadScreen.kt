@@ -340,34 +340,42 @@ private fun Thread(threads: List<InboxItem>, conversation: Boolean) {
 
     Column(Modifier.fillMaxSize().imePadding()) {
         BoxWithConstraints(Modifier.weight(1f)) {
-            val maxBubble = maxWidth * 0.82f
+            val maxBubble = maxWidth * 0.78f
+            val maxPill = maxWidth * 0.85f
             LazyColumn(
                 state = listState,
                 modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(12.dp),
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
             ) {
-                itemsIndexed(entries, key = { _, e -> e.key }, contentType = { _, e -> e::class.simpleName }) { _, e ->
+                itemsIndexed(entries, key = { _, e -> e.key }, contentType = { _, e -> e::class.simpleName }) { i, e ->
                     when (e) {
-                        is ChatEntry.ThreadStart -> Text(
-                            "${dayLabel(e.root.createdUtc)} · ${e.root.subject.ifEmpty { "(no subject)" }}",
-                            Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 10.dp),
-                            textAlign = TextAlign.Center,
-                            fontSize = 12.sp,
-                            color = cs.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
+                        // The date and subject as a small pill (#358).
+                        is ChatEntry.ThreadStart -> Box(Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 8.dp), contentAlignment = Alignment.Center) {
+                            Text(
+                                "${dayLabel(e.root.createdUtc)} · ${e.root.subject.ifEmpty { "(no subject)" }}",
+                                Modifier
+                                    .widthIn(max = maxPill)
+                                    .background(cs.surfaceContainerHigh, CircleShape)
+                                    .padding(horizontal = 12.dp, vertical = 5.dp),
+                                textAlign = TextAlign.Center,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Medium,
+                                color = cs.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
                         is ChatEntry.NewFrom -> Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                             HorizontalDivider(Modifier.weight(1f), color = cs.outlineVariant)
                             Text("${e.count} new", Modifier.padding(horizontal = 10.dp), fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = cs.primary)
                             HorizontalDivider(Modifier.weight(1f), color = cs.outlineVariant)
                         }
-                        is ChatEntry.Message -> MessageBubble(e.message, me, maxBubble)
+                        is ChatEntry.Message -> MessageBubble(e.message, me, maxBubble, bubbleRun(entries, i))
                     }
                 }
             }
         }
-        Column(Modifier.navigationBarsPadding().padding(start = 12.dp, end = 12.dp, top = 4.dp, bottom = 12.dp)) {
+        Column(Modifier.navigationBarsPadding().padding(start = 8.dp, end = 12.dp, top = 4.dp, bottom = 10.dp)) {
             if (attaching) {
                 AttachmentLoading()
                 Spacer(Modifier.height(6.dp))
@@ -378,7 +386,8 @@ private fun Thread(threads: List<InboxItem>, conversation: Boolean) {
                 }
             }
             LengthCounter(reply.text, COMMENT_LIMIT)
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            // The field grows to five lines; the buttons stay with its last line.
+            Row(verticalAlignment = Alignment.Bottom) {
                 IconButton(onClick = ::showAttachMenu, enabled = !sending && !attaching) {
                     Icon(Icons.Outlined.AddPhotoAlternate, "Attach")
                 }
@@ -393,7 +402,9 @@ private fun Thread(threads: List<InboxItem>, conversation: Boolean) {
                     mediaReceiver = Modifier.keyboardMediaReceiver(onMedia = { media = it }, onError = nav::showSnackbar, onLoading = { attaching = it }),
                 )
                 Spacer(Modifier.size(8.dp))
-                FilledIconButton(onClick = ::send, enabled = !sending && !attaching && redditLength(reply.text.trim()) <= COMMENT_LIMIT) {
+                // Send only once there's something to send (#358).
+                val hasContent = reply.text.isNotBlank() || media != null
+                FilledIconButton(onClick = ::send, enabled = hasContent && !sending && !attaching && redditLength(reply.text.trim()) <= COMMENT_LIMIT) {
                     if (sending) Loading(Modifier.size(24.dp), color = LocalContentColor.current)
                     else Icon(Icons.AutoMirrored.Rounded.Send, "Send")
                 }
@@ -421,21 +432,46 @@ private fun dayLabel(at: Long): String {
     return if (d == today) "Today" else d.format(java.time.format.DateTimeFormatter.ofPattern(pattern))
 }
 
+/**
+ * A chat bubble (#358). A run of messages from one person reads as a group: close together,
+ * the corners on their side tightened between bubbles, and a small tail on the run's last.
+ * Their name shows once, at the top of a run (never on your own); the time sits inside, bottom-end.
+ */
 @Composable
-private fun MessageBubble(m: InboxItem, me: String, maxBubble: androidx.compose.ui.unit.Dp) {
+private fun MessageBubble(m: InboxItem, me: String, maxBubble: androidx.compose.ui.unit.Dp, run: BubbleRun) {
     val nav = LocalNavigator.current
     val cs = MaterialTheme.colorScheme
     val mine = isMine(m, me)
-    Box(Modifier.fillMaxWidth().padding(bottom = 10.dp), contentAlignment = if (mine) Alignment.CenterEnd else Alignment.CenterStart) {
+    val big = 18.dp
+    val sideTop = if (run.first) big else 6.dp
+    val sideBottom = if (run.last) 4.dp else 6.dp
+    // Start/end follow the layout direction, so the tail stays on the sender's side in RTL too.
+    val shape = if (mine) {
+        RoundedCornerShape(topStart = big, topEnd = sideTop, bottomEnd = sideBottom, bottomStart = big)
+    } else {
+        RoundedCornerShape(topStart = sideTop, topEnd = big, bottomEnd = big, bottomStart = sideBottom)
+    }
+    Box(
+        Modifier.fillMaxWidth().padding(bottom = if (run.last) 10.dp else 2.dp),
+        contentAlignment = if (mine) Alignment.CenterEnd else Alignment.CenterStart,
+    ) {
         Column(
             Modifier
                 .widthIn(max = maxBubble)
-                .background(if (mine) cs.primaryContainer else cs.surfaceContainerHighest, RoundedCornerShape(18.dp))
-                .padding(12.dp),
+                .background(if (mine) cs.primaryContainer else cs.surfaceContainerHighest, shape)
+                .padding(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 6.dp),
         ) {
-            Text("${userName(m.author)} · ${timeAgo(m.createdUtc)}", fontSize = 11.sp, color = cs.onSurfaceVariant)
-            Spacer(Modifier.height(4.dp))
+            if (run.first && !mine) {
+                Text(userName(m.author), fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = cs.primary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Spacer(Modifier.height(2.dp))
+            }
             RedditMarkdown(m.body, fontSize = 14.sp, selectable = true, onLinkClick = nav::openLink)
+            Text(
+                timeAgo(m.createdUtc),
+                Modifier.align(Alignment.End).padding(top = 2.dp),
+                fontSize = 11.sp,
+                color = if (mine) cs.onPrimaryContainer.copy(alpha = 0.7f) else cs.onSurfaceVariant,
+            )
         }
     }
 }

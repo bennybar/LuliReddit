@@ -82,4 +82,18 @@ class InboxGroupingTest {
         val t = msg("1", "bob", at(27, 9), dest = "me", replies = listOf(msg("2", "me", at(27, 10))))
         assertEquals(listOf("t4_1", "t4_2"), chatEntries(listOf(t), "me", dividers = false).map { it.key })
     }
+
+    @Test
+    fun bubblesRunByAuthorAndBreakAtDividers() {
+        val old = msg("1", "bob", at(10, 9), dest = "me", subject = "First", replies = listOf(msg("2", "bob", at(10, 10)), msg("3", "me", at(10, 11))))
+        val recent = msg("4", "bob", at(28, 9), dest = "me", subject = "Second")
+        val e = chatEntries(listOf(old, recent), "me", dividers = true)
+        // start_t4_1, t4_1, t4_2, t4_3, start_t4_4, t4_4
+        assertEquals(listOf("start_t4_1", "t4_1", "t4_2", "t4_3", "start_t4_4", "t4_4"), e.map { it.key })
+        assertEquals(BubbleRun(first = true, last = false), bubbleRun(e, 1))
+        assertEquals(BubbleRun(first = false, last = true), bubbleRun(e, 2))
+        assertEquals(BubbleRun(first = true, last = true), bubbleRun(e, 3))
+        // bob again, but after a date line: a new run.
+        assertEquals(BubbleRun(first = true, last = true), bubbleRun(e, 5))
+    }
 }
