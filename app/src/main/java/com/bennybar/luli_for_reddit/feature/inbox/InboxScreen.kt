@@ -69,6 +69,7 @@ import androidx.compose.material.icons.outlined.Forum
 import androidx.compose.material.icons.outlined.GifBox
 import androidx.compose.material.icons.outlined.Image
 import androidx.compose.material.icons.outlined.MailOutline
+import androidx.compose.material.icons.outlined.AccountCircle
 import androidx.compose.material.icons.outlined.MarkEmailRead
 import androidx.compose.material.icons.outlined.MarkEmailUnread
 import androidx.compose.material.icons.rounded.AlternateEmail
@@ -141,7 +142,17 @@ import androidx.compose.ui.text.withStyle
 /** The Inbox tab. [reselect] bumps when the tab is re-tapped (scroll to top). */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun InboxScreen(reselect: Int, selected: Boolean = true, /** A page of its own (Inbox in Profile), with ←. */ pushed: Boolean = false) {
+fun InboxScreen(
+    reselect: Int,
+    selected: Boolean = true,
+    /** A page of its own, with ←. */
+    pushed: Boolean = false,
+    /**
+     * Shown in place of your profile on the Profile tab (Settings › Inbox in Profile): its
+     * envelope swaps to Inbox right there, and this brings the profile back (a person icon).
+     */
+    onShowProfile: (() -> Unit)? = null,
+) {
     val nav = LocalNavigator.current
     val session by app.session.state.collectAsStateWithLifecycle()
     val anonymous = (session as? SessionState.LoggedIn)?.session?.anonymous == true
@@ -216,6 +227,9 @@ fun InboxScreen(reselect: Int, selected: Boolean = true, /** A page of its own (
     val openSideBar = LocalSideBar.current
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     val barActions: @Composable RowScope.() -> Unit = {
+        if (onShowProfile != null) {
+            IconButton(onClick = onShowProfile) { Icon(Icons.Outlined.AccountCircle, "Profile") }
+        }
         if (webSignIn) {
             IconButton(onClick = { nav.push(Route.RedditWeb(RedditWeb.CHAT, "Chat")) }) {
                 Icon(Icons.AutoMirrored.Outlined.Chat, "Reddit Chat")
