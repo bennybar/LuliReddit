@@ -47,6 +47,13 @@ class Release(val version: String, val date: String, val highlights: List<String
  */
 val CHANGELOG = listOf(
     Release(
+        "2.0.134", "Nov 30, 2026",
+        listOf(
+            "Inbox in Profile: the envelope now shows Inbox right in the Profile tab, and a person icon brings your profile back (no page on top)",
+            "Your profile (from Home's top panel) switches to the Profile tab instead of opening a second copy of it",
+        ),
+    ),
+    Release(
         "2.0.133", "Nov 30, 2026",
         listOf(
             "Translate no longer goes missing when you reopen a post you've seen (#345)",

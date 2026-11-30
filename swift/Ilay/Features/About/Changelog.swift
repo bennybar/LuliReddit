@@ -12,6 +12,12 @@ struct Release: Identifiable {
 /// 2.0 (the native app, with Reddit Home). Add the new release at the top
 /// with every release.
 let CHANGELOG = [
+    Release(version: "2.0.134", date: "Nov 30, 2026", highlights: [
+        "Home no longer opens a big gap under its title after you visit a profile",
+        "Your profile (Home's ⋯) switches to the Profile tab instead of opening a second copy of it",
+        "Inbox in Profile: the envelope shows Inbox right in the Profile tab, and a person icon brings your profile back",
+        "Profile: the header shares the page's colour (also while loading), and Posts / Comments / Saved use the same bar as Home's",
+    ]),
     Release(version: "2.0.133", date: "Nov 30, 2026", highlights: [
         "Your own comments show first in a thread (under its default sort), with their replies (#344)",
         "Subreddit icons: Icon, Letter, or Hidden for a cleaner feed and post page (#343)",
