@@ -408,8 +408,14 @@ fun PostDetailScreen(subreddit: String, postId: String, focusCommentId: String?)
     actions.post = thread?.post
     actions.flat = flat
     actions.translatedComments = ui.commentTranslations.keys
-    actions.translateButton = if (ui.translateTargets.isEmpty()) null else {
-        { size -> TranslateButton(ui.translateTargets, ui.translatedTo, ui.translating, vm::translateTo, size) }
+    // Snapshot state on actions, so the post header (inside the list, which skips
+    // recomposing when nothing it takes changed) shows the button when the
+    // language is detected after the thread. A revisit, with the commenters'
+    // pictures already cached, had nothing else redraw it (#345).
+    actions.translateButton = remember(ui.translateTargets, ui.translatedTo, ui.translating) {
+        if (ui.translateTargets.isEmpty()) null else {
+            { size -> TranslateButton(ui.translateTargets, ui.translatedTo, ui.translating, vm::translateTo, size) }
+        }
     }
 
     // A reply just posted: once it's in the list, scroll to it and highlight
@@ -839,7 +845,7 @@ private class ThreadActions(val vm: CommentsViewModel?, val nav: AppNavigator, v
     fun share(c: Comment) = nav.share("https://reddit.com${c.permalink}")
 
     /** The post's Translate button, when it has languages to offer (set by the screen). */
-    var translateButton: (@Composable (Dp) -> Unit)? = null
+    var translateButton: (@Composable (Dp) -> Unit)? by mutableStateOf(null)
 
     /** Comments translated one by one (set by the screen). */
     var translatedComments: Set<String> = emptySet()
