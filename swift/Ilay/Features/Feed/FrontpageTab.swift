@@ -223,7 +223,15 @@ private struct ToolbarPanel: View {
         let username = app.session.session.flatMap { $0.anonymous ? nil : $0.username }
         Section {
             if !compact { Button("Search Reddit", systemImage: "magnifyingglass") { nav.push(.search()) } }
-            if let username { Button("Your profile", systemImage: "person.crop.circle") { nav.openUser(username) } }
+            // The Profile tab, at its top: your posts, comments and saved live there, so this
+            // takes you there rather than opening a second copy of it over Posts.
+            if username != nil {
+                Button("Your profile", systemImage: "person.crop.circle") {
+                    nav.paths[3].removeAll()
+                    nav.selectedTab = 3
+                }
+                .menuActionDismissBehavior(.enabled)
+            }
             if !compact { Button("New post", systemImage: "square.and.pencil") { nav.push(.submit()) } }
             Button("Settings", systemImage: "gearshape") { nav.push(.settings) }
             // Unlike the layout and autoplay below, this closes the menu: it opens a viewer.
