@@ -1582,6 +1582,20 @@ private fun openMedia(p: Post, nav: AppNavigator) {
     }
 }
 
+/**
+ * [url] at full size, showing [standIn] (a picture already in memory) until it's in. Without
+ * transformations Coil keys its memory by the URL alone, as the cards' requests are.
+ */
+@Composable
+private fun rememberStandInRequest(url: String, standIn: String?): coil3.request.ImageRequest {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    return remember(url, standIn) {
+        coil3.request.ImageRequest.Builder(context).data(url)
+            .apply { if (standIn != null && standIn != url) placeholderMemoryCacheKey(standIn) }
+            .build()
+    }
+}
+
 @Composable
 private fun PostMedia(p: Post, nav: AppNavigator, radius: androidx.compose.ui.unit.Dp = 16.dp) {
     if (p.type == PostType.SELF) return
@@ -1590,13 +1604,18 @@ private fun PostMedia(p: Post, nav: AppNavigator, radius: androidx.compose.ui.un
     val blurNsfw by app.settings.state.collectAsState()
     val blur = (p.over18 && blurNsfw.blurNsfw) || p.spoiler
     val label = if (p.over18) "NSFW" else "Spoiler"
+    // The picture the card this page opened from showed, already in memory: shown until this
+    // one's own is in, instead of a blank. A Reddit Home card's photo is the page's copy, at
+    // another URL than the full post's, so without it the photo loaded twice: blank on
+    // opening, and blank again when the thread's copy of the post replaced the card's.
+    val standIn = remember(p.id) { NavCache.get<Post>(p.id)?.let { it.previewMedUrl ?: it.previewUrl } }
     if (p.type == PostType.GALLERY && p.gallery.isNotEmpty()) {
         // A spoiler / NSFW gallery covers each image, as in the feed (#229, #165): it still
         // swipes, and the first tap reveals them all.
         val cover = if (blur) label else null
         Box(Modifier.padding(bottom = 12.dp)) {
-            if (p.gallery.size > 1) GalleryM3Carousel(p.gallery, title = p.title, cover = cover, revealKey = p.id)
-            else GalleryCarousel(p.gallery, title = p.title, shape = shape, cover = cover, revealKey = p.id)
+            if (p.gallery.size > 1) GalleryM3Carousel(p.gallery, title = p.title, cover = cover, standIn = standIn, revealKey = p.id)
+            else GalleryCarousel(p.gallery, title = p.title, shape = shape, cover = cover, standIn = standIn, revealKey = p.id)
         }
         return
     }
@@ -1609,7 +1628,7 @@ private fun PostMedia(p: Post, nav: AppNavigator, radius: androidx.compose.ui.un
             val aspect = if (w != null && h != null && h > 0) (w.toFloat() / h).coerceIn(0.5f, 2f) else 16f / 9f
             NsfwBlur(blur, Modifier.padding(bottom = 8.dp), blurredImageUrl = p.blurredPreviewUrl, revealKey = p.id, label = label, shape = shape) {
                 AsyncImage(
-                    model = preview,
+                    model = rememberStandInRequest(preview, standIn),
                     contentDescription = p.title,
                     contentScale = ContentScale.Crop,
                     modifier = Modifier
@@ -1657,7 +1676,7 @@ private fun PostMedia(p: Post, nav: AppNavigator, radius: androidx.compose.ui.un
         ) {
             if (url != null) {
                 AsyncImage(
-                    model = url,
+                    model = rememberStandInRequest(url, standIn),
                     contentDescription = p.title,
                     contentScale = ContentScale.Crop,
                     modifier = Modifier.fillMaxSize(),
