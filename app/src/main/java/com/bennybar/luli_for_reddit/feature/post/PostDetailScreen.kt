@@ -2192,9 +2192,11 @@ private fun CalmThreadRow(
                 shape = CalmSliceShape(first, last, r, own, top, bottom)
                 clip = true
             }
-            .background(com.bennybar.luli_for_reddit.feature.feed.calmCardColor())
-            .padding(top = if (first) 6.dp else 0.dp, bottom = if (last) 6.dp else 0.dp)
-            .then(if (highlighted) Modifier.background(cs.primaryContainer) else Modifier),
+            // The highlight (search match, a reply just posted) fills the whole slice, the
+            // container's top / bottom inset included, so it reaches the rounded edges (#353):
+            // drawn after that padding it stopped 6dp short of a thread's first / last card edge.
+            .background(if (highlighted) cs.primaryContainer else com.bennybar.luli_for_reddit.feature.feed.calmCardColor())
+            .padding(top = if (first) 6.dp else 0.dp, bottom = if (last) 6.dp else 0.dp),
     ) { content() }
 }
 
