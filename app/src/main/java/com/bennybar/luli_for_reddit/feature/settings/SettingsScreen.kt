@@ -530,7 +530,7 @@ fun SettingsList(
             Icons.Rounded.ArrowUpward, s.newPostsPill, ctrl::setNewPostsPill,
         )
         switch(
-            "Favorites on Home", "Your favorite communities and custom feeds as a row of chips on Home: tap one to show it there",
+            "Favorites on Home", "Pick your favorite communities and custom feeds from Home's title (▾) to show them right there",
             Icons.Rounded.Star, s.favoritesOnHome, ctrl::setFavoritesOnHome,
         )
         divider("feed")
