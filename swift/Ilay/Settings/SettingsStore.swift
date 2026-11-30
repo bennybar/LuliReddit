@@ -44,6 +44,7 @@ final class SettingsStore {
         s.dimRead = b("dimRead", s.dimRead)
         s.subredditIcons = b("subredditIcons", s.subredditIcons)
         s.subredditIconsHidden = b("subredditIconsHidden", s.subredditIconsHidden)
+        s.postFlairs = b("postFlairs", s.postFlairs)
         s.subredditPrefix = b("subredditPrefix", s.subredditPrefix)
         s.postAvatars = b("postAvatars", s.postAvatars)
         s.sideBarUserPrefix = b("sideBarUserPrefix", s.sideBarUserPrefix)
@@ -274,6 +275,7 @@ final class SettingsStore {
     }
     func setSubredditIcons(_ v: Bool) { p.setBool("subredditIcons", v); set { $0.subredditIcons = v } }
     func setSubredditIconsHidden(_ v: Bool) { p.setBool("subredditIconsHidden", v); set { $0.subredditIconsHidden = v } }
+    func setPostFlairs(_ v: Bool) { p.setBool("postFlairs", v); set { $0.postFlairs = v } }
     func setSubredditPrefix(_ v: Bool) { p.setBool("subredditPrefix", v); set { $0.subredditPrefix = v } }
     func setPostAvatars(_ v: Bool) { p.setBool("postAvatars", v); set { $0.postAvatars = v } }
     func setSideBarUserPrefix(_ v: Bool) { p.setBool("sideBarUserPrefix", v); set { $0.sideBarUserPrefix = v } }

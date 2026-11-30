@@ -30,6 +30,7 @@ import com.bennybar.luli_for_reddit.ui.SearchIcon
 import androidx.compose.material.icons.outlined.PostAdd
 import androidx.compose.material.icons.rounded.FilterList
 import androidx.compose.material.icons.rounded.Tag
+import androidx.compose.material.icons.rounded.Sell
 import androidx.compose.material.icons.rounded.Explore
 import androidx.compose.material.icons.rounded.AlternateEmail
 import com.bennybar.luli_for_reddit.settings.HeaderHeight
@@ -746,6 +747,12 @@ fun SettingsList(
                 },
             )
         })
+        // Post flair (#359): off drops the flair chips from posts and the post page. Tags
+        // like NSFW, Spoiler and OC aren't flair and stay.
+        switch(
+            "Post flair", "The community's flair chip on posts and the post page. Off: hidden (NSFW, Spoiler and OC tags stay)",
+            Icons.Rounded.Sell, s.postFlairs, ctrl::setPostFlairs,
+        )
         if (!s.subredditIconsHidden) switch(
             "Poster's picture on posts", "A small profile picture on the community's icon. One more Reddit request per page of posts",
             Icons.Rounded.AccountCircle, s.postAvatars, ctrl::setPostAvatars,

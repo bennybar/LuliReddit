@@ -202,6 +202,8 @@ struct SettingsCatalog {
             ctrl.setSubredditIconsHidden(v == 2)
             if v != 2 { ctrl.setSubredditIcons(v == 0) }
         }
+        // Post flair (#359): off drops the flair chips; NSFW, Spoiler and OC tags aren't flair and stay.
+        b.toggle("Post flair", "The community's flair chip on posts and the post page. Off: hidden (NSFW, Spoiler and OC tags stay)", s.postFlairs, set: ctrl.setPostFlairs)
         if !s.subredditIconsHidden {
             b.toggle("Poster's picture on posts", "A small profile picture on the community's icon. One more Reddit request per page of posts", s.postAvatars, set: ctrl.setPostAvatars)
         }

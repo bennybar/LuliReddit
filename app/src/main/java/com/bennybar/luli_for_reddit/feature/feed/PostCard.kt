@@ -518,7 +518,7 @@ private fun LargeCard(p: Post, a: PostActions, s: Settings, dim: Modifier, glow:
                 Modifier.readDim(),
                 style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold, lineHeight = TitleLineHeight),
             ) }
-            ArrivingFlair(p) {
+            ArrivingFlair(p, s) {
                 Spacer(Modifier.height(8.dp))
                 Flair(it)
             }
@@ -559,7 +559,7 @@ private fun CardsCard(p: Post, a: PostActions, s: Settings, dim: Modifier, glow:
                 Modifier.readDim(),
                 style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold, lineHeight = TitleLineHeight),
             ) }
-            ArrivingFlair(p) {
+            ArrivingFlair(p, s) {
                 Spacer(Modifier.height(8.dp))
                 Flair(it)
             }
@@ -600,7 +600,7 @@ private fun MiniCard(p: Post, a: PostActions, s: Settings, dim: Modifier, glow: 
                         overflow = TextOverflow.Ellipsis,
                         style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold, lineHeight = TitleLineHeight),
                     ) }
-                    ArrivingFlair(p) {
+                    ArrivingFlair(p, s) {
                         Spacer(Modifier.height(6.dp))
                         Flair(it)
                     }
@@ -1006,7 +1006,9 @@ private fun MediaPreview(p: Post, a: PostActions, s: Settings, radius: Dp = 16.d
  * in then. One there from the start just shows (no animation, no effect per card).
  */
 @Composable
-private fun ArrivingFlair(p: Post, content: @Composable (UserFlair) -> Unit) {
+private fun ArrivingFlair(p: Post, s: Settings, content: @Composable (UserFlair) -> Unit) {
+    // Settings › Post flair off (#359): none on the cards.
+    if (!s.postFlairs) return
     val flair = p.linkFlair
     val startedWithout = remember { flair == null }
     val alpha = remember { Animatable(if (startedWithout) 0f else 1f) }
@@ -1354,7 +1356,7 @@ private fun CalmBody(p: Post, a: PostActions, s: Settings, mediaShape: androidx.
         letterSpacing = (-0.1).sp,
         color = cs.onSurface,
     ) }
-    ArrivingFlair(p) { CalmFlair(it, Modifier.padding(top = 8.dp)) }
+    ArrivingFlair(p, s) { CalmFlair(it, Modifier.padding(top = 8.dp)) }
     CrosspostLine(p)
     ReminderLine(p)
     if (mediaShape != null) CalmMedia(p, a, s, mediaShape)
@@ -1845,7 +1847,7 @@ private fun CompactCard(p: Post, a: PostActions, s: Settings, dim: Modifier, glo
             Row {
                 Column(Modifier.weight(1f)) {
                     CompactTitle(p, FontWeight.Medium)
-                    ArrivingFlair(p) {
+                    ArrivingFlair(p, s) {
                         Spacer(Modifier.height(6.dp))
                         Flair(it)
                     }
@@ -1888,7 +1890,7 @@ private fun CompactCardsCard(p: Post, a: PostActions, s: Settings, dim: Modifier
             PosterHeader(p, a, s)
             Spacer(Modifier.height(10.dp))
             CompactTitle(p, FontWeight.Normal)
-            ArrivingFlair(p) {
+            ArrivingFlair(p, s) {
                 Spacer(Modifier.height(6.dp))
                 Flair(it)
             }

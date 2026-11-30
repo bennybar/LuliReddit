@@ -256,6 +256,7 @@ data class Settings(
     val dimReadTextOnly: Boolean = false, // read posts: dim only title / text (images stay bright), else the whole card
     val dimRead: Boolean = true, // read posts dim at all (#106); off: history is still kept, nothing fades
     val subredditIcons: Boolean = true, // cards show the subreddit's icon (else its first letter)
+    val postFlairs: Boolean = true, // posts' flair chips on cards and the post page; off hides them (#359)
     val subredditIconsHidden: Boolean = false, // no community icon at all in posts' headers; the name moves left (#343)
     val postAvatars: Boolean = false, // the poster's picture on the subreddit icon (#270): one more request per page
     val subredditPrefix: Boolean = true, // subreddit and user names show as "r/name" and "u/name" (else just "name", #97, #289); display only
