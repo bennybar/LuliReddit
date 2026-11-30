@@ -6,6 +6,20 @@ enum CommentTree {
     /// The collapse-set key that folds [id]'s replies away (its own text stays).
     static func folded(_ id: String) -> String { "f:\(id)" }
 
+    /// Your own top-level comments first (#344), each with its replies, in
+    /// their order; pinned (stickied) comments stay above them, everything
+    /// else keeps its order. Unchanged when signed out or none are yours.
+    static func ownFirst(_ nodes: [Comment], username: String) -> [Comment] {
+        if username.isEmpty { return nodes }
+        func pinned(_ c: Comment) -> Bool { !c.isMore && c.stickied }
+        func mine(_ c: Comment) -> Bool { !c.isMore && !c.stickied && c.author.caseInsensitiveCompare(username) == .orderedSame }
+        if !nodes.contains(where: mine) { return nodes }
+        return nodes.filter(pinned) + nodes.filter(mine) + nodes.filter { !pinned($0) && !mine($0) }
+    }
+
+    /// Whether [sort] lists comments by time, where moving yours up would break the order.
+    static func isChronological(_ sort: String) -> Bool { sort == "new" || sort == "old" }
+
     /// How many comments are under [c] (all levels; "more" rows not counted).
     static func replyCount(_ c: Comment) -> Int {
         c.replies.reduce(0) { $0 + ($1.isMore ? 0 : 1 + replyCount($1)) }

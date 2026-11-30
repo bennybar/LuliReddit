@@ -10,6 +10,22 @@ object CommentTree {
     /** The collapse-set key that folds [id]'s replies away (its own text stays). */
     fun folded(id: String) = "f:$id"
 
+    /**
+     * Your own top-level comments first (#344), each with its replies, in
+     * their order; pinned (stickied) comments stay above them, everything
+     * else keeps its order. Unchanged when signed out or none are yours.
+     */
+    fun ownFirst(nodes: List<Comment>, username: String): List<Comment> {
+        if (username.isEmpty()) return nodes
+        fun pinned(c: Comment) = !c.isMore && c.stickied
+        fun mine(c: Comment) = !c.isMore && !c.stickied && c.author.equals(username, ignoreCase = true)
+        if (nodes.none(::mine)) return nodes
+        return nodes.filter(::pinned) + nodes.filter(::mine) + nodes.filter { !pinned(it) && !mine(it) }
+    }
+
+    /** Whether [sort] lists comments by time, where moving yours up would break the order. */
+    fun isChronological(sort: String) = sort == "new" || sort == "old"
+
     /** How many comments are under [c] (all levels; "more" rows not counted). */
     fun replyCount(c: Comment): Int = c.replies.sumOf { if (it.isMore) 0 else 1 + replyCount(it) }
 

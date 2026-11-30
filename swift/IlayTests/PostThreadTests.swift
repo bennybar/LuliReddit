@@ -12,6 +12,21 @@ final class PostThreadTests: XCTestCase {
         Comment(id: id, fullname: "t1_\(id)", author: "", body: "", score: 0, createdUtc: 0, depth: depth, isMore: true, moreCount: 2, moreChildren: ["x"])
     }
 
+    func testOwnTopLevelCommentsComeFirstWithPinnedOnTop() {
+        var pinned = c("m", author: "mod")
+        pinned.stickied = true
+        let list = [pinned, c("x", author: "bob"), c("y", author: "Me", replies: [c("y1", author: "bob", depth: 1)]),
+                    c("z", author: "carol"), c("w", author: "me"), more("k", depth: 0)]
+        let out = CommentTree.ownFirst(list, username: "me")
+        XCTAssertEqual(out.map(\.id), ["m", "y", "w", "x", "z", "k"])
+        XCTAssertEqual(out[1].replies.map(\.id), ["y1"])
+        // Signed out, or none of them yours: unchanged.
+        XCTAssertEqual(CommentTree.ownFirst(list, username: "").map(\.id), list.map(\.id))
+        XCTAssertEqual(CommentTree.ownFirst(Array(list.prefix(2)), username: "me").map(\.id), ["m", "x"])
+        XCTAssertTrue(CommentTree.isChronological("new") && CommentTree.isChronological("old"))
+        XCTAssertFalse(CommentTree.isChronological("confidence"))
+    }
+
     func testStartCollapsedFollowsTheSettings() {
         let tree = [
             c("auto", author: "AutoModerator"),

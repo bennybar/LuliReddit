@@ -106,6 +106,15 @@ class CommentsViewModel(
         load(showLoading = true)
     }
 
+    /**
+     * Your own top-level comments first (#344), under the sort the thread opened
+     * with (yours by default, or the mods' suggested one); not under a sort you
+     * picked for this thread, a time order, or a single comment's thread.
+     */
+    private fun arranged(comments: List<Comment>): List<Comment> =
+        if (sortChosen || focusCommentId != null || CommentTree.isChronological(sort)) comments
+        else CommentTree.ownFirst(comments, app.session.username)
+
     /** The first load, and whether the full page should follow (not for an offline copy or a focused thread). */
     private suspend fun build(): Pair<PostThread, Boolean> {
         // Seed from the user's default comment sort (changeSort overrides it).
@@ -129,7 +138,7 @@ class CommentsViewModel(
             val saved = if (focusCommentId == null) app.offline.read(postId) else null
             saved ?: throw e
             val th = withContext(Dispatchers.Default) { repo.parseThread(saved) }
-            return PostThread(th.post, app.commentVotes.apply(th.comments)) to false
+            return PostThread(th.post, app.commentVotes.apply(arranged(th.comments))) to false
         }
         // Threads like AMAs set a suggested sort (Q&A, New). Follow it unless the
         // user picked a sort for this thread; it's only known once fetched.
@@ -147,7 +156,7 @@ class CommentsViewModel(
         // Fetch the full page only when the first one was cut short (it ends in
         // "load more" rows); a small thread is already complete.
         return withContext(Dispatchers.Default) {
-            val thread = PostThread(t.post, app.commentVotes.apply(t.comments), collapsed)
+            val thread = PostThread(t.post, app.commentVotes.apply(arranged(t.comments)), collapsed)
             thread to (paged && CommentTree.flatten(t.comments, emptySet()).any { it.isMore })
         }
     }
@@ -179,7 +188,7 @@ class CommentsViewModel(
         // page was being prepared must survive the swap.
         _state.update { s ->
             val latest = s.thread ?: return@update s
-            s.copy(thread = PostThread(full.post, app.commentVotes.apply(full.comments), latest.collapsed + autoMod))
+            s.copy(thread = PostThread(full.post, app.commentVotes.apply(arranged(full.comments)), latest.collapsed + autoMod))
         }
         // The first page's commenters have theirs (or are asked for): the rest now (#217).
         val avatarSort = sort

@@ -114,4 +114,26 @@ class CommentTreeTest {
         val tight = AiService.buildThreadText(post, listOf(low, high), 120)
         assertTrue(tight.endsWith("(Included 0 of 2 comments, highest-scored first.)"))
     }
+
+    @Test
+    fun `own top-level comments come first with their replies, pinned stays on top`() {
+        val pinned = c("m", "mod", "Rules", "t3_p").copy(stickied = true)
+        val x = c("x", "bob", "First", "t3_p")
+        val mine1 = c("y", "Me", "Mine", "t3_p", replies = listOf(c("y1", "bob", "Reply", "t1_y", 1)))
+        val z = c("z", "carol", "Third", "t3_p")
+        val mine2 = c("w", "me", "Mine too", "t3_p")
+        val tail = more("k", "t3_p", 0, listOf("k1"))
+        val out = CommentTree.ownFirst(listOf(pinned, x, mine1, z, mine2, tail), "me")
+        assertEquals(listOf("m", "y", "w", "x", "z", "k"), out.map { it.id })
+        assertEquals(listOf("y1"), out[1].replies.map { it.id })
+    }
+
+    @Test
+    fun `own first leaves the list alone when signed out or none are yours`() {
+        val list = listOf(c("a", "alice", "A", "t3_p"), c("b", "bob", "B", "t3_p"))
+        assertSame(list, CommentTree.ownFirst(list, ""))
+        assertSame(list, CommentTree.ownFirst(list, "me"))
+        assertTrue(CommentTree.isChronological("new") && CommentTree.isChronological("old"))
+        assertTrue(!CommentTree.isChronological("confidence") && !CommentTree.isChronological("top"))
+    }
 }

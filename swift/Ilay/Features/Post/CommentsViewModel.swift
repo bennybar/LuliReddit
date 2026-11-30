@@ -120,6 +120,14 @@ final class CommentsViewModel {
         load(showLoading: true)
     }
 
+    /// Your own top-level comments first (#344), under the sort the thread opened
+    /// with (yours by default, or the mods' suggested one); not under a sort you
+    /// picked for this thread, a time order, or a single comment's thread.
+    private func arranged(_ comments: [Comment]) -> [Comment] {
+        if sortChosen || focusCommentId != nil || CommentTree.isChronological(sort) { return comments }
+        return CommentTree.ownFirst(comments, username: app.session.username)
+    }
+
     /// The first load, and whether the full page should follow (not for an offline copy or a focused thread).
     private func build() async throws -> (PostThread, Bool) {
         // Seed from the user's default comment sort (changeSort overrides it).
@@ -142,7 +150,7 @@ final class CommentsViewModel {
             // Saved for offline (Read later)? Show that copy instead of an error.
             guard focusCommentId == nil, let saved = await app.offline.read(postId) else { throw error }
             let th = try await Task.detached { try repo.parseThread(saved) }.value
-            return (PostThread(post: th.post, comments: app.commentVotes.apply(th.comments)), false)
+            return (PostThread(post: th.post, comments: app.commentVotes.apply(arranged(th.comments))), false)
         }
         // Threads like AMAs set a suggested sort (Q&A, New). Follow it unless the
         // user picked a sort for this thread; it's only known once fetched.
@@ -155,7 +163,7 @@ final class CommentsViewModel {
         let (avatarPost, avatarSort) = (postId, sort)
         let firstPage = t.comments
         Task { await app.authorAvatars.loadFor(postId: avatarPost, sort: avatarSort, comments: firstPage) }
-        let comments = app.commentVotes.apply(t.comments)
+        let comments = app.commentVotes.apply(arranged(t.comments))
         let collapsed = startCollapsed(t.comments)
         let (post, raw) = (t.post, t.comments)
         // Fetch the full page only when the first one was cut short (it ends in
@@ -183,7 +191,7 @@ final class CommentsViewModel {
         guard !touched, !Task.isCancelled, let latest = ui.thread else { return }
         // Collapse state from the latest thread: a toggle made while the full
         // page was being prepared must survive the swap.
-        let comments = app.commentVotes.apply(full.comments)
+        let comments = app.commentVotes.apply(arranged(full.comments))
         ui.thread = PostThread(post: full.post, comments: comments, collapsed: latest.collapsed.union(autoMod))
         // The first page's commenters have theirs (or are asked for): the rest now (#217).
         let (avatarPost, avatarSort, fullComments2) = (postId, sort, full.comments)
