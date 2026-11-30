@@ -276,6 +276,21 @@ fun PostListView(
             (chipsY?.invoke(row.size) ?: info.beforeContentPadding) - rowY
         }
     }
+    // The bar is leaving while the list's row is still right under it, its own place (#362):
+    // the first scroll down from the top, with no title row in the list. The bar goes faster
+    // than the list (it takes the chips' height with it, #320), so the floating spot is
+    // above the list's row and the row would just scroll up under the status bar's fade.
+    // The floating row takes over then and leaves with the bar, as it does every other time.
+    val barPlacedNoTitle by rememberUpdatedState(header == null && floatingChipsY != null)
+    val leavingWithBar by remember(listState) {
+        derivedStateOf {
+            val place = chipsY ?: return@derivedStateOf false
+            if (!barPlacedNoTitle) return@derivedStateOf false
+            val info = listState.layoutInfo
+            val row = info.visibleItemsInfo.firstOrNull { it.key == "sortbar" } ?: return@derivedStateOf false
+            place(row.size) < info.beforeContentPadding
+        }
+    }
     val past by remember(listState) {
         derivedStateOf {
             // At the list's very top its row is in its own place, whatever the bar does. The
@@ -283,6 +298,7 @@ fun PostListView(
             // frame before the list moved: the row counted as past, hid, and the floating
             // one sat under the bar's old height, behind it. No chips for a frame (#251).
             if (listState.firstVisibleItemIndex == 0 && listState.firstVisibleItemScrollOffset == 0) false
+            else if (leavingWithBar) true
             else rowPast?.let { it > 0 } ?: (listState.layoutInfo.totalItemsCount > 0)
         }
     }
@@ -291,7 +307,8 @@ fun PostListView(
         derivedStateOf {
             val row = listState.layoutInfo.visibleItemsInfo.firstOrNull { it.key == "sortbar" }
             val by = rowPast
-            if (row == null || row.size == 0 || by == null) 1f else (by.toFloat() / row.size).coerceIn(0f, 1f)
+            if (leavingWithBar) 1f
+            else if (row == null || row.size == 0 || by == null) 1f else (by.toFloat() / row.size).coerceIn(0f, 1f)
         }
     }
     val isData = ui is FeedUi.Data || showDigest
