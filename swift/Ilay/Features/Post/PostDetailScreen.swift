@@ -253,16 +253,27 @@ struct PostDetailScreen: View {
         // While searching, the field has the bar (#341).
         if !searching, let community = thread?.post.subreddit ?? (subreddit == "_" ? nil : subreddit), !community.isEmpty {
             ToolbarItem(placement: .principal) {
+                let post = thread?.post ?? initialPost
                 Button {
                     app.navigator.openSubreddit(community)
                 } label: {
-                    Text(thread.map { subredditName($0.post.subredditPrefixed) } ?? subredditName(subreddit))
-                        .font(.headline)
-                        .foregroundStyle(.primary)
-                        .lineLimit(1)
+                    HStack(spacing: 8) {
+                        // Settings › Subreddit icons (#343): Hidden, the name alone.
+                        let icons = app.settings.value
+                        if post != nil, !icons.subredditIconsHidden {
+                            LetterAvatar(name: community, size: 24, imageUrl: icons.subredditIcons ? headerModel.about?.iconUrl ?? post?.subredditIcon : nil)
+                        }
+                        Text(thread.map { subredditName($0.post.subredditPrefixed) } ?? subredditName(subreddit))
+                            .font(.headline)
+                            .foregroundStyle(.primary)
+                            .lineLimit(1)
+                    }
                 }
                 .buttonStyle(.plain)
                 .accessibilityHint("Opens the community")
+                // With the post shown, the community above its title moves up into the bar
+                // as the page scrolls (#348), so the name isn't in both places at rest.
+                .modifier(LiftedInIf(on: post != nil, model: headerModel))
             }
         }
         if !searching, let thread {
