@@ -556,18 +556,29 @@ private fun ToolbarPanel(
                             fontWeight = FontWeight.SemiBold,
                             color = cs.primary,
                         )
-                        // Four to a row, so seven layouts keep readable labels (#284).
-                        Column(verticalArrangement = Arrangement.spacedBy(3.dp)) { PostDisplay.entries.chunked(4).forEach { all ->
+                        // Four to a row, so seven layouts keep readable labels (#284). One connected
+                        // group (#357): only the group's own four corners are round, every inner
+                        // corner small, rows as close as columns; a short last row fills the width.
+                        val layoutRows = PostDisplay.entries.chunked(4)
+                        Column(verticalArrangement = Arrangement.spacedBy(3.dp)) { layoutRows.forEachIndexed { r, all ->
                         Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
                             all.forEachIndexed { i, d ->
-                                val start = if (i == 0) 20.dp else PanelInner
-                                val end = if (i == all.lastIndex) 20.dp else PanelInner
+                                val firstRow = r == 0
+                                val lastRow = r == layoutRows.lastIndex
+                                val outer = 20.dp
                                 val on = d == settings.postDisplay
                                 Column(
                                     Modifier
                                         .weight(1f)
                                         .height(76.dp)
-                                        .clip(RoundedCornerShape(topStart = start, bottomStart = start, topEnd = end, bottomEnd = end))
+                                        .clip(
+                                            RoundedCornerShape(
+                                                topStart = if (firstRow && i == 0) outer else PanelInner,
+                                                topEnd = if (firstRow && i == all.lastIndex) outer else PanelInner,
+                                                bottomStart = if (lastRow && i == 0) outer else PanelInner,
+                                                bottomEnd = if (lastRow && i == all.lastIndex) outer else PanelInner,
+                                            ),
+                                        )
                                         .background(if (on) cs.primary else cs.surfaceContainerHighest)
                                         // Pick-one for screen readers: "Calm, selected".
                                         .selectable(selected = on, role = Role.RadioButton) { app.settings.setPostDisplay(d) }
@@ -581,8 +592,6 @@ private fun ToolbarPanel(
                                     Text(d.label, fontSize = 11.sp, fontWeight = FontWeight.Medium, color = fg, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 }
                             }
-                            // A short last row keeps its buttons the same width as the others.
-                            repeat(4 - all.size) { Spacer(Modifier.weight(1f)) }
                         }
                         } }
                     }

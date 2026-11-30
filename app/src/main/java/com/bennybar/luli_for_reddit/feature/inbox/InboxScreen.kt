@@ -103,6 +103,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.compose.ui.layout.onSizeChanged
 import com.bennybar.luli_for_reddit.app
 import com.bennybar.luli_for_reddit.auth.SessionState
 import com.bennybar.luli_for_reddit.core.timeAgo
@@ -311,7 +312,11 @@ fun InboxScreen(
             }
         }
         }
-        HidingTopBar(bar, Modifier.statusBarsPadding()) {
+        // Settings › Filter chips background (#360): transparent leaves the chips' row
+        // without the bar's background, just the outlined chips, as the feeds' floating row.
+        val solidChips = app.settings.state.collectAsStateWithLifecycle().value.floatingChipsSolid
+        var chipsRowHeight by remember { mutableIntStateOf(0) }
+        HidingTopBar(bar, Modifier.statusBarsPadding(), clearBelow = if (solidChips) 0 else chipsRowHeight) {
             Column {
                 // Settings › Appearance › Top bar, as Posts and Explore (#214): Full, the
                 // round search bar with Inbox's buttons after it; Expandable, the title.
@@ -339,7 +344,10 @@ fun InboxScreen(
                         navigation = { SideBarButton() }, actions = barActions,
                     )
                 }
-                InboxChips(pages, pager.currentPage, unread) { scope.launch { pager.animateScrollToPage(it) } }
+                InboxChips(
+                    pages, pager.currentPage, unread, outline = if (solidChips) 0f else 1f,
+                    modifier = Modifier.onSizeChanged { chipsRowHeight = it.height },
+                ) { scope.launch { pager.animateScrollToPage(it) } }
             }
         }
         }
@@ -364,17 +372,24 @@ private val INBOX_PAGES = listOf(
 
 /** The chips, the one picked kept in view as you swipe between them. */
 @Composable
-private fun InboxChips(pages: List<InboxPage>, current: Int, unread: Int, onPick: (Int) -> Unit) {
+private fun InboxChips(
+    pages: List<InboxPage>,
+    current: Int,
+    unread: Int,
+    outline: Float,
+    modifier: Modifier = Modifier,
+    onPick: (Int) -> Unit,
+) {
     val row = rememberLazyListState()
     LaunchedEffect(current) { row.animateScrollToItem((current - 1).coerceAtLeast(0)) }
     LazyRow(
-        Modifier.fillMaxWidth().padding(vertical = 8.dp),
+        modifier.fillMaxWidth().padding(vertical = 8.dp),
         state = row,
         contentPadding = PaddingValues(horizontal = 12.dp),
         horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         itemsIndexed(pages, key = { _, p -> p.label }) { i, p ->
-            FeedChip(if (p.where == "unread" && unread > 0) "Unread · $unread" else p.label, i == current) { onPick(i) }
+            FeedChip(if (p.where == "unread" && unread > 0) "Unread · $unread" else p.label, i == current, outline = outline) { onPick(i) }
         }
     }
 }
