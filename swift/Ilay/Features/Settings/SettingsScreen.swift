@@ -105,7 +105,8 @@ private let settingsMoves: [String: (section: String, group: Int)] = [
     "r/ and u/ before names": ("Appearance", 0),
     "Theme": ("Appearance", 1), "Accent color": ("Appearance", 1),
     "Font size": ("Appearance", 2), "Post titles": ("Appearance", 2), "Post text": ("Appearance", 2), "Reset text sizes": ("Appearance", 2),
-    "Comments": ("Appearance", 3),
+    // With Comments, so its Preview (a sample thread) shows it (#349).
+    "Comments": ("Appearance", 3), "Comment corner roundness": ("Appearance", 3),
     "App icon": ("Appearance", 4), "Floating filter chips": ("Appearance", 4),
     "u/ before your name in the side bar": ("Appearance", 4),
     // Navigation: the tabs and side bar, then the top bar.

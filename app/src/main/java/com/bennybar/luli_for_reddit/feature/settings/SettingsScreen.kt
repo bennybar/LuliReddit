@@ -722,16 +722,12 @@ fun SettingsList(
         }
         add(Entry("d:sub-layout", null) { previewable("d:sub-layout", "Layout") })
         // How posts look in feeds.
-        add(Entry("t:Post display", "Post display ${s.postDisplay.label} layout cards compact calm mini default") {
+        add(Entry("t:Post display", "Post display ${s.postDisplay.label} layout cards compact calm mini classic default") {
             InlineChoice("Post layout", null, PostDisplay.entries.map { Choice(it, it.label, it.icon) }, s.postDisplay, onSelect = ctrl::setPostDisplay)
         })
         // How round posts' cards and media are (#283).
         add(Entry("t:Corner roundness", "Corner roundness ${s.cornerRoundness.label} round medium small square corners") {
             InlineChoice("Corner roundness", null, CornerRoundness.entries.map { Choice(it, it.label) }, s.cornerRoundness, onSelect = ctrl::setCornerRoundness)
-        })
-        // How round comments' cards and Calm thread containers are, in every comment style (#331).
-        add(Entry("t:Comment corner roundness", "Comment corner roundness ${s.commentCornerRoundness.label} round medium small square corners comments") {
-            InlineChoice("Comment corner roundness", null, CornerRoundness.entries.map { Choice(it, it.label) }, s.commentCornerRoundness, onSelect = ctrl::setCommentCornerRoundness)
         })
         // Icon, its first letter, or nothing (#343): Hidden drops the circle and the name moves left.
         add(Entry("t:Subreddit icons", "Subreddit icons community icon letter hidden hide posts") {
@@ -829,6 +825,11 @@ fun SettingsList(
         add(Entry("d:sub-comments", null) { previewable("d:sub-comments", "Comments") })
         add(Entry("t:Comments size", "Comments text size font bigger smaller") {
             TextScaleRow("Comments", s.commentTextScale, ctrl::setCommentTextScale)
+        })
+        // How round comments' cards and Calm thread containers are, in every comment style (#331),
+        // with Comments so its sample thread shows it (#349).
+        add(Entry("t:Comment corner roundness", "Comment corner roundness ${s.commentCornerRoundness.label} round medium small square corners comments") {
+            InlineChoice("Comment corner roundness", null, CornerRoundness.entries.map { Choice(it, it.label) }, s.commentCornerRoundness, onSelect = ctrl::setCommentCornerRoundness)
         })
         // …and theirs the floating chips.
         add(Entry("d:sub-chips", null) { previewable("d:sub-chips", "Floating filter chips") })
