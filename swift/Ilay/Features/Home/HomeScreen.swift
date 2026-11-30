@@ -323,6 +323,26 @@ private struct SideBar: View {
         .listStyle(.insetGrouped)
         .background(Color(.systemGroupedBackground))
         .scrollContentBackground(.hidden)
+        // Rows scrolled up go on under the status bar behind a soft fade in the page's
+        // colour (#347), as the feeds' (Android's HidingTopBar), not straight under its icons.
+        .overlay(alignment: .top) {
+            GeometryReader { g in
+                let page = Color(.systemGroupedBackground)
+                LinearGradient(
+                    stops: [
+                        .init(color: page.opacity(0.85), location: 0),
+                        .init(color: page.opacity(0.6), location: 0.35),
+                        .init(color: page.opacity(0.2), location: 0.7),
+                        .init(color: page.opacity(0), location: 1),
+                    ],
+                    startPoint: .top, endPoint: .bottom
+                )
+                // From the screen's top: the reader starts under the status bar.
+                .frame(height: g.safeAreaInsets.top + 40)
+                .offset(y: -g.safeAreaInsets.top)
+            }
+            .allowsHitTesting(false)
+        }
         .task {
             SubscriptionsViewModel.shared.loadIfNeeded()
             // Your avatar and karma: one request, the first time something shows them.

@@ -81,6 +81,12 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.material3.DrawerDefaults
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -616,8 +622,12 @@ private fun SideBar(selected: Int, current: Route?, unread: Int, open: Boolean, 
             .width(300.dp)
             // A back swipe slides it toward its edge (#332).
             .graphicsLayer { translationX = size.width * backShift() * (if (rtl) 1f else -1f) },
+        // Its rows scroll on under the status bar, behind a soft fade (#347), not cut off at a
+        // solid strip: the top inset is the list's own padding instead of the sheet's.
+        windowInsets = DrawerDefaults.windowInsets.only(WindowInsetsSides.Bottom + WindowInsetsSides.Start),
     ) {
-        Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 12.dp)) {
+      Box {
+        Column(Modifier.verticalScroll(rememberScrollState()).statusBarsPadding().padding(horizontal = 12.dp)) {
             if (username == null) {
                 Text("Ilay", Modifier.padding(start = 16.dp, top = 20.dp), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.ExtraBold)
                 Text(
@@ -669,7 +679,7 @@ private fun SideBar(selected: Int, current: Route?, unread: Int, open: Boolean, 
                     onClick = { onTab(i) },
                 )
             }
-            HorizontalDivider(Modifier.padding(vertical = 12.dp, horizontal = 16.dp))
+            HorizontalDivider(Modifier.padding(vertical = 12.dp, horizontal = 16.dp), color = cs.surfaceVariant)
             // The Digest, while it's on: first, as it's a daily read (with the tabs when it's one).
             if (settings.digestEnabled && settings.digestPlace != 1 && username != null) {
                 NavigationDrawerItem(
@@ -714,7 +724,7 @@ private fun SideBar(selected: Int, current: Route?, unread: Int, open: Boolean, 
                             else -> Route.Settings
                         }
                         // Moved below a subreddit list: set apart from it.
-                        if (afterList) HorizontalDivider(Modifier.padding(vertical = 12.dp, horizontal = 16.dp))
+                        if (afterList) HorizontalDivider(Modifier.padding(vertical = 12.dp, horizontal = 16.dp), color = cs.surfaceVariant)
                         afterList = false
                         NavigationDrawerItem(
                             label = { Text(item.label) },
@@ -727,6 +737,22 @@ private fun SideBar(selected: Int, current: Route?, unread: Int, open: Boolean, 
             }
             Spacer(Modifier.height(16.dp))
         }
+        // The status bar's fade, as the feeds' (HidingTopBar), in the sheet's colour.
+        val fade = DrawerDefaults.modalContainerColor
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .height(WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + 40.dp)
+                .background(
+                    Brush.verticalGradient(
+                        0f to fade.copy(alpha = 0.85f),
+                        0.35f to fade.copy(alpha = 0.6f),
+                        0.7f to fade.copy(alpha = 0.2f),
+                        1f to fade.copy(alpha = 0f),
+                    ),
+                ),
+        )
+      }
     }
 }
 
