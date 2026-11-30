@@ -12,6 +12,13 @@ struct Release: Identifiable {
 /// 2.0 (the native app, with Reddit Home). Add the new release at the top
 /// with every release.
 let CHANGELOG = [
+    Release(version: "2.0.136", date: "Nov 30, 2026", highlights: [
+        "Posts: the community name and icon now move from above the title into the top bar as you scroll (#348)",
+        "Different accent in dark mode (#356)",
+        "Quote is first in the edit menu, and closing a reply with only the quote doesn't ask to keep it (#363)",
+        "Appearance › Post flair: hide the flair chip on posts and the post page (#359)",
+        "Messages: grouped bubbles with the time inside, cleaner date pills and message bar (#358)",
+    ]),
     Release(version: "2.0.135", date: "Nov 30, 2026", highlights: [
         "Posts: the community name is shown once; as you scroll, it and its icon move up from above the title into the top bar (#348)",
         "Pulling to refresh no longer folds the floating button (#346)",

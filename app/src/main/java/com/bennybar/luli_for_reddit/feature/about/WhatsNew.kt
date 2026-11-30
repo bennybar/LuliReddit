@@ -47,6 +47,18 @@ class Release(val version: String, val date: String, val highlights: List<String
  */
 val CHANGELOG = listOf(
     Release(
+        "2.0.136", "Nov 30, 2026",
+        listOf(
+            "Posts: the community name and icon now slide up from above the title into the top bar as you scroll (#348)",
+            "Different colours in dark mode: give dark mode its own wallpaper colours, accent or palette, e.g. Monochrome (#356)",
+            "Quote is first in the text menu, closing a reply with only the quote doesn't ask to keep it, and Select text opens taller and drags up (#363)",
+            "Appearance › Post flair: hide the flair chip on posts and the post page (#359)",
+            "Messages: grouped bubbles with the time inside, cleaner date pills and message bar (#358)",
+            "Buttons and chips square off a little while you press them (#361)",
+            "Filter chips hide with the header on the first scroll (#362), Inbox's chips follow the transparent setting (#360), and the layout grid in Home's menu fills its last row (#357)",
+        ),
+    ),
+    Release(
         "2.0.135", "Nov 30, 2026",
         listOf(
             "Posts: the community name is shown once; as you scroll, it and its icon move up from above the title into the top bar (#348)",
