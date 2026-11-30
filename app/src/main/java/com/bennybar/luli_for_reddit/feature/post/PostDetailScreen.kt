@@ -1657,11 +1657,13 @@ private fun VotePill(score: Int, likes: Boolean?, onUp: () -> Unit, onDown: () -
     val votes = LocalVoteColors.current
     val up = likes == true
     val down = likes == false
+    // Either arrow pressed squares the pill off a little (M3 Expressive's press morph, #361).
+    val press = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
     Row(
-        Modifier.clip(RoundedCornerShape(50)).background(cs.surfaceContainerHigh),
+        Modifier.clip(com.bennybar.luli_for_reddit.ui.pressMorphShape(press, 20.dp)).background(cs.surfaceContainerHigh),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        IconButton(onClick = onUp, modifier = Modifier.size(40.dp)) {
+        IconButton(onClick = onUp, modifier = Modifier.size(40.dp), interactionSource = press) {
             Icon(Icons.Rounded.ArrowUpward, "Upvote", Modifier.size(20.dp), tint = if (up) votes.up else cs.onSurfaceVariant)
         }
         Text(
@@ -1669,7 +1671,7 @@ private fun VotePill(score: Int, likes: Boolean?, onUp: () -> Unit, onDown: () -
             fontWeight = FontWeight.Bold,
             color = if (up) votes.up else if (down) votes.down else cs.onSurfaceVariant,
         )
-        IconButton(onClick = onDown, modifier = Modifier.size(40.dp)) {
+        IconButton(onClick = onDown, modifier = Modifier.size(40.dp), interactionSource = press) {
             Icon(Icons.Rounded.ArrowDownward, "Downvote", Modifier.size(20.dp), tint = if (down) votes.down else cs.onSurfaceVariant)
         }
     }

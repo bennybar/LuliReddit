@@ -128,16 +128,21 @@ private struct MessageThread: View {
         let me = app.session.username
         ScrollViewReader { proxy in
             ScrollView {
-                LazyVStack(spacing: 10) {
-                    ForEach(entries) { e in
+                LazyVStack(spacing: 0) {
+                    ForEach(Array(entries.enumerated()), id: \.element.id) { i, e in
                         switch e {
                         case let .threadStart(t):
+                            // The date and subject as a small pill (#358).
                             Text("\(chatDay(t.createdUtc)) · \(t.subject.nilIfEmpty ?? "(no subject)")")
-                                .font(.caption)
+                                .font(.caption.weight(.medium))
                                 .foregroundStyle(.secondary)
                                 .lineLimit(1)
+                                .padding(.horizontal, 12)
+                                .padding(.vertical, 5)
+                                .background(Color(.tertiarySystemFill), in: .capsule)
                                 .frame(maxWidth: .infinity)
-                                .padding(.top, 6)
+                                .padding(.top, 10)
+                                .padding(.bottom, 8)
                                 .id(e.id)
                         case let .newFrom(count):
                             HStack(spacing: 10) {
@@ -145,13 +150,15 @@ private struct MessageThread: View {
                                 Text("\(count) new").font(.caption.weight(.semibold)).foregroundStyle(.tint).fixedSize()
                                 Rectangle().fill(.separator).frame(height: 1)
                             }
+                            .padding(.vertical, 6)
                             .id(e.id)
                         case let .message(m):
-                            MessageBubble(message: m, mine: isMine(m, me: me)).id(e.id)
+                            MessageBubble(message: m, mine: isMine(m, me: me), run: bubbleRun(entries, i)).id(e.id)
                         }
                     }
                 }
-                .padding(12)
+                .padding(.horizontal, 12)
+                .padding(.vertical, 8)
             }
             // Chat-style: start at (and follow) the newest message.
             .defaultScrollAnchor(.bottom)
@@ -213,7 +220,8 @@ private struct MessageThread: View {
                 }
                 .buttonStyle(.glassProminent)
                 .buttonBorderShape(.circle)
-                .disabled(sending || attaching || redditLength(reply.trimmed) > TextLimit.comment)
+                // Send only once there's something to send (#358).
+                .disabled(sending || attaching || (reply.trimmed.isEmpty && media == nil) || redditLength(reply.trimmed) > TextLimit.comment)
                 .accessibilityLabel("Send")
             }
         }
@@ -283,25 +291,50 @@ private struct MessageThread: View {
     }
 }
 
+/// A chat bubble (#358). A run of messages from one person reads as a group: close together,
+/// the corners on their side tightened between bubbles, and a small tail on the run's last.
+/// Their name shows once, at the top of a run (never on your own); the time sits inside, bottom-trailing.
 private struct MessageBubble: View {
     let message: InboxItem
     let mine: Bool
+    let run: BubbleRun
     @Environment(AppNavigator.self) private var nav
 
     var body: some View {
+        let big: CGFloat = 18
+        let sideTop: CGFloat = run.first ? big : 6
+        let sideBottom: CGFloat = run.last ? 4 : 6
+        // Leading/trailing follow the layout direction, so the tail stays on the sender's side in RTL too.
+        let shape = mine
+            ? UnevenRoundedRectangle(topLeadingRadius: big, bottomLeadingRadius: big, bottomTrailingRadius: sideBottom, topTrailingRadius: sideTop)
+            : UnevenRoundedRectangle(topLeadingRadius: sideTop, bottomLeadingRadius: sideBottom, bottomTrailingRadius: big, topTrailingRadius: big)
         HStack {
             if mine { Spacer(minLength: 0) }
-            VStack(alignment: .leading, spacing: 4) {
-                Text("\(userName(message.author)) · \(timeAgo(message.createdUtc))")
-                    .font(.caption2)
-                    .foregroundStyle(.secondary)
+            VStack(alignment: .leading, spacing: 2) {
+                if run.first && !mine {
+                    Text(userName(message.author))
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(.tint)
+                        .lineLimit(1)
+                }
                 RedditMarkdown(text: message.body, fontSize: 14, selectable: true, onLinkClick: { nav.openLink($0) })
             }
-            .padding(12)
-            .background(mine ? AnyShapeStyle(.tint.opacity(0.2)) : AnyShapeStyle(Color(.secondarySystemBackground)), in: .rect(cornerRadius: 18))
-            .containerRelativeFrame(.horizontal, alignment: mine ? .trailing : .leading) { width, _ in width * 0.82 }
+            // Room under the text for the time, which sits in the corner without widening the bubble.
+            .padding(.bottom, 14)
+            .frame(minWidth: 44, alignment: .leading)
+            .overlay(alignment: .bottomTrailing) {
+                Text(timeAgo(message.createdUtc))
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+            }
+            .padding(.horizontal, 12)
+            .padding(.top, 8)
+            .padding(.bottom, 6)
+            .background(mine ? AnyShapeStyle(.tint.opacity(0.2)) : AnyShapeStyle(Color(.secondarySystemBackground)), in: shape)
+            .containerRelativeFrame(.horizontal, alignment: mine ? .trailing : .leading) { width, _ in width * 0.78 }
             if !mine { Spacer(minLength: 0) }
         }
+        .padding(.bottom, run.last ? 10 : 2)
     }
 }
 

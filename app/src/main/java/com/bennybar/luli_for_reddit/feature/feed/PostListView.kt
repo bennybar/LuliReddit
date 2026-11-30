@@ -85,6 +85,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import com.bennybar.luli_for_reddit.ui.PRESSED_CORNER
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
@@ -972,13 +975,18 @@ internal fun FeedChip(
     onClick: () -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
-    val corner by animateDpAsState(if (selected) 18.dp else 8.dp, MaterialTheme.motionScheme.fastSpatialSpec(), label = "chipCorner")
+    // Held down, the chip's corners tighten part way and spring back (M3 Expressive's press morph, #361).
+    val press = remember { MutableInteractionSource() }
+    val pressed by press.collectIsPressedAsState()
+    val rest = if (selected) 18.dp else 8.dp
+    val corner by animateDpAsState(if (pressed) rest * PRESSED_CORNER else rest, MaterialTheme.motionScheme.fastSpatialSpec(), label = "chipCorner")
     // The tick sits inside the label, so it starts from the label's padding:
     // pull it out toward the chip's edge, where a chip's leading icon belongs (#57).
     val pull by animateDpAsState(if (selected || icon != null) 8.dp else 0.dp, MaterialTheme.motionScheme.fastSpatialSpec(), label = "chipTick")
     FilterChip(
         selected = selected,
         onClick = onClick,
+        interactionSource = press,
         label = {
             Row(
                 Modifier.layout { measurable, constraints ->

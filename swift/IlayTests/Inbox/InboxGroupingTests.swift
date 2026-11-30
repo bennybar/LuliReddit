@@ -75,4 +75,16 @@ final class InboxGroupingTests: XCTestCase {
         let t = msg("1", "bob", at(27, 9), dest: "me", replies: [msg("2", "me", at(27, 10))])
         XCTAssertEqual(chatEntries([t], me: "me", dividers: false).map(\.id), ["t4_1", "t4_2"])
     }
+
+    func testBubblesRunByAuthorAndBreakAtDividers() {
+        let old = msg("1", "bob", at(10, 9), dest: "me", replies: [msg("2", "bob", at(10, 10)), msg("3", "me", at(10, 11))], subject: "First")
+        let recent = msg("4", "bob", at(28, 9), dest: "me", subject: "Second")
+        let e = chatEntries([old, recent], me: "me", dividers: true)
+        XCTAssertEqual(e.map(\.id), ["start_t4_1", "t4_1", "t4_2", "t4_3", "start_t4_4", "t4_4"])
+        XCTAssertEqual(bubbleRun(e, 1), BubbleRun(first: true, last: false))
+        XCTAssertEqual(bubbleRun(e, 2), BubbleRun(first: false, last: true))
+        XCTAssertEqual(bubbleRun(e, 3), BubbleRun(first: true, last: true))
+        // bob again, but after a date line: a new run.
+        XCTAssertEqual(bubbleRun(e, 5), BubbleRun(first: true, last: true))
+    }
 }
