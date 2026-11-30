@@ -747,10 +747,10 @@ fun SettingsList(
                 },
             )
         })
-        // Post flair (#359): off drops the flair chips from posts and the post page. Tags
-        // like NSFW, Spoiler and OC aren't flair and stay.
+        // Post flair (#359): off drops the flair chips from posts and the post page. The NSFW
+        // and Spoiler labels aren't flair and stay (an "OC" flair is flair, and goes).
         switch(
-            "Post flair", "The community's flair chip on posts and the post page. Off: hidden (NSFW, Spoiler and OC tags stay)",
+            "Post flair", "The community's flair chip on posts and the post page. Off: hidden (NSFW and Spoiler labels stay)",
             Icons.Rounded.Sell, s.postFlairs, ctrl::setPostFlairs,
         )
         if (!s.subredditIconsHidden) switch(
