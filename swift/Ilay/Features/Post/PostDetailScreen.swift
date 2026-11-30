@@ -225,7 +225,8 @@ struct PostDetailScreen: View {
         CommentListView(
             content: ThreadListContent(
                 revision: vm.revision,
-                post: thread?.post ?? initialPost,
+                // The feed's picture and icon kept through the thread's load (no second load).
+                post: thread.map { $0.post.keepingShown(initialPost) } ?? initialPost,
                 fresh: thread != nil,
                 thread: thread,
                 loading: ui.loading,
@@ -253,7 +254,7 @@ struct PostDetailScreen: View {
         // While searching, the field has the bar (#341).
         if !searching, let community = thread?.post.subreddit ?? (subreddit == "_" ? nil : subreddit), !community.isEmpty {
             ToolbarItem(placement: .principal) {
-                let post = thread?.post ?? initialPost
+                let post = thread.map { $0.post.keepingShown(initialPost) } ?? initialPost
                 Button {
                     app.navigator.openSubreddit(community)
                 } label: {
@@ -261,7 +262,7 @@ struct PostDetailScreen: View {
                         // Settings › Subreddit icons (#343): Hidden, the name alone.
                         let icons = app.settings.value
                         if post != nil, !icons.subredditIconsHidden {
-                            LetterAvatar(name: community, size: 24, imageUrl: icons.subredditIcons ? headerModel.about?.iconUrl ?? post?.subredditIcon : nil)
+                            LetterAvatar(name: community, size: 24, imageUrl: icons.subredditIcons ? post?.subredditIcon ?? headerModel.about?.iconUrl : nil)
                         }
                         Text(thread.map { subredditName($0.post.subredditPrefixed) } ?? subredditName(subreddit))
                             .font(.headline)

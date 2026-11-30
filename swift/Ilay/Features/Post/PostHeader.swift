@@ -180,7 +180,7 @@ struct PostHeaderView: View {
                 Button {
                     nav.openSubreddit(post.subreddit)
                 } label: {
-                    LetterAvatar(name: post.subreddit, size: 40, imageUrl: icons.subredditIcons ? model.about?.iconUrl ?? post.subredditIcon : nil)
+                    LetterAvatar(name: post.subreddit, size: 40, imageUrl: icons.subredditIcons ? post.subredditIcon ?? model.about?.iconUrl : nil)
                         // It goes up into the bar as the page scrolls (#348); the poster's
                         // picture on it stays with the post.
                         .modifier(LiftedAway(model: model, shrink: 0.35))

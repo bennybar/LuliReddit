@@ -81,6 +81,25 @@ struct Post: Identifiable, Equatable, Sendable, Copyable {
 
     var hasMedia: Bool { previewUrl != nil || !gallery.isEmpty || type == .video }
 
+    /// The thread's copy of a post the feed already showed: its picture and community icon
+    /// as the feed had them, so they stay on screen while the thread loads instead of
+    /// loading again. A Home card's (`RedditHome`) come from Reddit's page, at other URLs
+    /// than the API's, and the comments' copy has no `sr_detail` icon at all. The rest
+    /// (score, flair, body…) is the thread's, the newer.
+    func keepingShown(_ shown: Post?) -> Post {
+        guard let shown, shown.id == id else { return self }
+        var p = self
+        if shown.previewUrl != nil, type == shown.type {
+            p.previewUrl = shown.previewUrl
+            if shown.previewWidth != nil, shown.previewHeight != nil {
+                p.previewWidth = shown.previewWidth
+                p.previewHeight = shown.previewHeight
+            }
+        }
+        if let icon = shown.subredditIcon { p.subredditIcon = icon }
+        return p
+    }
+
     /// A crosspost whose listing left out the original (`crosspost_parent_list`; Reddit
     /// omits it at times, e.g. for posts on a user's profile): its media and text are on
     /// the original, fetched afterwards (see `RedditRepository.fillCrossposts`). A
