@@ -21,29 +21,7 @@ struct PostHeaderTranslate: Equatable {
     /// How far the community line above the title has gone up into the bar (#348): 0 at
     /// rest, 1 once it's scrolled under the bar (set by the thread's list as it scrolls).
     var lift: CGFloat = 0
-    /// Where the header's and the bar's copies of the community are, on screen (#348's
-    /// follow-up): the bar's copy starts on the header's and travels up into its place.
-    var headerName: CGRect = .zero
-    var headerIcon: CGRect = .zero
-    var barName: CGRect = .zero
-    var barIcon: CGRect = .zero
     @ObservationIgnored private var requested = false
-
-    func header(_ part: LiftPart) -> CGRect { part == .name ? headerName : headerIcon }
-    func bar(_ part: LiftPart) -> CGRect { part == .name ? barName : barIcon }
-    /// Both ends known: the part travels. Else the plain fade is the fallback.
-    func travels(_ part: LiftPart) -> Bool {
-        let from = header(part), to = bar(part)
-        return from.height > 0 && to.height > 0
-    }
-
-    func setHeader(_ part: LiftPart, _ frame: CGRect) {
-        if part == .name { if headerName != frame { headerName = frame } } else if headerIcon != frame { headerIcon = frame }
-    }
-
-    func setBar(_ part: LiftPart, _ frame: CGRect) {
-        if part == .name { if barName != frame { barName = frame } } else if barIcon != frame { barIcon = frame }
-    }
 
     func load(_ subreddit: String) async {
         if requested { return }
@@ -52,62 +30,43 @@ struct PostHeaderTranslate: Equatable {
     }
 }
 
-enum LiftPart { case name, icon }
-
-/// The header's copy of the community (#348): in its place at rest, then hidden while the
-/// bar's copy, starting right on it, travels up into the bar. Without the bar's place yet,
-/// it fades as before. Only this modifier redraws as the page scrolls, not the header.
+/// The header's copy of the community (#348): fades, rises and (`shrink`) gets smaller as
+/// the bar's comes in. Only this modifier redraws as the page scrolls, not the header.
 struct LiftedAway: ViewModifier {
     let model: PostHeaderModel
-    let part: LiftPart
+    var shrink: CGFloat = 0
 
     func body(content: Content) -> some View {
         let p = model.lift
         content
-            .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { model.setHeader(part, $0) }
-            .opacity(model.travels(part) ? (p > 0 ? 0 : 1) : 1 - p)
+            .scaleEffect(1 - shrink * p, anchor: .leading)
+            .offset(y: -10 * p)
+            .opacity(1 - p)
     }
 }
 
-/// The bar's copy of the community (#348): nothing at rest; as the page scrolls it shows
-/// where the header's is, at its size, and moves and scales up into its own place in the
-/// bar, landing there once the line is under the bar. Without the header's place, it fades in.
-struct TravelIn: ViewModifier {
+/// The bar's copy of the community (#348): nothing at rest, then rising and growing into
+/// place as the header's goes up.
+struct LiftedIn: ViewModifier {
     let model: PostHeaderModel
-    let part: LiftPart
 
     func body(content: Content) -> some View {
         let p = model.lift
-        let from = model.header(part), to = model.bar(part)
-        let travels = model.travels(part)
-        let start = travels ? from.height / to.height : 1
         content
-            // Its own place, before the move below shifts it.
-            .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { model.setBar(part, $0) }
-            .scaleEffect(start + (1 - start) * p, anchor: .topLeading)
-            .offset(x: travels ? (from.minX - to.minX) * (1 - p) : 0, y: travels ? (from.minY - to.minY) * (1 - p) : 0)
-            .opacity(travels ? (p > 0 ? 1 : 0) : p)
+            .scaleEffect(0.85 + 0.15 * p, anchor: .center)
+            .offset(y: (1 - p) * 12)
+            .opacity(p)
+            .allowsHitTesting(p > 0.5)
     }
 }
 
-/// `TravelIn` when there's a header to come from (no post yet: the plain title).
-struct TravelInIf: ViewModifier {
-    let on: Bool
-    let model: PostHeaderModel
-    let part: LiftPart
-
-    func body(content: Content) -> some View {
-        if on { content.modifier(TravelIn(model: model, part: part)) } else { content }
-    }
-}
-
-/// The bar's copy is tappable once it's mostly in (no post yet: the plain title, always).
+/// `LiftedIn` when there's a header to come from (no post yet: the plain title).
 struct LiftedInIf: ViewModifier {
     let on: Bool
     let model: PostHeaderModel
 
     func body(content: Content) -> some View {
-        content.allowsHitTesting(!on || model.lift > 0.5)
+        if on { content.modifier(LiftedIn(model: model)) } else { content }
     }
 }
 
@@ -224,7 +183,7 @@ struct PostHeaderView: View {
                     LetterAvatar(name: post.subreddit, size: 40, imageUrl: icons.subredditIcons ? model.about?.iconUrl ?? post.subredditIcon : nil)
                         // It goes up into the bar as the page scrolls (#348); the poster's
                         // picture on it stays with the post.
-                        .modifier(LiftedAway(model: model, part: .icon))
+                        .modifier(LiftedAway(model: model, shrink: 0.35))
                         // The poster's picture on the community's, as on the cards (#306).
                         .overlay(alignment: .bottomTrailing) {
                             if icons.postAvatars {
@@ -245,7 +204,7 @@ struct PostHeaderView: View {
                         .lineLimit(1)
                 }
                 .buttonStyle(.plain)
-                .modifier(LiftedAway(model: model, part: .name))
+                .modifier(LiftedAway(model: model))
                 HStack(spacing: 6) {
                     Button {
                         nav.openUser(post.author)

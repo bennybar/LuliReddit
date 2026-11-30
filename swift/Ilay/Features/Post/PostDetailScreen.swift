@@ -262,13 +262,11 @@ struct PostDetailScreen: View {
                         let icons = app.settings.value
                         if post != nil, !icons.subredditIconsHidden {
                             LetterAvatar(name: community, size: 24, imageUrl: icons.subredditIcons ? headerModel.about?.iconUrl ?? post?.subredditIcon : nil)
-                                .modifier(TravelInIf(on: post != nil, model: headerModel, part: .icon))
                         }
                         Text(thread.map { subredditName($0.post.subredditPrefixed) } ?? subredditName(subreddit))
                             .font(.headline)
                             .foregroundStyle(.primary)
                             .lineLimit(1)
-                            .modifier(TravelInIf(on: post != nil, model: headerModel, part: .name))
                     }
                 }
                 .buttonStyle(.plain)
