@@ -730,19 +730,22 @@ private fun Thumb(p: Post, a: PostActions, s: Settings, size: Dp) {
 private fun Header(p: Post, a: PostActions, s: Settings) {
     val cs = MaterialTheme.colorScheme
     Row(verticalAlignment = Alignment.CenterVertically) {
-        Box {
-            LetterAvatar(
-                p.subreddit,
-                imageUrl = p.subredditIcon.takeIf { s.subredditIcons },
-                size = 28.dp,
-                container = cs.secondaryContainer,
-                content = cs.onSecondaryContainer,
-                fontSize = 13.sp,
-                modifier = Modifier.clickable(onClick = a::openSubreddit),
-            )
-            if (s.postAvatars) PosterBadge(p, 13.dp, cs.surfaceContainerLow, Modifier.align(Alignment.BottomEnd).offset(3.dp, 3.dp))
+        // Settings › Subreddit icons › Hidden (#343): no circle, the name starts the line.
+        if (!s.subredditIconsHidden) {
+            Box {
+                LetterAvatar(
+                    p.subreddit,
+                    imageUrl = p.subredditIcon.takeIf { s.subredditIcons },
+                    size = 28.dp,
+                    container = cs.secondaryContainer,
+                    content = cs.onSecondaryContainer,
+                    fontSize = 13.sp,
+                    modifier = Modifier.clickable(onClick = a::openSubreddit),
+                )
+                if (s.postAvatars) PosterBadge(p, 13.dp, cs.surfaceContainerLow, Modifier.align(Alignment.BottomEnd).offset(3.dp, 3.dp))
+            }
+            Spacer(Modifier.width(10.dp))
         }
-        Spacer(Modifier.width(10.dp))
         // Tapping the "u/author" part of the header opens their profile; the
         // rest opens the subreddit.
         val text = remember(p.id, cs, s.subredditPrefix) {
@@ -1486,21 +1489,24 @@ private fun CalmHeader(p: Post, a: PostActions, s: Settings) {
             1 -> cs.secondaryContainer to cs.onSecondaryContainer
             else -> cs.tertiaryContainer to cs.onTertiaryContainer
         }
-        Box {
-            LetterAvatar(
-                p.subreddit,
-                imageUrl = p.subredditIcon.takeIf { s.subredditIcons },
-                size = 36.dp,
-                container = bg,
-                content = fg,
-                modifier = Modifier.clickable(onClick = a::openSubreddit),
-            )
-            if (s.postAvatars) {
-                val ring = if (LocalCalmOnCard.current) calmCardColor() else cs.surface
-                PosterBadge(p, 16.dp, ring, Modifier.align(Alignment.BottomEnd).offset(3.dp, 3.dp))
+        // Settings › Subreddit icons › Hidden (#343): no circle, the name starts the line.
+        if (!s.subredditIconsHidden) {
+            Box {
+                LetterAvatar(
+                    p.subreddit,
+                    imageUrl = p.subredditIcon.takeIf { s.subredditIcons },
+                    size = 36.dp,
+                    container = bg,
+                    content = fg,
+                    modifier = Modifier.clickable(onClick = a::openSubreddit),
+                )
+                if (s.postAvatars) {
+                    val ring = if (LocalCalmOnCard.current) calmCardColor() else cs.surface
+                    PosterBadge(p, 16.dp, ring, Modifier.align(Alignment.BottomEnd).offset(3.dp, 3.dp))
+                }
             }
+            Spacer(Modifier.width(10.dp))
         }
-        Spacer(Modifier.width(10.dp))
         Column(Modifier.weight(1f)) {
             Text(
                 subredditName(p.subredditPrefixed.ifEmpty { p.subreddit }, s.subredditPrefix),

@@ -574,9 +574,12 @@ private struct CardHeader: View {
 
     var body: some View {
         HStack(spacing: 8) {
-            Button(action: a.openSubreddit) { FeedAvatar(row: row, size: 28, radius: 14) }
-                .buttonStyle(.plain)
-                .accessibilityLabel(row.subredditLabel)
+            // Settings › Subreddit icons › Hidden (#343): the name starts the line.
+            if !row.config.subredditIconsHidden {
+                Button(action: a.openSubreddit) { FeedAvatar(row: row, size: 28, radius: 14) }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(row.subredditLabel)
+            }
             // Tapping the "u/author" part of the header opens their profile; the
             // rest opens the subreddit.
             HStack(spacing: 4) {
@@ -606,9 +609,12 @@ private struct CalmHeader: View {
 
     var body: some View {
         HStack(spacing: 10) {
-            Button(action: a.openSubreddit) { FeedAvatar(row: row, size: 36, radius: 18) } // a circle (#169)
-                .buttonStyle(.plain)
-                .accessibilityLabel(row.subredditLabel)
+            // Settings › Subreddit icons › Hidden (#343): the name starts the line.
+            if !row.config.subredditIconsHidden {
+                Button(action: a.openSubreddit) { FeedAvatar(row: row, size: 36, radius: 18) } // a circle (#169)
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(row.subredditLabel)
+            }
             VStack(alignment: .leading, spacing: 1) {
                 Button(action: a.openSubreddit) {
                     Text(row.subredditLabel).font(.subheadline.weight(.semibold)).foregroundStyle(.primary).lineLimit(1)

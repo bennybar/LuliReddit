@@ -9,6 +9,7 @@ struct FeedRowConfig: Equatable {
     var autoplayMedia: Bool
     var feedGalleryCarousel: Bool
     var subredditIcons: Bool
+    var subredditIconsHidden = false // no community icon in the header at all (#343)
     var postAvatars = false
     /// Settings › "r/ and u/ before names" (#97, #289).
     var namePrefix = true
@@ -58,6 +59,7 @@ struct FeedRowConfig: Equatable {
             autoplayMedia: s.autoplayMedia,
             feedGalleryCarousel: s.feedGalleryCarousel,
             subredditIcons: s.subredditIcons,
+            subredditIconsHidden: s.subredditIconsHidden,
             postAvatars: s.postAvatars,
             namePrefix: s.subredditPrefix,
             cornerScale: s.cornerRoundness.factor,
@@ -228,7 +230,7 @@ struct PostRow: Identifiable, Equatable {
         media = Self.media(p, c, blur: blur)
         let avatarSize: CGFloat = c.display.isCalm ? 36 : 28
         avatarPixels = Int(avatarSize * c.scale)
-        avatarUrl = c.subredditIcons ? p.subredditIcon.flatMap(URL.init(string:)) : nil
+        avatarUrl = c.subredditIcons && !c.subredditIconsHidden ? p.subredditIcon.flatMap(URL.init(string:)) : nil
         // Java's String.hashCode, so Android and iOS agree on a subreddit's colour.
         let hash = p.subreddit.lowercased().utf16.reduce(Int32(0)) { $0 &* 31 &+ Int32($1) }
         tone = ((Int(hash) % 3) + 3) % 3

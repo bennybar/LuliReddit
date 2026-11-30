@@ -256,6 +256,7 @@ data class Settings(
     val dimReadTextOnly: Boolean = false, // read posts: dim only title / text (images stay bright), else the whole card
     val dimRead: Boolean = true, // read posts dim at all (#106); off: history is still kept, nothing fades
     val subredditIcons: Boolean = true, // cards show the subreddit's icon (else its first letter)
+    val subredditIconsHidden: Boolean = false, // no community icon at all in posts' headers; the name moves left (#343)
     val postAvatars: Boolean = false, // the poster's picture on the subreddit icon (#270): one more request per page
     val subredditPrefix: Boolean = true, // subreddit and user names show as "r/name" and "u/name" (else just "name", #97, #289); display only
     val sideBarUserPrefix: Boolean = true, // the side bar shows your name as "u/name" (else just "name", #167)
@@ -327,6 +328,8 @@ data class Settings(
     val titleTextScale: Double = 1.0,
     val postTextScale: Double = 1.0,
     val commentTextScale: Double = 1.0,
+    // #342: the post page's title, on top of titleTextScale (it's drawn much bigger than a card's).
+    val postPageTitleTextScale: Double = 1.0,
     val autoplayMedia: Boolean = true, // autoplay videos/GIFs in feeds
     val autoplayWifiOnly: Boolean = false, // ...only on an unmetered network (Wi-Fi); see [autoplayMode]
     val autoplaySound: Boolean = false, // feed videos start unmuted (#23)

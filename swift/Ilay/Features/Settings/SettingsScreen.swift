@@ -193,8 +193,17 @@ struct SettingsCatalog {
         b.choice("Post text in feeds", "Default: the layout's 2 or 3 lines", value: s.postTextLines,
                  options: [PickOption(value: 0, label: "Default"), PickOption(value: 5, label: "5 lines"), PickOption(value: 10, label: "10 lines")],
                  set: ctrl.setPostTextLines)
-        b.toggle("Subreddit icons", "Show each community's icon on posts instead of its first letter", s.subredditIcons, set: ctrl.setSubredditIcons)
-        b.toggle("Poster's picture on posts", "A small profile picture on the community's icon. One more Reddit request per page of posts", s.postAvatars, set: ctrl.setPostAvatars)
+        // Icon, its first letter, or nothing (#343): Hidden drops the circle and the name moves left.
+        let iconMode = s.subredditIconsHidden ? 2 : s.subredditIcons ? 0 : 1
+        b.choice("Subreddit icons", iconMode == 2 ? "No icon on posts or the post page; the name moves left" : iconMode == 1 ? "The community's first letter instead of its icon" : "Each community's icon on posts",
+                 value: iconMode,
+                 options: [PickOption(value: 0, label: "Icon"), PickOption(value: 1, label: "Letter"), PickOption(value: 2, label: "Hidden")]) { v in
+            ctrl.setSubredditIconsHidden(v == 2)
+            if v != 2 { ctrl.setSubredditIcons(v == 0) }
+        }
+        if !s.subredditIconsHidden {
+            b.toggle("Poster's picture on posts", "A small profile picture on the community's icon. One more Reddit request per page of posts", s.postAvatars, set: ctrl.setPostAvatars)
+        }
         b.toggle("r/ and u/ before names", "Show \"r/pics\" and \"u/name\" on posts. Off: just \"pics\" and \"name\"", s.subredditPrefix, set: ctrl.setSubredditPrefix)
         b.picker("Default sort", value: s.defaultSort, options: PostSort.allCases.map { PickOption(value: $0, label: $0.label) }, set: ctrl.setDefaultSort)
         b.toggle(
@@ -442,13 +451,17 @@ struct SettingsCatalog {
         b.custom("titleTextScale", title: "Post titles", search: "Post titles text size font bigger smaller") {
             TextScaleRow(label: "Post titles", scale: s.titleTextScale, set: ctrl.setTitleTextScale)
         }
+        // #342: the post page draws its title much bigger than a card does; this sizes it on its own.
+        b.custom("postPageTitleTextScale", title: "Post page title", search: "Post page title header comments view text size font bigger smaller") {
+            TextScaleRow(label: "Post page title", scale: s.postPageTitleTextScale, range: 0.6...1.4, set: ctrl.setPostPageTitleTextScale)
+        }
         b.custom("postTextScale", title: "Post text", search: "Post text body description text size font bigger smaller") {
             TextScaleRow(label: "Post text", scale: s.postTextScale, set: ctrl.setPostTextScale)
         }
         b.custom("commentTextScale", title: "Comments", search: "Comments text size font bigger smaller") {
             TextScaleRow(label: "Comments", scale: s.commentTextScale, set: ctrl.setCommentTextScale)
         }
-        let defaultSizes = s.textScale == 1 && s.titleTextScale == 1 && s.postTextScale == 1 && s.commentTextScale == 1
+        let defaultSizes = s.textScale == 1 && s.titleTextScale == 1 && s.postTextScale == 1 && s.commentTextScale == 1 && s.postPageTitleTextScale == 1
         b.tile("Reset text sizes", defaultSizes ? "All at their normal size" : "The app's, titles', post text's and comments' back to normal") {
             ctrl.resetTextScales()
         }
@@ -1450,6 +1463,7 @@ private func dayLabel(_ days: Int) -> String { days == 1 ? "1 day" : "\(days) da
 private struct TextScaleRow: View {
     let label: String
     let scale: Double
+    var range: ClosedRange<Double> = 0.8...1.6
     let set: (Double) -> Void
     /// While dragging: only the label follows, so the list doesn't move under the finger.
     @State private var dragging: Double?
@@ -1460,7 +1474,7 @@ private struct TextScaleRow: View {
             LabeledContent(label, value: "\(Int((shown * 100).rounded()))%")
             Slider(
                 value: Binding(get: { shown }, set: { dragging = ($0 * 20).rounded() / 20 }),
-                in: 0.8...1.6,
+                in: range,
                 step: 0.05,
                 onEditingChanged: { editing in
                     if !editing, let dragging {

@@ -972,7 +972,7 @@ class RedditHomeEngine internal constructor(private val c: AppContainer, private
                         .size(coil3.size.Size(coil3.size.Dimension(width), coil3.size.Dimension.Undefined)).build(),
                 )
             }
-            p.subredditIcon?.takeIf { s.subredditIcons }?.let { loader.enqueue(coil3.request.ImageRequest.Builder(c.context).data(it).build()) }
+            p.subredditIcon?.takeIf { s.subredditIcons && !s.subredditIconsHidden }?.let { loader.enqueue(coil3.request.ImageRequest.Builder(c.context).data(it).build()) }
         }
     }
 

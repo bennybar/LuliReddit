@@ -733,11 +733,24 @@ fun SettingsList(
         add(Entry("t:Comment corner roundness", "Comment corner roundness ${s.commentCornerRoundness.label} round medium small square corners comments") {
             InlineChoice("Comment corner roundness", null, CornerRoundness.entries.map { Choice(it, it.label) }, s.commentCornerRoundness, onSelect = ctrl::setCommentCornerRoundness)
         })
-        switch(
-            "Subreddit icons", "Show each community's icon on posts instead of its first letter",
-            Icons.Rounded.Image, s.subredditIcons, ctrl::setSubredditIcons,
-        )
-        switch(
+        // Icon, its first letter, or nothing (#343): Hidden drops the circle and the name moves left.
+        add(Entry("t:Subreddit icons", "Subreddit icons community icon letter hidden hide posts") {
+            val current = if (s.subredditIconsHidden) 2 else if (s.subredditIcons) 0 else 1
+            InlineChoice(
+                "Subreddit icons", null,
+                listOf(Choice(0, "Icon"), Choice(1, "Letter"), Choice(2, "Hidden")), current,
+                subtitle = when (current) {
+                    0 -> "Each community's icon on posts"
+                    1 -> "The community's first letter instead of its icon"
+                    else -> "No icon on posts or the post page; the name moves left"
+                },
+                onSelect = { v ->
+                    ctrl.setSubredditIconsHidden(v == 2)
+                    if (v != 2) ctrl.setSubredditIcons(v == 0)
+                },
+            )
+        })
+        if (!s.subredditIconsHidden) switch(
             "Poster's picture on posts", "A small profile picture on the community's icon. One more Reddit request per page of posts",
             Icons.Rounded.AccountCircle, s.postAvatars, ctrl::setPostAvatars,
         )
@@ -797,10 +810,14 @@ fun SettingsList(
         add(Entry("t:Post titles size", "Post titles text size font bigger smaller") {
             TextScaleRow("Post titles", s.titleTextScale, ctrl::setTitleTextScale)
         })
+        // #342: the post page draws its title much bigger than a card does; this sizes it on its own.
+        add(Entry("t:Post page title size", "Post page title header comments view text size font bigger smaller") {
+            TextScaleRow("Post page title", s.postPageTitleTextScale, ctrl::setPostPageTitleTextScale, 0.6f..1.4f)
+        })
         add(Entry("t:Post text size", "Post text body description text size font bigger smaller") {
             TextScaleRow("Post text", s.postTextScale, ctrl::setPostTextScale)
         })
-        val defaultSizes = s.textScale == 1.0 && s.titleTextScale == 1.0 && s.postTextScale == 1.0 && s.commentTextScale == 1.0
+        val defaultSizes = s.textScale == 1.0 && s.titleTextScale == 1.0 && s.postTextScale == 1.0 && s.commentTextScale == 1.0 && s.postPageTitleTextScale == 1.0
         tile(
             "Reset text sizes",
             if (defaultSizes) "All at their normal size" else "The app's, titles', post text's and comments' back to normal",
@@ -1941,8 +1958,9 @@ private val TRANSLATE_LANGUAGES = listOf(
 /** One of #234's text sizes: its name and percentage over a slider, 80% to 160%, in 5% steps. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun TextScaleRow(label: String, value: Double, onChange: (Double) -> Unit) {
-    val state = remember { SliderState(value.toFloat(), 15, 0.8f..1.6f) }
+private fun TextScaleRow(label: String, value: Double, onChange: (Double) -> Unit, range: ClosedFloatingPointRange<Float> = 0.8f..1.6f) {
+    // A step every 5%.
+    val state = remember { SliderState(value.toFloat(), ((range.endInclusive - range.start) * 20).roundToInt() - 1, range) }
     LaunchedEffect(value) { state.value = value.toFloat() }
     Column(Modifier.padding(start = 16.dp, top = 8.dp, end = 16.dp, bottom = 4.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {

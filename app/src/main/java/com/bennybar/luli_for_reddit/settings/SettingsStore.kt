@@ -49,6 +49,7 @@ class SettingsStore(private val p: Prefs) {
             dimReadTextOnly = b("dimReadTextOnly", d.dimReadTextOnly),
             dimRead = b("dimRead", d.dimRead),
             subredditIcons = b("subredditIcons", d.subredditIcons),
+            subredditIconsHidden = b("subredditIconsHidden", d.subredditIconsHidden),
             postAvatars = b("postAvatars", d.postAvatars),
             subredditPrefix = b("subredditPrefix", d.subredditPrefix),
             sideBarUserPrefix = b("sideBarUserPrefix", d.sideBarUserPrefix),
@@ -120,6 +121,7 @@ class SettingsStore(private val p: Prefs) {
             titleTextScale = (p.getDouble("titleTextScale") ?: d.titleTextScale).coerceIn(0.8, 1.6),
             postTextScale = (p.getDouble("postTextScale") ?: d.postTextScale).coerceIn(0.8, 1.6),
             commentTextScale = (p.getDouble("commentTextScale") ?: d.commentTextScale).coerceIn(0.8, 1.6),
+            postPageTitleTextScale = (p.getDouble("postPageTitleTextScale") ?: d.postPageTitleTextScale).coerceIn(0.6, 1.4),
             autoplayMedia = b("autoplayMedia", d.autoplayMedia),
             autoplayWifiOnly = b("autoplayWifiOnly", d.autoplayWifiOnly),
             autoplaySound = b("autoplaySound", d.autoplaySound),
@@ -275,6 +277,7 @@ class SettingsStore(private val p: Prefs) {
         set { it.copy(dimRead = v != ReadDim.OFF, dimReadTextOnly = if (v == ReadDim.OFF) it.dimReadTextOnly else v == ReadDim.TEXT) }
     }
     fun setSubredditIcons(v: Boolean) { p.setBool("subredditIcons", v); set { it.copy(subredditIcons = v) } }
+    fun setSubredditIconsHidden(v: Boolean) { p.setBool("subredditIconsHidden", v); set { it.copy(subredditIconsHidden = v) } }
     fun setPostAvatars(v: Boolean) { p.setBool("postAvatars", v); set { it.copy(postAvatars = v) } }
     fun setSubredditPrefix(v: Boolean) { p.setBool("subredditPrefix", v); set { it.copy(subredditPrefix = v) } }
     fun setSideBarUserPrefix(v: Boolean) { p.setBool("sideBarUserPrefix", v); set { it.copy(sideBarUserPrefix = v) } }
@@ -323,11 +326,12 @@ class SettingsStore(private val p: Prefs) {
     fun setTitleTextScale(v: Double) { p.setDouble("titleTextScale", v); set { it.copy(titleTextScale = v) } }
     fun setPostTextScale(v: Double) { p.setDouble("postTextScale", v); set { it.copy(postTextScale = v) } }
     fun setCommentTextScale(v: Double) { p.setDouble("commentTextScale", v); set { it.copy(commentTextScale = v) } }
+    fun setPostPageTitleTextScale(v: Double) { p.setDouble("postPageTitleTextScale", v); set { it.copy(postPageTitleTextScale = v) } }
 
     /** All text sizes back to normal: the app's and the three on top of it. */
     fun resetTextScales() {
-        for (k in listOf("textScale", "titleTextScale", "postTextScale", "commentTextScale")) p.remove(k)
-        set { it.copy(textScale = 1.0, titleTextScale = 1.0, postTextScale = 1.0, commentTextScale = 1.0) }
+        for (k in listOf("textScale", "titleTextScale", "postTextScale", "commentTextScale", "postPageTitleTextScale")) p.remove(k)
+        set { it.copy(textScale = 1.0, titleTextScale = 1.0, postTextScale = 1.0, commentTextScale = 1.0, postPageTitleTextScale = 1.0) }
     }
     fun setAutoplayMedia(v: Boolean) { p.setBool("autoplayMedia", v); set { it.copy(autoplayMedia = v) } }
 
