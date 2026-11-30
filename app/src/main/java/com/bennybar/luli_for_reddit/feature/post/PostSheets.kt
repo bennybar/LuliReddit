@@ -245,9 +245,13 @@ private fun <T> ComposeSheet(
     done: (T?) -> Unit,
 ) {
     val scope = rememberCoroutineScope()
+    // Opened by Quote with no draft before it: the quote as it was put in. Left as it is,
+    // closing asks nothing and keeps no draft (#363).
+    var quoteOnly by remember { mutableStateOf<String?>(null) }
     var value by remember {
         val saved = initialText ?: draftKey?.let { app.drafts.get(it) } ?: ""
         val t = if (quote.isNullOrEmpty()) saved else withQuote(saved, quote).also { q -> draftKey?.let { app.drafts.save(it, q, draftInfo) } }
+        if (!quote.isNullOrEmpty() && saved.isBlank()) quoteOnly = t
         mutableStateOf(TextFieldValue(t, TextRange(t.length)))
     }
     var busy by remember { mutableStateOf(false) }
@@ -258,8 +262,9 @@ private fun <T> ComposeSheet(
     // Something would be lost by closing: an edit's changes, or a reply's text or
     // attachment (the text is kept as a draft, but closing asks what to do with it).
     // While sending, closing only hides the sheet: the send still completes.
+    val untouchedQuote = quoteOnly != null && value.text == quoteOnly && media == null
     val guarded by rememberUpdatedState(
-        !busy && if (draftKey == null) value.text != (initialText ?: "") else value.text.isNotBlank() || media != null,
+        !busy && !untouchedQuote && if (draftKey == null) value.text != (initialText ?: "") else value.text.isNotBlank() || media != null,
     )
     var confirming by remember { mutableStateOf(false) }
     // Set once the user chose to close: the sheet may then hide.
@@ -328,7 +333,15 @@ private fun <T> ComposeSheet(
 
     if (dismissed) return
     ModalBottomSheet(
-        onDismissRequest = { if (busy) dismissed = true else done(null) },
+        onDismissRequest = {
+            if (busy) {
+                dismissed = true
+            } else {
+                // Closed with only the untouched quote: no draft left behind (#363).
+                if (untouchedQuote) draftKey?.let { app.drafts.clear(it) }
+                done(null)
+            }
+        },
         sheetState = sheet,
         // Back asks first too (the handler below).
         properties = ModalBottomSheetProperties(shouldDismissOnBackPress = !guarded),

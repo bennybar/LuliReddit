@@ -57,7 +57,8 @@ private struct SelectableText: UIViewRepresentable {
             guard let onQuote, range.length > 0 else { return nil }
             let selected = (textView.text as NSString).substring(with: range)
             let quote = UIAction(title: "Quote", image: UIImage(systemName: "text.quote")) { _ in onQuote(selected) }
-            return UIMenu(children: suggestedActions + [quote])
+            // First, before Copy and the rest (#363): it's what this sheet is opened for.
+            return UIMenu(children: [quote] + suggestedActions)
         }
     }
 
@@ -105,7 +106,14 @@ private struct SelectableText: UIViewRepresentable {
     }
     // Quote (#337): into the draft first, so the composer opens with it.
     let draftKey = "reply_\(parentFullname)"
-    if let quote, !quote.isEmpty { app.drafts.save(draftKey, withQuote(app.drafts.get(draftKey), quote), info: info) }
+    // Only the quote, with no draft before it: closing without typing just drops it (#363).
+    var quoteOnly: String?
+    if let quote, !quote.isEmpty {
+        let before = app.drafts.get(draftKey)
+        let quoted = withQuote(before, quote)
+        app.drafts.save(draftKey, quoted, info: info)
+        if before?.isBlank ?? true { quoteOnly = quoted }
+    }
     return await presentComposer(
         title: replyingTo.map { "Reply to u/\($0)" } ?? "Reply",
         submitLabel: "Reply",
@@ -113,7 +121,8 @@ private struct SelectableText: UIViewRepresentable {
         limit: TextLimit.comment,
         draftKey: draftKey,
         draftInfo: info,
-        initialText: nil
+        initialText: nil,
+        quoteOnly: quoteOnly
     ) { text, media in
         let repo = app.repository
         guard let media else { return try await repo.reply(parentFullname, text: text, depth: parentDepth + 1) }
@@ -162,6 +171,7 @@ private struct SelectableText: UIViewRepresentable {
     draftKey: String?,
     draftInfo: JsonObject?,
     initialText: String?,
+    quoteOnly: String? = nil,
     onSubmit: @escaping (String, MediaAttachment?) async throws -> T
 ) async -> T? {
     await withCheckedContinuation { continuation in
@@ -169,7 +179,7 @@ private struct SelectableText: UIViewRepresentable {
         Overlays.launch(detents: [.large]) { done in
             ComposeSheet(
                 title: title, submitLabel: submitLabel, allowAttachments: allowAttachments, limit: limit,
-                draftKey: draftKey, draftInfo: draftInfo, initialText: initialText,
+                draftKey: draftKey, draftInfo: draftInfo, initialText: initialText, quoteOnly: quoteOnly,
                 onSubmit: onSubmit, result: result, close: done
             )
         }
@@ -186,6 +196,9 @@ private struct ComposeSheet<T>: View {
     let draftKey: String?
     let draftInfo: JsonObject?
     let initialText: String?
+    /// Opened by Quote with no draft before it: the quote as it was put in. Left as it is,
+    /// closing needs no question and keeps no draft (#363).
+    let quoteOnly: String?
     let onSubmit: (String, MediaAttachment?) async throws -> T
     let result: ComposerResult<T>
     let close: () -> Void
@@ -205,8 +218,12 @@ private struct ComposeSheet<T>: View {
     /// Something would be lost by closing: an edit's changes, or a reply's text or
     /// attachment (the text is kept as a draft, but closing asks what to do with it).
     private var dirty: Bool {
-        draftKey == nil ? text != (initialText ?? "") : !text.isBlank || media != nil
+        if media == nil, untouchedQuote { return false }
+        return draftKey == nil ? text != (initialText ?? "") : !text.isBlank || media != nil
     }
+
+    /// Only the quote Quote put in, nothing typed: nothing to keep.
+    private var untouchedQuote: Bool { quoteOnly != nil && text == quoteOnly }
 
     var body: some View {
         NavigationStack {
@@ -298,7 +315,11 @@ private struct ComposeSheet<T>: View {
         }
         .onDisappear {
             // Swiped away with nothing being sent: that's the answer.
-            if result.sending { result.dismissed = true } else { result.finish(nil) }
+            if result.sending { result.dismissed = true } else {
+                // Closed with only the untouched quote: no draft left behind (#363).
+                if untouchedQuote, media == nil, let draftKey { app.drafts.clear(draftKey) }
+                result.finish(nil)
+            }
         }
     }
 

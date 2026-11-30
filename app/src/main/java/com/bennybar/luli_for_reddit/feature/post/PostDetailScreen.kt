@@ -136,6 +136,7 @@ import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
@@ -2023,9 +2024,11 @@ private fun CommentActionsRow(c: Comment, isOwn: Boolean, actions: ThreadActions
 @OptIn(ExperimentalMaterial3Api::class)
 private fun showSelectText(body: String, onQuote: ((String) -> Unit)? = null) {
     Overlays.launch { done ->
-        ModalBottomSheet(onDismissRequest = done) {
+        // Full height inside, so it opens half way up and drags up to the whole screen (#363);
+        // before, it was only as tall as the comment, a thin strip with the menu over it.
+        ModalBottomSheet(onDismissRequest = done, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = false)) {
             Column(
-                Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).navigationBarsPadding()
+                Modifier.fillMaxWidth().fillMaxHeight().verticalScroll(rememberScrollState()).navigationBarsPadding()
                     .padding(start = 20.dp, end = 20.dp, bottom = 24.dp),
             ) {
                 Text("Select text", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
