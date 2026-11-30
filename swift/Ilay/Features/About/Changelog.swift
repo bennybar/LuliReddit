@@ -12,6 +12,12 @@ struct Release: Identifiable {
 /// 2.0 (the native app, with Reddit Home). Add the new release at the top
 /// with every release.
 let CHANGELOG = [
+    Release(version: "2.0.135", date: "Nov 30, 2026", highlights: [
+        "Posts: the community name is shown once; as you scroll, it and its icon move up from above the title into the top bar (#348)",
+        "Pulling to refresh no longer folds the floating button (#346)",
+        "Side bar: its list fades under the status bar like the feeds (#347)",
+        "Comment corner roundness moved to Appearance › Comments, beside the sample thread (#349); the \"Default\" post style is now called \"Classic\" (#350)",
+    ]),
     Release(version: "2.0.134", date: "Nov 30, 2026", highlights: [
         "Home no longer opens a big gap under its title after you visit a profile",
         "Your profile (Home's ⋯) switches to the Profile tab instead of opening a second copy of it",

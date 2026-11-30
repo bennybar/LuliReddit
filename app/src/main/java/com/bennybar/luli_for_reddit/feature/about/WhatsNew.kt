@@ -47,6 +47,18 @@ class Release(val version: String, val date: String, val highlights: List<String
  */
 val CHANGELOG = listOf(
     Release(
+        "2.0.135", "Nov 30, 2026",
+        listOf(
+            "Posts: the community name is shown once; as you scroll, it and its icon move up from above the title into the top bar (#348)",
+            "Pulling to refresh no longer folds the floating button (#346)",
+            "Side bar: content fades under the status bar like the feeds, and its dividers are the same light grey as the tab bars (#347)",
+            "Appearance: choice chips match the app's filter chips (fonts with ✓, styles with their icons) and selections use the light accent again (#351)",
+            "Comment corner roundness moved to the Comments section, beside the preview (#349); the \"Default\" post style is now called \"Classic\" (#350)",
+            "Monochrome theme: the tick in on/off switches is visible again (#352)",
+            "Calm comments: the search and new-reply highlight fills the whole card (#353)",
+        ),
+    ),
+    Release(
         "2.0.134", "Nov 30, 2026",
         listOf(
             "Inbox in Profile: the envelope now shows Inbox right in the Profile tab, and a person icon brings your profile back (no page on top)",
