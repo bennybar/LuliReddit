@@ -889,7 +889,7 @@ fun SettingsList(
             onClick = ::showExploreSections,
         )
         switch(
-            "Inbox in Profile", "An envelope at the top of Profile opens Inbox, instead of Inbox being a tab",
+            "Inbox in Profile", "An envelope at the top of Profile shows Inbox right there, instead of Inbox being a tab",
             Icons.Rounded.MailOutline, s.inboxInProfile, ctrl::setInboxInProfile,
         )
         switch(

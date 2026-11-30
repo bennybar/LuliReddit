@@ -58,6 +58,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -120,9 +122,25 @@ internal fun ProfileTab(selected: Boolean = true) {
     val settings by app.settings.state.collectAsStateWithLifecycle()
     val expandable = settings.topBarMode != TopBarMode.FULL
     val signedOut = anonymous || username.isEmpty()
+    // Settings › Inbox in Profile: the envelope shows Inbox right here in place of your
+    // profile (no page on top), its person icon brings the profile back; so does
+    // re-tapping the Profile tab or Home's "Your profile". Each keeps its state meanwhile.
+    var showInbox by rememberSaveable { mutableStateOf(false) }
+    val panes = rememberSaveableStateHolder()
+    val profileReselect by app.feed.tabReselect(3).collectAsStateWithLifecycle()
+    val initialReselect = remember { profileReselect }
+    LaunchedEffect(profileReselect) { if (profileReselect != initialReselect) showInbox = false }
+    if (showInbox && settings.inboxInProfile && !signedOut) {
+        panes.SaveableStateProvider("inbox") {
+            com.bennybar.luli_for_reddit.feature.inbox.InboxScreen(reselect = 0, selected = selected, onShowProfile = { showInbox = false })
+        }
+        return
+    }
+    val openInbox = { showInbox = true }
     // Expandable, Medium or Tall: your profile with the community page's header (#293), your
     // banner under the status bar and your name in place of the "Profile" title.
     val bannerHeader = !signedOut && expandable && settings.headerHeight != HeaderHeight.FOLDED
+    panes.SaveableStateProvider("profile") {
     Column(
         Modifier.fillMaxSize()
             .then(if (bannerHeader) Modifier else Modifier.statusBarsPadding())
@@ -144,7 +162,7 @@ internal fun ProfileTab(selected: Boolean = true) {
                 if (signedOut) {
                     if (!sideBar) SettingsButton()
                 } else {
-                    if (settings.inboxInProfile) InboxButton()
+                    if (settings.inboxInProfile) InboxButton(openInbox)
                     YourStuffMenu()
                 }
             }
@@ -152,7 +170,7 @@ internal fun ProfileTab(selected: Boolean = true) {
             collapsing, "Profile", hasNavigation = sideBar, underStatusBar = false,
             navigation = { SideBarButton() },
         ) {
-            if (!signedOut && settings.inboxInProfile) InboxButton()
+            if (!signedOut && settings.inboxInProfile) InboxButton(openInbox)
             // As the other tabs' (#228): your own posts, or Reddit signed out.
             IconButton(onClick = { nav.push(if (signedOut) Route.Search() else Route.Search(query = "author:$username")) }, modifier = searchSource) {
                 Icon(SearchIcon, if (signedOut) "Search Reddit" else "Search your posts")
@@ -192,7 +210,7 @@ internal fun ProfileTab(selected: Boolean = true) {
                     bannerBar = if (!bannerHeader) null else BannerBar(
                         leading = if (sideBar) ({ SideBarButton() }) else null,
                         actions = {
-                            if (settings.inboxInProfile) InboxButton()
+                            if (settings.inboxInProfile) InboxButton(openInbox)
                             IconButton(onClick = { nav.push(Route.Search(query = "author:$username")) }, modifier = searchSource) {
                                 Icon(SearchIcon, "Search your posts")
                             }
@@ -203,14 +221,14 @@ internal fun ProfileTab(selected: Boolean = true) {
             }
         }
     }
+    }
 }
 
-/** Settings › Inbox in Profile: the envelope opening Inbox, with its unread count. */
+/** Settings › Inbox in Profile: the envelope showing Inbox in the tab, with its unread count. */
 @Composable
-private fun InboxButton() {
-    val nav = LocalNavigator.current
+private fun InboxButton(onClick: () -> Unit) {
     val unread by app.inbox.unreadCount.collectAsStateWithLifecycle()
-    IconButton(onClick = { nav.push(Route.Inbox) }) {
+    IconButton(onClick = onClick) {
         BadgedBox(badge = { if (unread > 0) Badge { Text(if (unread > 99) "99+" else "$unread") } }) {
             Icon(Icons.Rounded.MailOutline, "Inbox")
         }
