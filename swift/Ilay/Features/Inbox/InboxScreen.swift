@@ -188,7 +188,8 @@ private struct InboxScrolling: ViewModifier {
                 // Only a scroll that ended: a list settling as it appears says nothing.
                 if phase == .idle, old != .idle { topId = ids.first(where: visible.ids.contains) }
             }
-            .onScrollGeometryChange(for: CGFloat.self) { $0.contentOffset.y } action: { old, new in
+            // Pulled past the top (pull to refresh) counts as the top: not a scroll (#346).
+            .onScrollGeometryChange(for: CGFloat.self) { max($0.contentOffset.y, -$0.contentInsets.top) } action: { old, new in
                 fab.onScroll(available: old - new, userInput: tracking)
             }
             .task {

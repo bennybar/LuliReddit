@@ -54,6 +54,12 @@ class FabScroll(private val threshold: Float) : NestedScrollConnection {
     private var travel = 0f
 
     override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+        // Pulling a pull to refresh's indicator out or back isn't scrolling the list (#346):
+        // pushing it back up used to fold the button, and pulling it down open it again.
+        if (com.bennybar.luli_for_reddit.ui.PullToRefreshActivity.pulling) {
+            travel = 0f
+            return Offset.Zero
+        }
         if (source == NestedScrollSource.UserInput && available.y != 0f) {
             if ((available.y < 0f) != (travel < 0f)) travel = 0f
             travel += available.y

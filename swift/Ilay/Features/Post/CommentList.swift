@@ -720,7 +720,7 @@ final class CommentListController: UIViewController, UICollectionViewDelegate {
     func scrollViewDidEndDecelerating(_ scrollView: UIScrollView) { fabScroll?.userScrolling = false }
 
     func scrollViewDidScroll(_ scrollView: UIScrollView) {
-        let y = scrollView.contentOffset.y
+        let y = FabScroll.offset(scrollView)
         fabScroll?.onScroll(available: lastContentOffset - y, userInput: scrollView.isTracking)
         lastContentOffset = y
     }

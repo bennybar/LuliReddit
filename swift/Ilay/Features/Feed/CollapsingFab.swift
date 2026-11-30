@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 /// Whether a `CollapsingFab` shows its label: it folds as the finger scrolls down and opens on
 /// the way up (#62), once the finger has gone 48pt that way, not on the first nudge (#177).
@@ -8,6 +9,12 @@ import SwiftUI
     var userScrolling = false
     /// How far the finger has scrolled since it last turned around (negative: down).
     @ObservationIgnored private var travel: CGFloat = 0
+
+    /// A list's offset for `onScroll`: pulled past its top (pull to refresh) counts as the
+    /// top, so pulling the refresh control out or letting it go back isn't a scroll (#346).
+    static func offset(_ scrollView: UIScrollView) -> CGFloat {
+        max(scrollView.contentOffset.y, -scrollView.adjustedContentInset.top)
+    }
 
     /// `available`: how far the content moved down this step (negative: scrolled down).
     /// Only a finger counts, not a fling.

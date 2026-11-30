@@ -759,7 +759,7 @@ private enum FeedItem: Hashable {
     func scrollViewWillBeginDragging(_ scrollView: UIScrollView) {
         // A new scroll starting near the end asks again (retrying a failed page).
         loadMoreIfNearEnd()
-        lastContentOffset = scrollView.contentOffset.y
+        lastContentOffset = FabScroll.offset(scrollView)
         model.controller.userScrolled()
     }
 
@@ -773,7 +773,7 @@ private enum FeedItem: Hashable {
 
     func scrollViewDidScroll(_ scrollView: UIScrollView) {
         guard let fab = model.fabScroll else { return }
-        let y = scrollView.contentOffset.y
+        let y = FabScroll.offset(scrollView)
         fab.onScroll(available: lastContentOffset - y, userInput: scrollView.isTracking)
         lastContentOffset = y
     }
