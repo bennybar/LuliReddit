@@ -60,6 +60,10 @@ class SettingsStore(private val p: Prefs) {
             swipeCommentEnd = SwipeAction.parse(p.getString("swipeCommentEnd"), SwipeAction.DOWNVOTE),
             seedColor = p.getLong("seedColor")?.and(0xFFFFFFFFL) ?: d.seedColor,
             customSeedColor = p.getLong("customSeedColor")?.and(0xFFFFFFFFL),
+            separateDarkColors = b("separateDarkColors", d.separateDarkColors),
+            darkUseDynamicColor = b("darkUseDynamicColor", d.darkUseDynamicColor),
+            darkPaletteStyle = idx(PaletteStyle.entries.toTypedArray(), "darkPaletteStyle", d.darkPaletteStyle),
+            darkSeedColor = p.getLong("darkSeedColor")?.and(0xFFFFFFFFL) ?: d.darkSeedColor,
             blurNsfw = b("blurNsfw", d.blurNsfw),
             defaultSort = idx(PostSort.entries.toTypedArray(), "defaultSort", d.defaultSort),
             subredditSorts = p.getStringList("subredditSorts").orEmpty().mapNotNull { row ->
@@ -189,6 +193,29 @@ class SettingsStore(private val p: Prefs) {
         p.setLong("customSeedColor", argb)
         set { it.copy(customSeedColor = argb) }
         setSeedColor(argb)
+    }
+    /**
+     * "Different colours in dark mode" (#356). Turned on the first time, dark mode starts
+     * from the current colours, so nothing changes until one is picked for it.
+     */
+    fun setSeparateDarkColors(v: Boolean) {
+        if (v && p.getLong("darkSeedColor") == null) {
+            val s = value
+            setDarkUseDynamicColor(s.useDynamicColor)
+            setDarkPaletteStyle(s.paletteStyle)
+            setDarkSeedColor(s.seedColor)
+        }
+        p.setBool("separateDarkColors", v)
+        set { it.copy(separateDarkColors = v) }
+    }
+    fun setDarkUseDynamicColor(v: Boolean) { p.setBool("darkUseDynamicColor", v); set { it.copy(darkUseDynamicColor = v) } }
+    fun setDarkPaletteStyle(v: PaletteStyle) { p.setInt("darkPaletteStyle", v.ordinal); set { it.copy(darkPaletteStyle = v) } }
+    fun setDarkSeedColor(argb: Long) { p.setLong("darkSeedColor", argb); set { it.copy(darkSeedColor = argb) } }
+    /** A Custom colour for dark mode: kept on the same Custom swatch as light mode's. */
+    fun setDarkCustomSeedColor(argb: Long) {
+        p.setLong("customSeedColor", argb)
+        set { it.copy(customSeedColor = argb) }
+        setDarkSeedColor(argb)
     }
     fun setBlurNsfw(v: Boolean) { p.setBool("blurNsfw", v); set { it.copy(blurNsfw = v) } }
     fun setDefaultSort(v: PostSort) { p.setInt("defaultSort", v.ordinal); set { it.copy(defaultSort = v) } }

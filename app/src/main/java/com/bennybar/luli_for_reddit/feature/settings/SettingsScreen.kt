@@ -765,7 +765,7 @@ fun SettingsList(
         // Light / dark, AMOLED, wallpaper colours, the accent and the palette style (#114):
         // the Theme & colours page's controls.
         add(Entry("d:sub-colour", null) { previewable("d:sub-colour", "Colour") })
-        add(Entry("x:themeColors", "Theme & colours ${themeSummary(s)} dark light AMOLED black accent color colour wallpaper dynamic palette style hex mode") {
+        add(Entry("x:themeColors", "Theme & colours ${themeSummary(s)} dark light AMOLED black accent color colour wallpaper dynamic palette style hex mode different colours in dark mode separate dark theme monochrome") {
             ThemeColorsContent(showPreview = false)
         })
         add(Entry("d:sub-text", null) { previewable("d:sub-text", "Text") })

@@ -47,6 +47,7 @@ import com.bennybar.luli_for_reddit.R
 import com.bennybar.luli_for_reddit.settings.AppFont
 import com.bennybar.luli_for_reddit.settings.Settings
 import com.bennybar.luli_for_reddit.settings.ThemeMode
+import com.bennybar.luli_for_reddit.settings.colorChoice
 import com.materialkolor.hct.Hct
 import com.materialkolor.scheme.DynamicScheme
 import com.materialkolor.scheme.SchemeTonalSpot
@@ -266,18 +267,20 @@ object AppTheme {
 @Composable
 fun rememberColorScheme(settings: Settings, dark: Boolean): ColorScheme {
     val context = LocalContext.current
-    val style = settings.paletteStyle
-    return remember(settings.useDynamicColor, settings.seedColor, style, settings.amoled, dark) {
+    // Light and dark mode can each have their own colours (#356).
+    val choice = settings.colorChoice(dark)
+    val style = choice.paletteStyle
+    return remember(choice, settings.amoled, dark) {
         // Another palette style from the wallpaper: its main colour, through that style.
-        val wallpaper = if (settings.useDynamicColor && style != PaletteStyle.TONAL_SPOT) {
+        val wallpaper = if (choice.useDynamicColor && style != PaletteStyle.TONAL_SPOT) {
             runCatching { WallpaperManager.getInstance(context).getWallpaperColors(WallpaperManager.FLAG_SYSTEM)?.primaryColor?.toArgb() }.getOrNull()
         } else null
         var scheme = when {
             wallpaper != null -> AppTheme.fromSeed(Color(wallpaper), dark, style)
-            settings.useDynamicColor && Build.VERSION.SDK_INT >= 31 ->
+            choice.useDynamicColor && Build.VERSION.SDK_INT >= 31 ->
                 if (dark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
-            settings.seedColor == Settings.DEFAULT_SEED && style == PaletteStyle.TONAL_SPOT -> if (dark) AppTheme.bloomDark else AppTheme.bloomLight
-            else -> AppTheme.fromSeed(Color(settings.seedColor.toInt()), dark, style)
+            choice.seedColor == Settings.DEFAULT_SEED && style == PaletteStyle.TONAL_SPOT -> if (dark) AppTheme.bloomDark else AppTheme.bloomLight
+            else -> AppTheme.fromSeed(Color(choice.seedColor.toInt()), dark, style)
         }
         if (dark && settings.amoled) {
             // True-black background with slightly lifted containers so

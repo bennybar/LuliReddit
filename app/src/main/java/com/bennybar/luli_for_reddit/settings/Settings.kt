@@ -268,6 +268,11 @@ data class Settings(
     val swipeCommentEnd: SwipeAction = SwipeAction.DOWNVOTE,
     val seedColor: Long = DEFAULT_SEED, // ARGB
     val customSeedColor: Long? = null, // ARGB: the last colour picked with "Custom" (#84), kept for its swatch
+    // Dark mode's own colours (#356). Off: the colours above apply in both modes, as before.
+    val separateDarkColors: Boolean = false,
+    val darkUseDynamicColor: Boolean = false,
+    val darkPaletteStyle: PaletteStyle = PaletteStyle.TONAL_SPOT,
+    val darkSeedColor: Long = DEFAULT_SEED, // ARGB
     val blurNsfw: Boolean = true,
     val defaultSort: PostSort = PostSort.BEST,
     val subredditSorts: Map<String, SubredditSort> = emptyMap(), // by lowercase name; overrides defaultSort there
@@ -379,6 +384,17 @@ data class Settings(
         const val DEFAULT_SEED: Long = 0xFF6750A4
     }
 }
+
+/** The colour choices that make a scheme: wallpaper colours or an accent, through a palette style. */
+data class ColorChoice(val useDynamicColor: Boolean, val seedColor: Long, val paletteStyle: PaletteStyle)
+
+/**
+ * The colours in effect in light or [dark] mode (#356): dark mode's own set when
+ * "Different colours in dark mode" is on; otherwise one set for both, as before.
+ */
+fun Settings.colorChoice(dark: Boolean): ColorChoice =
+    if (dark && separateDarkColors) ColorChoice(darkUseDynamicColor, darkSeedColor, darkPaletteStyle)
+    else ColorChoice(useDynamicColor, seedColor, paletteStyle)
 
 /** Calm comment rows instead of cards. */
 val Settings.calmComments: Boolean

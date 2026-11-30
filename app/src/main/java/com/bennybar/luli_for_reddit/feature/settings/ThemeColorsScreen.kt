@@ -31,6 +31,7 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.ArrowUpward
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Colorize
+import androidx.compose.material.icons.rounded.Contrast
 import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.Wallpaper
 import androidx.compose.material3.Button
@@ -69,9 +70,11 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.bennybar.luli_for_reddit.app
 import com.bennybar.luli_for_reddit.nav.LocalNavigator
+import com.bennybar.luli_for_reddit.settings.ColorChoice
 import com.bennybar.luli_for_reddit.settings.PaletteStyle
 import com.bennybar.luli_for_reddit.settings.Settings
 import com.bennybar.luli_for_reddit.settings.ThemeMode
+import com.bennybar.luli_for_reddit.settings.colorChoice
 import com.bennybar.luli_for_reddit.ui.theme.AppTheme
 import com.bennybar.luli_for_reddit.ui.theme.isAppInDarkTheme
 import kotlinx.coroutines.launch
@@ -128,7 +131,17 @@ fun ThemeColorsContent(showPreview: Boolean = true) {
     val wallpaper = remember {
         runCatching { WallpaperManager.getInstance(context).getWallpaperColors(WallpaperManager.FLAG_SYSTEM)?.primaryColor?.toArgb() }.getOrNull()
     }
-    val seed = if (s.useDynamicColor && wallpaper != null) wallpaper.toLong() and 0xFFFFFFFFL else s.seedColor
+    // "Different colours in dark mode" (#356): which mode's colours the controls below pick,
+    // shown in that mode's own swatches. Starts on the mode the app is in now.
+    var editingDark by remember { mutableStateOf(dark) }
+    val darkSet = s.separateDarkColors && editingDark
+    val choice = s.colorChoice(darkSet)
+    val swatchDark = if (s.separateDarkColors) editingDark else dark
+    val setDynamic: (Boolean) -> Unit = if (darkSet) ctrl::setDarkUseDynamicColor else ctrl::setUseDynamicColor
+    val setSeed: (Long) -> Unit = if (darkSet) ctrl::setDarkSeedColor else ctrl::setSeedColor
+    val setCustom: (Long) -> Unit = if (darkSet) ctrl::setDarkCustomSeedColor else ctrl::setCustomSeedColor
+    val setStyle: (PaletteStyle) -> Unit = if (darkSet) ctrl::setDarkPaletteStyle else ctrl::setPaletteStyle
+    val seed = if (choice.useDynamicColor && wallpaper != null) wallpaper.toLong() and 0xFFFFFFFFL else choice.seedColor
 
     Column(Modifier.padding(horizontal = 16.dp)) {
         if (showPreview) ThemePreview()
@@ -145,25 +158,44 @@ fun ThemeColorsContent(showPreview: Boolean = true) {
             }
         }
         SwitchTile("AMOLED black", "Pure black surfaces in dark mode", Icons.Rounded.DarkMode, s.amoled, onChange = ctrl::setAmoled)
+        SwitchTile(
+            "Different colours in dark mode",
+            "Pick dark mode's colours on their own, like wallpaper colours in light and Monochrome in dark",
+            Icons.Rounded.Contrast,
+            s.separateDarkColors,
+            onChange = ctrl::setSeparateDarkColors,
+        )
+        if (s.separateDarkColors) {
+            // Which mode the accent and palette below are for.
+            SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(top = 8.dp)) {
+                listOf(false to "Light mode", true to "Dark mode").forEachIndexed { i, (isDark, label) ->
+                    SegmentedButton(
+                        selected = editingDark == isDark,
+                        onClick = { editingDark = isDark },
+                        shape = SegmentedButtonDefaults.itemShape(i, 2),
+                    ) { Text(label) }
+                }
+            }
+        }
 
-        Heading("Accent colour")
-        SwitchTile("Wallpaper colours", "Take the colours from your wallpaper", Icons.Rounded.Wallpaper, s.useDynamicColor, onChange = ctrl::setUseDynamicColor)
-        if (!s.useDynamicColor) {
+        Heading(if (!s.separateDarkColors) "Accent colour" else if (editingDark) "Dark mode accent" else "Light mode accent")
+        SwitchTile("Wallpaper colours", "Take the colours from your wallpaper", Icons.Rounded.Wallpaper, choice.useDynamicColor, onChange = setDynamic)
+        if (!choice.useDynamicColor) {
             FlowRow(
                 Modifier.fillMaxWidth().padding(top = 4.dp),
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 for (c in ACCENT_SWATCHES) {
-                    SchemeSwatch(c, dark, s.paletteStyle, selected = s.seedColor == c) { ctrl.setSeedColor(c) }
+                    SchemeSwatch(c, swatchDark, choice.paletteStyle, selected = choice.seedColor == c) { setSeed(c) }
                 }
                 // Any colour (#84): the last one picked, or a colour wheel until there is one.
-                val custom = s.customSeedColor ?: s.seedColor.takeIf { it !in ACCENT_SWATCHES }
-                val customSelected = s.seedColor !in ACCENT_SWATCHES
-                val pick: () -> Unit = { scope.launch { pickCustomColor(custom ?: s.seedColor)?.let(ctrl::setCustomSeedColor) } }
+                val custom = s.customSeedColor ?: choice.seedColor.takeIf { it !in ACCENT_SWATCHES }
+                val customSelected = choice.seedColor !in ACCENT_SWATCHES
+                val pick: () -> Unit = { scope.launch { pickCustomColor(custom ?: choice.seedColor)?.let(setCustom) } }
                 if (custom != null) {
                     Box(contentAlignment = Alignment.Center) {
-                        SchemeSwatch(custom, dark, s.paletteStyle, selected = customSelected, onClick = pick)
+                        SchemeSwatch(custom, swatchDark, choice.paletteStyle, selected = customSelected, onClick = pick)
                         if (!customSelected) Icon(Icons.Rounded.Colorize, "Custom colour", tint = Color.White)
                     }
                 } else {
@@ -173,10 +205,10 @@ fun ThemeColorsContent(showPreview: Boolean = true) {
                     ) { Icon(Icons.Rounded.Colorize, "Custom colour") }
                 }
             }
-            HexField(s.seedColor) { ctrl.setCustomSeedColor(it) }
+            HexField(choice.seedColor) { setCustom(it) }
         }
 
-        Heading("Palette style")
+        Heading(if (!s.separateDarkColors) "Palette style" else if (editingDark) "Dark mode palette style" else "Light mode palette style")
         Text(
             "How the colour spreads through the app, as in Android's own wallpaper styles.",
             style = MaterialTheme.typography.bodySmall,
@@ -186,7 +218,7 @@ fun ThemeColorsContent(showPreview: Boolean = true) {
         LazyRow(horizontalArrangement = Arrangement.spacedBy(14.dp), contentPadding = PaddingValues(bottom = 8.dp)) {
             items(PaletteStyle.entries) { style ->
                 Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.width(72.dp)) {
-                    SchemeSwatch(seed, dark, style, selected = s.paletteStyle == style) { ctrl.setPaletteStyle(style) }
+                    SchemeSwatch(seed, swatchDark, style, selected = choice.paletteStyle == style) { setStyle(style) }
                     Spacer(Modifier.height(6.dp))
                     Text(style.label, style = MaterialTheme.typography.labelMedium, maxLines = 1)
                 }
@@ -312,6 +344,9 @@ internal fun themeSummary(s: Settings): String {
         ThemeMode.LIGHT -> "Light"
         ThemeMode.DARK -> "Dark"
     }
-    val colour = if (s.useDynamicColor) "Wallpaper colours" else "#%06X".format(s.seedColor and 0xFFFFFF)
-    return "$mode · $colour · ${s.paletteStyle.label}"
+    fun colours(c: ColorChoice) =
+        "${if (c.useDynamicColor) "Wallpaper colours" else "#%06X".format(c.seedColor and 0xFFFFFF)} · ${c.paletteStyle.label}"
+    val light = colours(s.colorChoice(false))
+    // Dark mode's own colours (#356) after light mode's.
+    return if (s.separateDarkColors) "$mode · $light · Dark: ${colours(s.colorChoice(true))}" else "$mode · $light"
 }
