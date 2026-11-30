@@ -43,6 +43,7 @@ final class SettingsStore {
         s.dimReadTextOnly = b("dimReadTextOnly", s.dimReadTextOnly)
         s.dimRead = b("dimRead", s.dimRead)
         s.subredditIcons = b("subredditIcons", s.subredditIcons)
+        s.subredditIconsHidden = b("subredditIconsHidden", s.subredditIconsHidden)
         s.subredditPrefix = b("subredditPrefix", s.subredditPrefix)
         s.postAvatars = b("postAvatars", s.postAvatars)
         s.sideBarUserPrefix = b("sideBarUserPrefix", s.sideBarUserPrefix)
@@ -114,6 +115,7 @@ final class SettingsStore {
         s.titleTextScale = min(max(p.getDouble("titleTextScale") ?? s.titleTextScale, 0.8), 1.6)
         s.postTextScale = min(max(p.getDouble("postTextScale") ?? s.postTextScale, 0.8), 1.6)
         s.commentTextScale = min(max(p.getDouble("commentTextScale") ?? s.commentTextScale, 0.8), 1.6)
+        s.postPageTitleTextScale = min(max(p.getDouble("postPageTitleTextScale") ?? s.postPageTitleTextScale, 0.6), 1.4)
         s.autoplayMedia = b("autoplayMedia", s.autoplayMedia)
         s.autoplayWifiOnly = b("autoplayWifiOnly", s.autoplayWifiOnly)
         s.autoplaySound = b("autoplaySound", s.autoplaySound)
@@ -271,6 +273,7 @@ final class SettingsStore {
         }
     }
     func setSubredditIcons(_ v: Bool) { p.setBool("subredditIcons", v); set { $0.subredditIcons = v } }
+    func setSubredditIconsHidden(_ v: Bool) { p.setBool("subredditIconsHidden", v); set { $0.subredditIconsHidden = v } }
     func setSubredditPrefix(_ v: Bool) { p.setBool("subredditPrefix", v); set { $0.subredditPrefix = v } }
     func setPostAvatars(_ v: Bool) { p.setBool("postAvatars", v); set { $0.postAvatars = v } }
     func setSideBarUserPrefix(_ v: Bool) { p.setBool("sideBarUserPrefix", v); set { $0.sideBarUserPrefix = v } }
@@ -345,15 +348,17 @@ final class SettingsStore {
     func setTitleTextScale(_ v: Double) { p.setDouble("titleTextScale", v); set { $0.titleTextScale = v } }
     func setPostTextScale(_ v: Double) { p.setDouble("postTextScale", v); set { $0.postTextScale = v } }
     func setCommentTextScale(_ v: Double) { p.setDouble("commentTextScale", v); set { $0.commentTextScale = v } }
+    func setPostPageTitleTextScale(_ v: Double) { p.setDouble("postPageTitleTextScale", v); set { $0.postPageTitleTextScale = v } }
 
     /// All text sizes back to normal: the app's and the three on top of it.
     func resetTextScales() {
-        for k in ["textScale", "titleTextScale", "postTextScale", "commentTextScale"] { p.remove(k) }
+        for k in ["textScale", "titleTextScale", "postTextScale", "commentTextScale", "postPageTitleTextScale"] { p.remove(k) }
         set {
             $0.textScale = 1
             $0.titleTextScale = 1
             $0.postTextScale = 1
             $0.commentTextScale = 1
+            $0.postPageTitleTextScale = 1
         }
     }
 

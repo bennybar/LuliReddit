@@ -130,20 +130,24 @@ struct PostHeaderView: View {
 
     private var community: some View {
         HStack(spacing: 12) {
-            Button {
-                nav.openSubreddit(post.subreddit)
-            } label: {
-                LetterAvatar(name: post.subreddit, size: 40, imageUrl: model.about?.iconUrl ?? post.subredditIcon)
-                    // The poster's picture on the community's, as on the cards (#306).
-                    .overlay(alignment: .bottomTrailing) {
-                        if app.settings.value.postAvatars {
-                            PosterBadge(post: post, size: 18, pixels: Int(18 * displayScale), ring: Color(.systemBackground))
-                                .offset(x: 3, y: 3)
+            // Settings › Subreddit icons: Letter keeps the circle, Hidden drops it (#343).
+            let icons = app.settings.value
+            if !icons.subredditIconsHidden {
+                Button {
+                    nav.openSubreddit(post.subreddit)
+                } label: {
+                    LetterAvatar(name: post.subreddit, size: 40, imageUrl: icons.subredditIcons ? model.about?.iconUrl ?? post.subredditIcon : nil)
+                        // The poster's picture on the community's, as on the cards (#306).
+                        .overlay(alignment: .bottomTrailing) {
+                            if icons.postAvatars {
+                                PosterBadge(post: post, size: 18, pixels: Int(18 * displayScale), ring: Color(.systemBackground))
+                                    .offset(x: 3, y: 3)
+                            }
                         }
-                    }
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(post.subredditPrefixed)
             }
-            .buttonStyle(.plain)
-            .accessibilityLabel(post.subredditPrefixed)
             VStack(alignment: .leading, spacing: 1) {
                 Button {
                     nav.openSubreddit(post.subreddit)
@@ -578,7 +582,8 @@ private struct PostTitleText: View {
 
     var body: some View {
         Text(verbatim: title)
-            .font(.system(size: titleSize))
+            // Settings › Post page title (#342), on top of Post titles.
+            .font(.system(size: titleSize * app.settings.value.postPageTitleTextScale))
             .tracking(-0.24)
             .fixedSize(horizontal: false, vertical: true)
             .textSize(app: app.settings.value.textScale, kind: app.settings.value.titleTextScale)

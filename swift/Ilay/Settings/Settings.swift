@@ -285,6 +285,7 @@ struct Settings: Equatable, Sendable {
     var dimReadTextOnly = false // read posts: dim only title / text (images stay bright), else the whole card
     var dimRead = true // read posts dim at all (#106); off: history is still kept, nothing fades
     var subredditIcons = true // cards show the subreddit's icon (else its first letter)
+    var subredditIconsHidden = false // no community icon at all in posts' headers; the name moves left (#343)
     var subredditPrefix = true // subreddit and user names show as "r/name" and "u/name" (else just "name", #97, #289); display only
     var postAvatars = false // the poster's picture on the subreddit icon (#270): one more request per page
     var sideBarUserPrefix = true // the side bar shows your name as "u/name" (else just "name", #167)
@@ -354,6 +355,8 @@ struct Settings: Equatable, Sendable {
     var titleTextScale = 1.0
     var postTextScale = 1.0
     var commentTextScale = 1.0
+    // #342: the post page's title, on top of titleTextScale (it's drawn much bigger than a card's).
+    var postPageTitleTextScale = 1.0
     var autoplayMedia = true // autoplay videos/GIFs in feeds
     var autoplayWifiOnly = false // ...only on an unmetered network (Wi-Fi); see AutoplayMode
     var autoplaySound = false // feed videos start unmuted (#23)
