@@ -31,7 +31,7 @@ private struct DraftRow {
             place = nonBlank(json["to"].str()).map { "Message to u/\($0)" } ?? "New message"
             preview = [nonBlank(json["subject"].str()), nonBlank(json["body"].str())].compactMap { $0 }.joined(separator: " — ")
             open = .composeMessage(to: nonBlank(json["to"].str()))
-        } else if d.key == "compose_post" {
+        } else if PostDraftKey.isPost(d.key) {
             icon = "square.and.pencil"
             place = nonBlank(json["sr"].str()).map { "New post in r/\($0)" } ?? "New post"
             preview = [nonBlank(json["title"].str()), nonBlank(json["body"].str()) ?? nonBlank(json["url"].str())].compactMap { $0 }.joined(separator: " — ")

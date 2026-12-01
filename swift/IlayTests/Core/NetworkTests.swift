@@ -436,7 +436,9 @@ final class RedditRepositoryTests: XCTestCase {
             _ = try await repo(oauthItems()).submitPost("x", title: "t", kind: "self", text: "b")
             XCTFail("must throw")
         } catch {
-            XCTAssertEqual(error.localizedDescription, "Take a break")
+            // A submit keeps Reddit's code, and says it plainly (no wait in this message).
+            XCTAssertEqual((error as? SubmitError)?.code, "RATELIMIT")
+            XCTAssertEqual(error.localizedDescription, "You're posting too often: wait a few minutes and try again.")
         }
     }
 

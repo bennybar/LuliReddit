@@ -891,7 +891,8 @@ final class RedditRepository: Sendable {
         data.append(("spoiler", "\(spoiler)"))
         data.append(("sendreplies", "\(sendReplies)"))
         let res = try await client.post("/api/submit", data)
-        try throwIfErrors(res)
+        // Kept as Reddit's code too, so the composer can say it plainly and point at the field.
+        if let e = SubmitError.all(res).first { throw e }
         let id = res["json"]["data"]["id"].str()
         // Image posts are created asynchronously: Reddit answers with a
         // websocket URL, not the id. No errors means it was posted (treating it
@@ -955,13 +956,14 @@ final class RedditRepository: Sendable {
         return MediaAsset(url: location, assetId: assetId)
     }
 
-    /// Uploads a photo, GIF or video for a text post's body; returns its line for the body.
-    func uploadInlineMedia(_ bytes: Data, filename: String, mimeType: String) async throws -> String {
+    /// Uploads a photo, GIF or video for a text post's body; returns its line for the
+    /// body, its asset id and where it was uploaded (for the composer's preview).
+    func uploadInlineMedia(_ bytes: Data, filename: String, mimeType: String) async throws -> (line: String, assetId: String, url: String) {
         let asset = try await uploadMediaAsset(bytes, filename: filename, mimeType: mimeType)
         if asset.assetId.isEmpty { throw AppException("Reddit didn't take the file.") }
         // Images lease under their real format (see `uploadMediaAsset`): a GIF by its bytes.
         let type = mimeType.hasPrefix("video/") ? mimeType : MediaUpload.imageMimeType(bytes, fallback: mimeType)
-        return InlineMedia.markdown(kind: InlineMedia.kind(mimeType: type), assetId: asset.assetId)
+        return (InlineMedia.markdown(kind: InlineMedia.kind(mimeType: type), assetId: asset.assetId), asset.assetId, asset.url)
     }
 
     /// A Markdown body (with `InlineMedia` lines) as Reddit's richtext JSON, by Reddit's own converter.
@@ -1072,8 +1074,17 @@ final class RedditRepository: Sendable {
 
     // --- Gallery & video submission ---
 
-    /// Submits a gallery post from already-uploaded media ids (asset_ids).
-    func submitGalleryPost(_ subreddit: String, title: String, mediaIds: [String], text: String = "", nsfw: Bool = false, spoiler: Bool = false, sendReplies: Bool = true, flair: Flair? = nil) async throws {
+    /// One gallery image: its uploaded asset id, caption and optional link.
+    struct GalleryItem: Sendable {
+        var mediaId: String
+        var caption = ""
+        var link = ""
+    }
+
+    /// Submits a gallery post from already-uploaded media (asset_ids). Returns the new
+    /// post's id when Reddit sends it.
+    @discardableResult
+    func submitGalleryPost(_ subreddit: String, title: String, items: [GalleryItem], text: String = "", nsfw: Bool = false, spoiler: Bool = false, oc: Bool = false, sendReplies: Bool = true, flair: Flair? = nil) async throws -> String? {
         var body: JsonObject = [
             "sr": .string(subreddit),
             "submit_type": "subreddit",
@@ -1084,7 +1095,7 @@ final class RedditRepository: Sendable {
             "spoiler": .bool(spoiler),
             "nsfw": .bool(nsfw),
             "kind": "self",
-            "original_content": false,
+            "original_content": .bool(oc),
             "post_to_twitter": false,
             "sendreplies": .bool(sendReplies),
             "validate_on_submit": true,
@@ -1093,8 +1104,10 @@ final class RedditRepository: Sendable {
             body["flair_id"] = .string(flair.id)
             body["flair_text"] = .string(flair.text)
         }
-        body["items"] = .array(mediaIds.map { ["caption": "", "outbound_url": "", "media_id": .string($0)] })
-        try throwIfErrors(try await client.postJson("/api/submit_gallery_post.json", body.encoded()))
+        body["items"] = .array(items.map { ["caption": .string($0.caption), "outbound_url": .string($0.link), "media_id": .string($0.mediaId)] })
+        let res = try await client.postJson("/api/submit_gallery_post.json", body.encoded())
+        if let e = SubmitError.all(res).first { throw e }
+        return newPostId(res)
     }
 
     /// Submits a video (or video-gif) post from S3 urls returned by [uploadMediaAsset].
@@ -1112,7 +1125,7 @@ final class RedditRepository: Sendable {
         data.append(("spoiler", "\(spoiler)"))
         data.append(("sendreplies", "\(sendReplies)"))
         let res = try await client.post("/api/submit", data)
-        try throwIfErrors(res)
+        if let e = SubmitError.all(res).first { throw e }
         return res["json"]["data"]["id"].str() ?? ""
     }
 
