@@ -122,6 +122,8 @@ class InlineVideoPool(private val context: Context) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Long>?) = size > 64
     }
     private var activeUrl: String? = null
+    // The address actually playing: a fallback of [activeUrl]'s when Reddit refused it (#371).
+    private var activeSrc: String? = null
     private var foreground = true
 
     /** A full-screen viewer is open over the feed (it stays composed beneath). */
@@ -182,6 +184,9 @@ class InlineVideoPool(private val context: Context) {
 
             override fun onPlayerError(error: PlaybackException) {
                 Analytics.mediaError(p.currentMediaItem?.localConfiguration?.uri?.host, "video")
+                // Reddit refused this address (#371): its next one for the same video.
+                val url = activeUrl ?: return
+                VideoFallbacks.next(url, activeSrc ?: url)?.let { start(p, it, url) }
             }
         })
         player = p
@@ -273,6 +278,7 @@ class InlineVideoPool(private val context: Context) {
     }
 
     private fun start(pl: ExoPlayer, src: String, url: String) {
+        activeSrc = src
         pl.setMediaItem(mediaItemFor(src), positions[url] ?: 0L)
         pl.prepare()
         pl.playWhenReady = foreground && !covered

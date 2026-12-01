@@ -95,7 +95,12 @@ import com.bennybar.luli_for_reddit.nav.ViewerStack
  * Reddit's mp4 copy of the embed (e.g. RedGifs), whose own URL is a web page.
  */
 fun postVideoUrl(p: Post): String {
-    (p.hlsUrl ?: p.fallbackVideoUrl)?.let { return it }
+    (p.hlsUrl ?: p.fallbackVideoUrl)?.let { primary ->
+        // Reddit gives each video several addresses; the players try the others when
+        // this one won't play (#371: an HLS playlist answering 403).
+        VideoFallbacks.remember(primary, listOfNotNull(p.dashUrl, p.fallbackVideoUrl))
+        return primary
+    }
     val direct = resolveVideoUrl(p.url)
     val uri = runCatching { Uri.parse(direct) }.getOrNull()
     if (uri != null && isVideoUrl(uri)) return direct
