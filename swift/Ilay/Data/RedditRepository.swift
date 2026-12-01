@@ -936,7 +936,8 @@ final class RedditRepository: Sendable {
         // Images lease under their real format, without a filepath (#296, see MediaUpload).
         let type = mimeType.hasPrefix("video/") ? mimeType : MediaUpload.imageMimeType(bytes, fallback: mimeType)
         let name = MediaUpload.fileName(filename, mimeType: type)
-        let lease = try await client.post("/api/media/asset.json", MediaUpload.leaseParams(name, mimeType: type))
+        // The API host: the website's /api/media/asset.json refuses the website session (403).
+        let lease = try await client.postApi("/api/media/asset.json", MediaUpload.leaseParams(name, mimeType: type))
         let args = MediaUpload.uploadForm(lease)
         guard let action = args["action"].str() else { throw AppException("Could not get an upload lease.") }
         var form = MultipartForm()
@@ -968,7 +969,8 @@ final class RedditRepository: Sendable {
 
     /// A Markdown body (with `InlineMedia` lines) as Reddit's richtext JSON, by Reddit's own converter.
     func richtextJson(_ markdown: String) async throws -> String {
-        let res = try await client.post("/api/convert_rte_body_format", InlineMedia.convertParams(markdown))
+        // The API host: www.reddit.com has no such endpoint (404) for the website session.
+        let res = try await client.postApi("/api/convert_rte_body_format", InlineMedia.convertParams(markdown))
         guard let output = res["output"], output["document"].arr() != nil else { throw AppException("Reddit couldn't read the post's text.") }
         return output.encoded()
     }

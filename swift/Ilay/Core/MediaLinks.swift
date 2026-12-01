@@ -67,7 +67,8 @@ func giphyUrl(_ ref: String) -> String? {
 }
 
 /// An uploaded image / picker GIF in a body: `![gif](giphy|id|downsized)` / `![img](id)`; its URL is in `media_metadata`.
-private let mediaRefRe = Re(#"!\[[^\]]*]\(([^)\s]+)\)"#)
+/// A caption may follow the id (`![img](id "caption")`, as the composer writes inline photos).
+private let mediaRefRe = Re(#"!\[[^\]]*]\(([^)\s]+)(?:\s+"[^"]*")?\)"#)
 
 private let gifvRe = Re(#"\.gifv"#, ignoreCase: true)
 
@@ -119,6 +120,9 @@ func bodySegments(_ body: String, _ media: [String: String], _ maxMedia: Int) ->
     var text = ""
     var seen = Set<String>()
     var count = 0
+    // An uploaded ref's URL is media even without a file extension (a composer
+    // upload's S3 address in the post preview).
+    let uploaded = Set(media.values)
     func flush() {
         // Only surrounding blank lines go: leading spaces are markdown (an
         // indented code block's first line).
@@ -133,6 +137,12 @@ func bodySegments(_ body: String, _ media: [String: String], _ maxMedia: Int) ->
     for para in paragraphRe.split(expanded) {
         let p = para.trimmed
         if p.isEmpty { continue }
+        // A ref's own paragraph: its URL as is (a local copy's file URL in the post preview).
+        if uploaded.contains(p), let u = URL(string: p), count < maxMedia {
+            flush()
+            addMedia(u)
+            continue
+        }
         let loneUri = loneLink(p).flatMap { URL(string: $0) }.flatMap { $0.scheme != nil && isMediaUrl($0) ? $0 : nil }
         if let loneUri, count < maxMedia {
             flush()

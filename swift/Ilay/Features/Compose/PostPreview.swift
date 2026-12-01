@@ -26,9 +26,10 @@ struct PostPreview: View {
                     let body = draft.body.trimmed
                     if !body.isEmpty {
                         VStack(alignment: .leading, spacing: 8) {
-                            ForEach(Array(bodySegments(body, draft.inlineUrls, CommentBody.maxPostMedia).enumerated()), id: \.offset) { _, segment in
+                            let media = draft.previewMedia
+                            ForEach(Array(bodySegments(body, media, CommentBody.maxPostMedia).enumerated()), id: \.offset) { _, segment in
                                 switch segment {
-                                case .text(let markdown): RedditMarkdown(text: markdown, media: draft.inlineUrls)
+                                case .text(let markdown): RedditMarkdown(text: markdown, media: media)
                                 case .media(let uri): CommentMediaView(uri: uri)
                                 }
                             }

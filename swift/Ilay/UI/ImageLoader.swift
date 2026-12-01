@@ -84,7 +84,8 @@ final class ImageLoader: @unchecked Sendable {
             guard !Task.isCancelled else { return nil }
             guard let image else {
                 // Not an image after all (an error page served as 200): don't keep it.
-                try? FileManager.default.removeItem(at: file)
+                // (Never a file of the app's own, outside the cache.)
+                if !url.isFileURL { try? FileManager.default.removeItem(at: file) }
                 return nil
             }
             memory.setObject(image, forKey: key as NSString, cost: Self.cost(of: image))
@@ -160,6 +161,8 @@ final class ImageLoader: @unchecked Sendable {
     // MARK: - Disk
 
     private func fileForImage(_ url: URL) async -> URL? {
+        // A file on the phone (a post draft's picked photo): decoded where it is.
+        if url.isFileURL { return FileManager.default.fileExists(atPath: url.path) ? url : nil }
         let file = directory.appending(path: Self.fileName(url))
         if FileManager.default.fileExists(atPath: file.path) {
             // The modification date is the last use: what the size limit evicts by.

@@ -326,8 +326,31 @@ struct PostDraft: Equatable {
     var sendReplies = true
     var images: [ComposeFile] = []
     var video: ComposeFile?
-    /// Inline photos' uploaded addresses by asset id, for the preview.
+    /// Inline photos and videos by asset id, for the preview: a local copy as
+    /// `localPrefix` + its `ComposeFile` id (an upload can't be read until the post
+    /// exists: S3 answers 403), else the upload's address. Not the copy's path: the
+    /// app's folder moves between installs and updates.
     var inlineUrls: [String: String] = [:]
+
+    static let localPrefix = "compose-media:"
+
+    /// `inlineUrls` with the local copies as their file URLs now, for the preview.
+    var previewMedia: [String: String] {
+        inlineUrls.mapValues { value in
+            value.hasPrefix(Self.localPrefix)
+                ? ComposeFile.directory.appendingPathComponent(String(value.dropFirst(Self.localPrefix.count))).absoluteString
+                : value
+        }
+    }
+
+    /// Deletes the local copies `inlineUrls` names (posted, or the draft thrown away).
+    func deleteInlineCopies() {
+        for value in inlineUrls.values where value.hasPrefix(Self.localPrefix) {
+            let id = String(value.dropFirst(Self.localPrefix.count))
+            guard !id.isEmpty, !id.contains("/"), !id.contains("..") else { continue }
+            try? FileManager.default.removeItem(at: ComposeFile.directory.appendingPathComponent(id))
+        }
+    }
 
     /// Something worth keeping (the community alone isn't).
     var hasContent: Bool { !title.isBlank || !body.isBlank || !url.isBlank || !images.isEmpty || video != nil }

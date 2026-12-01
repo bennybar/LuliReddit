@@ -64,6 +64,24 @@ final class ImageLoaderTests: XCTestCase {
 
     private var files: [URL] { (try? FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil)) ?? [] }
 
+    // A post draft's picked photo, previewed from the phone: no download, and the file stays.
+    func testAFileOnThePhoneIsReadInPlace() async throws {
+        let local = FileManager.default.temporaryDirectory.appending(path: "\(UUID().uuidString).png")
+        try png(width: 400, height: 200).write(to: local)
+        defer { try? FileManager.default.removeItem(at: local) }
+        let loaded = await loader().image(url: local, maxPixelSize: 100)
+        XCTAssertEqual(try XCTUnwrap(loaded).size.width, 100)
+        XCTAssertEqual(ImageStubProtocol.requests, 0)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: local.path))
+        // Not an image: nil, and still not deleted.
+        let junk = FileManager.default.temporaryDirectory.appending(path: "\(UUID().uuidString).png")
+        try Data("not an image".utf8).write(to: junk)
+        defer { try? FileManager.default.removeItem(at: junk) }
+        let none = await loader().image(url: junk, maxPixelSize: 100)
+        XCTAssertNil(none)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: junk.path))
+    }
+
     func testDownsamplesToTheLongestSide() async throws {
         let loaded = await loader().image(url: url, maxPixelSize: 100)
         let image = try XCTUnwrap(loaded)
