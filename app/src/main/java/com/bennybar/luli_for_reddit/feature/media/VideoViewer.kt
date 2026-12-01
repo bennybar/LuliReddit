@@ -173,7 +173,9 @@ fun clearVideoCache(context: Context) {
 /** v.redd.it HLS (HLSPlaylist.m3u8) or a progressive mp4 (DASH_720.mp4, imgur, RedGifs…). */
 internal fun mediaItemFor(url: String): MediaItem =
     MediaItem.Builder().setUri(url).apply {
-        if (url.substringBefore('?').lowercase().endsWith(".m3u8")) setMimeType(MimeTypes.APPLICATION_M3U8)
+        val path = url.substringBefore('?').lowercase()
+        if (path.endsWith(".m3u8")) setMimeType(MimeTypes.APPLICATION_M3U8)
+        if (path.endsWith(".mpd")) setMimeType(MimeTypes.APPLICATION_MPD)
     }.build()
 
 private fun fmt(ms: Long): String {
@@ -223,6 +225,8 @@ internal fun VideoViewer(route: MediaViewer.Video, progress: () -> Float = { 1f 
     var speed by remember { mutableFloatStateOf(1f) }
     var speedMenu by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
+    // The address playing now: Reddit's other ones are tried in turn when it fails (#371).
+    var playingSrc by remember { mutableStateOf(route.url) }
     var ready by remember { mutableStateOf(false) }
     var playing by remember { mutableStateOf(false) }
     var ended by remember { mutableStateOf(false) } // stopped at the end (Loop videos off)
@@ -256,8 +260,15 @@ internal fun VideoViewer(route: MediaViewer.Video, progress: () -> Float = { 1f 
             }
 
             override fun onPlayerError(e: PlaybackException) {
-                error = e.message ?: e.errorCodeName
                 Analytics.mediaError(player.currentMediaItem?.localConfiguration?.uri?.host, "video")
+                val next = VideoFallbacks.next(route.url, playingSrc)
+                if (next != null) {
+                    playingSrc = next
+                    player.setMediaItem(mediaItemFor(next), player.currentPosition.coerceAtLeast(0L))
+                    player.prepare()
+                    return
+                }
+                error = videoErrorText(e.errorCode)
             }
         }
         player.addListener(listener)
@@ -333,7 +344,7 @@ internal fun VideoViewer(route: MediaViewer.Video, progress: () -> Float = { 1f 
                 Icon(Icons.Rounded.VideocamOff, null, Modifier.size(48.dp), tint = Color.White.copy(alpha = 0.54f))
                 Spacer(Modifier.height(14.dp))
                 Text(
-                    "This video can't be played in the app — its format isn't supported on this device.",
+                    err,
                     textAlign = TextAlign.Center,
                     color = Color.White.copy(alpha = 0.7f),
                     fontSize = 15.sp,

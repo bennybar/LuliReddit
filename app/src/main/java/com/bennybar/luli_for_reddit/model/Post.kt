@@ -90,6 +90,8 @@ data class Post(
     val previewHeight: Int? = null,
     val hlsUrl: String? = null,
     val fallbackVideoUrl: String? = null,
+    /** Reddit's DASH manifest for the same video: tried when [hlsUrl] can't be played (#371). */
+    val dashUrl: String? = null,
     val gifMp4Url: String? = null, // reddit's mp4 variant for GIF posts (much smaller)
     val gallery: List<GalleryImage> = emptyList(),
     /** Vote state: true = up, false = down, null = none. */
@@ -204,6 +206,7 @@ data class Post(
                 hlsUrl = redditVideo?.get("hls_url").str()
                     ?: if (bareVreddit) "https://v.redd.it/${vreddit!!.pathSegments.first()}/HLSPlaylist.m3u8" else null,
                 fallbackVideoUrl = redditVideo?.get("fallback_url").str(),
+                dashUrl = redditVideo?.get("dash_url").str(),
                 gifMp4Url = content["preview"]["reddit_video_preview"]["fallback_url"].str()
                     ?: content["preview"]["images"][0]["variants"]["mp4"]["source"]["url"].str(),
                 gallery = gallery,

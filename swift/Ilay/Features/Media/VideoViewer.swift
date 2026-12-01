@@ -33,6 +33,8 @@ import SwiftUI
     @ObservationIgnored private var switchingSession = false
     @ObservationIgnored private var observations: [NSKeyValueObservation] = []
     @ObservationIgnored private var observers: [NSObjectProtocol] = []
+    /// Reddit's plain mp4 has been tried after its stream failed (#371).
+    @ObservationIgnored private var triedFallback = false
 
     init(url: String, title: String?, downloadUrl: String?, externalUrl: String?, gif: Bool = false, close: @escaping () -> Void) {
         self.url = url
@@ -77,18 +79,21 @@ import SwiftUI
             player.play()
             hideTick += 1
             refreshTimes()
-        } else if let asset = videoAsset(url) {
-            let item = AVPlayerItem(asset: asset)
-            // Carry on from where the feed card was.
-            let at = pool.position(url)
-            observations.append(item.observe(\.status) { [weak self] item, _ in
-                DispatchQueue.main.async { MainActor.assumeIsolated { self?.itemStatusChanged(item, startAt: at) } }
-            })
-            player.replaceCurrentItem(with: item)
-            player.play()
-        } else {
-            error = "Bad URL"
+        } else if !load(url, startAt: pool.position(url)) { // carrying on from where the feed card was
+            error = videoErrorText(nil)
         }
+    }
+
+    /// Starts `source` from `startAt`; false if it isn't a playable address.
+    @discardableResult private func load(_ source: String, startAt: CMTime?) -> Bool {
+        guard let asset = videoAsset(source) else { return false }
+        let item = AVPlayerItem(asset: asset)
+        observations.append(item.observe(\.status) { [weak self] item, _ in
+            DispatchQueue.main.async { MainActor.assumeIsolated { self?.itemStatusChanged(item, startAt: startAt) } }
+        })
+        player.replaceCurrentItem(with: item)
+        player.play()
+        return true
     }
 
     private func observe() {
@@ -121,8 +126,14 @@ import SwiftUI
     private func itemStatusChanged(_ item: AVPlayerItem, startAt: CMTime?) {
         switch item.status {
         case .failed:
-            error = item.error?.localizedDescription ?? "Playback error"
             Analytics.mediaError(host: (item.asset as? AVURLAsset)?.url.host, type: "video")
+            // Reddit refused its stream (#371, an HLS playlist answering 403): its plain
+            // mp4 of the same video, silent but better than nothing, before giving up.
+            if !triedFallback, let fallback = downloadUrl, fallback != url, item === player.currentItem {
+                triedFallback = true
+                if load(fallback, startAt: startAt) { return }
+            }
+            error = videoErrorText(item.error)
         case .readyToPlay where !ready:
             if let startAt { player.seek(to: startAt, toleranceBefore: .zero, toleranceAfter: .zero) }
             ready = true
@@ -297,7 +308,7 @@ struct VideoViewer: View {
             Image(systemName: "video.slash")
                 .font(.system(size: 44))
                 .foregroundStyle(.white.opacity(0.54))
-            Text("This video can't be played in the app: its format isn't supported on this device.")
+            Text(model.error ?? videoErrorText(nil))
                 .multilineTextAlignment(.center)
                 .foregroundStyle(.white.opacity(0.7))
             Button("Open in browser", systemImage: "safari") { openExternally(link) }
@@ -531,4 +542,30 @@ private struct Scrubber: View {
             onSeek(min(max(fraction(position) + step, 0), 1) * duration)
         }
     }
+}
+
+/// What the full-screen player says when a video can't be played at all, by its error
+/// (#371: every failure used to say the format wasn't supported).
+func videoErrorText(_ error: Error?) -> String {
+    guard let error else { return "This video couldn't be played in the app." }
+    var chain: [NSError] = []
+    var next: NSError? = error as NSError
+    while let e = next, chain.count < 5 {
+        chain.append(e)
+        next = e.userInfo[NSUnderlyingErrorKey] as? NSError
+    }
+    // CoreMedia's HTTP statuses: -12660 is 403, -12938 is 404.
+    let refused = chain.contains { e in
+        (e.domain == "CoreMediaErrorDomain" && [-12660, -12938].contains(e.code))
+            || e.localizedDescription.contains("HTTP 403") || e.localizedDescription.contains("HTTP 404")
+    }
+    if refused { return "Reddit didn't let Ilay load this video. It may have been removed, or be restricted." }
+    if chain.contains(where: { $0.domain == NSURLErrorDomain }) {
+        return "Couldn't load this video. Check your connection and try again."
+    }
+    let formatCodes = [AVError.Code.fileFormatNotRecognized, .decoderNotFound, .decodeFailed, .failedToParse].map(\.rawValue)
+    if chain.contains(where: { $0.domain == AVFoundationErrorDomain && formatCodes.contains($0.code) }) {
+        return "This video can't be played in the app: its format isn't supported on this device."
+    }
+    return "This video couldn't be played in the app."
 }
