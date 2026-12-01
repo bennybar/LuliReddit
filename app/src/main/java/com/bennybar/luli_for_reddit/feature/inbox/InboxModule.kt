@@ -121,6 +121,8 @@ class InboxModule(private val c: AppContainer) : UserScoped {
                 if (gen != generation) return@launch
                 flow.value = InboxTabState(listing.items, listing.after, loading = false)
                 loadedAt[where] = System.currentTimeMillis()
+                // Opened in Reddit's own app or site: Reddit keeps that apart from this inbox.
+                markReadFromReddit(c.redditNotifications.readThere.toList())
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
