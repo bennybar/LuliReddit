@@ -219,6 +219,9 @@ struct SubmitError: LocalizedError, Equatable {
         switch code {
         case "RATELIMIT":
             return Self.wait(in: message).map { "Reddit wants you to wait \($0) before posting again." } ?? "You're posting too often: wait a few minutes and try again."
+        // "That was a tricky one. Why don't you try that again.": Reddit asks a new or
+        // low-karma account for a captcha, which only its own site and app can show.
+        case "BAD_CAPTCHA": return "Reddit wants a captcha before this account can post, and only its own site and app can show one. It asks new and low-karma accounts: post from reddit.com or the Reddit app for now."
         case "SUBMIT_VALIDATION_FLAIR_REQUIRED": return "This community needs a flair on every post: pick one."
         case "INVALID_FLAIR_TEMPLATE_ID": return "That flair isn't available any more: pick another."
         case "SUBREDDIT_NOEXIST", "BAD_SR_NAME": return "There's no community by that name."

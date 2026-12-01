@@ -189,7 +189,7 @@ fun submitErrorText(e: Throwable): PostProblem? {
         // low-karma account for a captcha, which only its own site and app can show.
         code == "BAD_CAPTCHA" -> PostProblem(
             PostField.TYPE,
-            "Reddit wants a captcha before this account can post (it asks new accounts). Post once on reddit.com, then try again here.",
+            "Reddit wants a captcha before this account can post, and only its own site and app can show one. It asks new and low-karma accounts: post from reddit.com or the Reddit app for now.",
         )
         code == "SUBREDDIT_NOEXIST" -> PostProblem(PostField.SUBREDDIT, "There's no community by that name.")
         code.startsWith("SUBREDDIT_NOTALLOWED") ->

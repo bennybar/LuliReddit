@@ -78,6 +78,9 @@ final class PostRulesTests: XCTestCase {
         XCTAssertEqual(SubmitError(code: "SUBMIT_VALIDATION_BODY_REQUIRED", message: "", field: "").target, .body)
         XCTAssertEqual(SubmitError(code: "NO_TEXT", message: "we need something here", field: "title").errorDescription, "Add a title.")
         XCTAssertEqual(SubmitError(code: "SOMETHING_NEW", message: "Reddit's words", field: "").errorDescription, "Reddit's words")
+        // Reddit's captcha answer for new accounts, from a real submit (2026-12-01).
+        let captcha = SubmitError(code: "BAD_CAPTCHA", message: "That was a tricky one. Why don't you try that again.", field: "captcha")
+        XCTAssertTrue(captcha.errorDescription?.hasPrefix("Reddit wants a captcha") == true)
         XCTAssertEqual(SubmitError(code: "ALREADY_SUB", message: "", field: "url").target, .url)
         XCTAssertEqual(SubmitError.wait(in: "Take a break for 1 minute before"), "1 minute")
         XCTAssertEqual(SubmitError.all(json(#"{"json": {"errors": []}}"#)), [])
