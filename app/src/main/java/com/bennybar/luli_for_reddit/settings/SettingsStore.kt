@@ -131,6 +131,7 @@ class SettingsStore(private val p: Prefs) {
             autoplayWifiOnly = b("autoplayWifiOnly", d.autoplayWifiOnly),
             autoplaySound = b("autoplaySound", d.autoplaySound),
             viewerMuted = b("viewerMuted", d.viewerMuted),
+            viewerControlsHidden = b("viewerControlsHidden", d.viewerControlsHidden),
             loopVideos = b("loopVideos", d.loopVideos),
             feedGalleryCarousel = b("feedGalleryCarousel", d.feedGalleryCarousel),
             showApiUsage = b("showApiUsage", d.showApiUsage),
@@ -374,6 +375,7 @@ class SettingsStore(private val p: Prefs) {
     }
     fun setAutoplaySound(v: Boolean) { p.setBool("autoplaySound", v); set { it.copy(autoplaySound = v) } }
     fun setViewerMuted(v: Boolean) { p.setBool("viewerMuted", v); set { it.copy(viewerMuted = v) } }
+    fun setViewerControlsHidden(v: Boolean) { p.setBool("viewerControlsHidden", v); set { it.copy(viewerControlsHidden = v) } }
     fun setLoopVideos(v: Boolean) { p.setBool("loopVideos", v); set { it.copy(loopVideos = v) } }
     fun setFeedGalleryCarousel(v: Boolean) { p.setBool("feedGalleryCarousel", v); set { it.copy(feedGalleryCarousel = v) } }
     fun setShowApiUsage(v: Boolean) { p.setBool("showApiUsage", v); set { it.copy(showApiUsage = v) } }

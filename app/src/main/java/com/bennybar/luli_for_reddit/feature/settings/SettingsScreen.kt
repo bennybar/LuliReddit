@@ -22,6 +22,7 @@ import androidx.compose.material.icons.outlined.Explore
 import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Schedule
+import androidx.compose.material.icons.rounded.Fullscreen
 import androidx.compose.material.icons.rounded.Repeat
 import androidx.compose.material.icons.rounded.AccountCircle
 import androidx.compose.material.icons.outlined.Folder
@@ -1118,6 +1119,10 @@ fun SettingsList(
         switch(
             "Open videos muted", "Full-screen videos start muted; tap the speaker for sound",
             Icons.AutoMirrored.Rounded.VolumeOff, s.viewerMuted, ctrl::setViewerMuted,
+        )
+        switch(
+            "Open videos without controls", "Full-screen videos open showing just the video; tap it for the controls",
+            Icons.Rounded.Fullscreen, s.viewerControlsHidden, ctrl::setViewerControlsHidden,
         )
         switch(
             "Loop videos", "Full-screen videos start over at the end. Off: they stop, with a replay button. GIFs always loop",

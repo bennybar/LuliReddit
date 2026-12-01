@@ -340,6 +340,7 @@ data class Settings(
     val autoplayWifiOnly: Boolean = false, // ...only on an unmetered network (Wi-Fi); see [autoplayMode]
     val autoplaySound: Boolean = false, // feed videos start unmuted (#23)
     val viewerMuted: Boolean = false, // full-screen videos start muted (#51)
+    val viewerControlsHidden: Boolean = false, // full-screen videos open with their controls hidden; a tap shows them (#365)
     val loopVideos: Boolean = true, // full-screen and Browse media videos start over at the end; off: they stop, with a replay button (#156). GIFs always loop
     val feedGalleryCarousel: Boolean = true, // galleries in feeds as the M3 carousel (else one image at a time)
     val showApiUsage: Boolean = false, // show API usage instead of search on Posts screen
