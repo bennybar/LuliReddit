@@ -36,7 +36,7 @@ private let summaryLanguages: [(String, String)] = [
 ]
 
 /// AI summary styles, by persisted index (`aiSummaryStyle`).
-private let summaryStyleLabels = ["TL;DR", "Key points", "Consensus & disagreements", "Explain like I'm 5"]
+private let newPromptChoice = "\u{0}new"
 
 private let aiModels = ["gpt-6.1-sol", "gpt-5.5", "gpt-5.4-mini", "gpt-5.4-nano"]
 
@@ -47,6 +47,8 @@ let navStyles: [(String, String)] = [
 ]
 
 private let customModel = "\0custom"
+
+private let otherLanguage = "\u{0}other"
 
 /// Settings → Second language: the languages Ilay can translate into (phone or service).
 private let translateLanguages = [
@@ -632,16 +634,41 @@ struct SettingsCatalog {
 
     private func translation(_ b: RowBuilder) {
         b.section("Translation")
-        let languages = translateLanguages.filter { $0 != Translate.primary }
-            .map { PickOption(value: $0, label: Translate.languageName($0)) }
+        // A code typed before (pt-BR, yue…) stays in the list.
+        let codes = (translateLanguages + [s.translateSecondLanguage].filter { !$0.isEmpty }).uniqued().filter { $0 != Translate.primary }
+        let languages = codes
+            .map { PickOption(value: $0, label: Translate.languageName($0), subtitle: translateLanguages.contains($0) ? nil : $0) }
             .sorted { $0.label < $1.label }
+        let prompts = prompts
         b.picker(
             "Second language",
             s.translateSecondLanguage.isEmpty ? "Off: Translate offers your phone's language only" : "Translate also offers \(Translate.languageName(s.translateSecondLanguage))",
             value: s.translateSecondLanguage,
-            options: [PickOption(value: "", label: "Off")] + languages,
-            set: ctrl.setTranslateSecondLanguage
-        )
+            options: [PickOption(value: "", label: "Off")] + languages
+                + [PickOption(value: otherLanguage, label: "Other…", subtitle: "Type a language code, e.g. pt-BR, yue, zh-Hant")]
+        ) { picked in
+            guard picked == otherLanguage else { return ctrl.setTranslateSecondLanguage(picked) }
+            prompts.ask(TextPrompt(
+                title: "Language code",
+                hint: "e.g. pt-BR",
+                note: "A language code (ISO 639), with a region or script if you want one: pt-BR, es-MX, zh-Hant, yue."
+            ) { r in
+                guard case let .save(text) = r else { return }
+                guard let code = Translate.normalizeLanguageCode(text) else {
+                    return app.navigator.showSnackbar("\"\(text.trimmed)\" isn't a language code. Try one like pt-BR or yue.")
+                }
+                if code == Translate.primary { return app.navigator.showSnackbar("That's your phone's language: Translate always offers it.") }
+                app.settings.setTranslateSecondLanguage(code)
+                // The phone translates only its own list of languages: the rest go to the translation service.
+                Task {
+                    if await Translate.phoneCanTranslateInto(code) { return }
+                    let name = Translate.languageName(code)
+                    app.navigator.showSnackbar(await Translate.serviceReady()
+                        ? "Your phone can't translate into \(name): your translation service will."
+                        : "Your phone can't translate into \(name). Set up a translation service below for it.")
+                }
+            }, initial: translateLanguages.contains(s.translateSecondLanguage) ? "" : s.translateSecondLanguage)
+        }
         b.toggle("Auto-translate posts", "Posts in neither language open translated into your phone's", s.autoTranslate, set: ctrl.setAutoTranslate)
         b.picker(
             "Translation service", "For languages your phone can't translate", value: s.translateService,
@@ -657,7 +684,6 @@ struct SettingsCatalog {
             set: ctrl.setTranslateService
         )
         if s.translateService == "azure" {
-            let prompts = prompts
             b.tile("Azure Translator key", secure.azureKey ? "Key set — tap to change or remove" : "Add your Translator resource's key") {
                 prompts.ask(TextPrompt(
                     title: "Azure Translator key",
@@ -685,7 +711,6 @@ struct SettingsCatalog {
             }
         }
         if s.translateService == "deepl" {
-            let prompts = prompts
             b.tile("DeepL key", secure.deeplKey ? "Key set — tap to change or remove" : "Add your DeepL API key (deepl.com › API)") {
                 prompts.ask(TextPrompt(
                     title: "DeepL key",
@@ -703,6 +728,8 @@ struct SettingsCatalog {
                 })
             }
         }
+        // Translations already made: reopened threads show them at once, without asking the service again.
+        b.custom("clearTranslations", title: "Clear translation cache", search: "Clear translation cache saved translations") { ClearTranslationCacheRow() }
     }
 
     // MARK: - AI summaries
@@ -749,11 +776,29 @@ struct SettingsCatalog {
                 if case let .save(text) = r, !text.isBlank { app.settings.setAiModel(text.trimmed) }
             }, initial: current)
         }
+        // The built-in styles, your own prompts, and "New prompt…" (a custom style written there).
+        let style = SummaryPrompts.resolve(styleIndex: s.aiSummaryStyle, selectedId: s.aiSummaryPrompt, prompts: s.aiPrompts)
         b.picker(
-            "Summary style", value: min(max(s.aiSummaryStyle, 0), summaryStyleLabels.count - 1),
-            options: summaryStyleLabels.indices.map { PickOption(value: $0, label: summaryStyleLabels[$0]) },
-            enabled: secure.aiKey, set: ctrl.setAiSummaryStyle
-        )
+            "Summary style", value: style.id,
+            options: SummaryPrompts.builtIns.map { PickOption(value: $0.id, label: $0.name) }
+                + s.aiPrompts.map { PickOption(value: $0.id, label: $0.name, subtitle: "Your prompt") }
+                + [PickOption(value: newPromptChoice, label: "New prompt…", subtitle: "Write your own instructions")],
+            enabled: secure.aiKey
+        ) { picked in
+            if picked == newPromptChoice {
+                showNewPrompt()
+            } else if picked.hasPrefix(SummaryPrompt.builtInPrefix) {
+                ctrl.setAiSummaryStyle(Int(picked.dropFirst(SummaryPrompt.builtInPrefix.count)) ?? 1)
+            } else {
+                ctrl.setAiSummaryPrompt(picked)
+            }
+        }
+        // Your own summary prompts (and copies of the built-in ones), kept in backups.
+        b.tile(
+            "My prompts",
+            s.aiPrompts.isEmpty ? "Write your own summary styles, or copy and change a built-in one"
+                : "\(s.aiPrompts.count) prompt\(s.aiPrompts.count == 1 ? "" : "s") · add, edit or delete"
+        ) { showMyPrompts() }
         // A language chosen on another build stays selectable.
         let languages = summaryLanguages.contains { $0.0 == s.aiSummaryLanguage } ? summaryLanguages : summaryLanguages + [(s.aiSummaryLanguage, s.aiSummaryLanguage)]
         b.picker(
@@ -1201,6 +1246,25 @@ private struct ClearCacheRow: View {
             SettingLabel(title: "Clear cache", subtitle: bytes.map { "\($0 >> 20) MB of saved pages, images and videos" })
         }
         .task { bytes = await Self.cacheSize() }
+    }
+}
+
+/// Settings › Translation › Clear translation cache, with its size.
+private struct ClearTranslationCacheRow: View {
+    @State private var bytes: Int64?
+
+    var body: some View {
+        Button {
+            Task.detached { TranslationCache.shared.clear() }
+            bytes = 0
+            app.navigator.showSnackbar("Translation cache cleared")
+        } label: {
+            SettingLabel(
+                title: "Clear translation cache",
+                subtitle: bytes.map { "\(ByteCountFormatter.string(fromByteCount: $0, countStyle: .file)) of saved translations · threads you reopen show them at once" }
+            )
+        }
+        .task { bytes = await Task.detached { TranslationCache.shared.bytes() }.value }
     }
 }
 

@@ -19,4 +19,24 @@ class TranslateTest {
         assertEquals("id", Translate.norm("in"))
         assertEquals("de", Translate.norm("de"))
     }
+
+    @Test
+    fun `typed language codes come out in their usual form, or are refused`() {
+        assertEquals("pt-BR", Translate.normalizeLanguageCode(" pt_br "))
+        assertEquals("yue", Translate.normalizeLanguageCode("YUE"))
+        assertEquals("zh-Hant", Translate.normalizeLanguageCode("zh-hant"))
+        assertEquals("zh-Hant-TW", Translate.normalizeLanguageCode("zh-HANT-tw"))
+        assertEquals("es-419", Translate.normalizeLanguageCode("es-419"))
+        assertEquals("he", Translate.normalizeLanguageCode("iw"))
+        for (bad in listOf("", "p", "port", "pt-", "pt-B", "pt-BR-x", "pt-BR-Latn", "1a", "en US", "en-Latn-Latn", "פו")) {
+            assertEquals(bad, null, Translate.normalizeLanguageCode(bad))
+        }
+    }
+
+    @Test
+    fun `language names keep a region, and an unknown code shows as itself`() {
+        assertEquals("Portuguese (Brazil)", Translate.englishName("pt-BR"))
+        assertEquals("German", Translate.englishName("de"))
+        assertEquals("qq", Translate.englishName("qq"))
+    }
 }

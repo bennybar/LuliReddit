@@ -12,7 +12,7 @@ import SwiftUI
         return
     }
     let s = app.settings.value
-    let style = SummaryStyle(rawValue: min(max(s.aiSummaryStyle, 0), SummaryStyle.allCases.count - 1)) ?? .points
+    let style = SummaryPrompts.resolve(styleIndex: s.aiSummaryStyle, selectedId: s.aiSummaryPrompt, prompts: s.aiPrompts)
     let threadText = AiService.buildThreadText(post, comments, maxChars: s.aiMaxChars)
     let baseUrl = aiBaseUrl()
     Overlays.launch(detents: [.medium, .large]) { done in
@@ -26,7 +26,7 @@ private struct SummarySheet: View {
     let apiKey: String
     let baseUrl: String
     let model: String
-    let style: SummaryStyle
+    let style: SummaryPrompt
     let language: String
     let done: () -> Void
 
@@ -62,7 +62,7 @@ private struct SummarySheet: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(20)
             }
-            .navigationTitle("AI summary · \(style.label)")
+            .navigationTitle("AI summary · \(style.name)")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
@@ -112,7 +112,7 @@ private struct SummarySheet: View {
             // Kept in You → Summaries, with a link back to the post.
             app.summaries.add(SavedSummary(
                 postId: post.id, subreddit: post.subreddit, title: post.title, permalink: post.permalink,
-                style: style.label, model: model, text: text, createdAt: nowMillis()
+                style: style.name, model: model, text: text, createdAt: nowMillis()
             ))
         } catch {
             if Task.isCancelled { return } // the sheet closed

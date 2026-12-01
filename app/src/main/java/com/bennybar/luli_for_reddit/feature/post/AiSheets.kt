@@ -111,7 +111,7 @@ fun showSummarySheet(post: Post, comments: List<Comment>) {
         return
     }
     val s = app.settings.value
-    val style = SummaryStyle.entries[s.aiSummaryStyle.coerceIn(0, SummaryStyle.entries.size - 1)]
+    val style = SummaryPrompts.resolve(s.aiSummaryStyle, s.aiSummaryPrompt, s.aiPrompts)
     val threadText = AiService.buildThreadText(post, comments, s.aiMaxChars)
     val baseUrl = aiBaseUrl()
     Overlays.launch { done ->
@@ -127,7 +127,7 @@ fun showSummarySheet(post: Post, comments: List<Comment>) {
 @Composable
 fun SharedSummarySheet(link: String?, onOpen: (Post) -> Unit, done: () -> Unit) {
     val s = remember { app.settings.value }
-    val style = SummaryStyle.entries[s.aiSummaryStyle.coerceIn(0, SummaryStyle.entries.size - 1)]
+    val style = SummaryPrompts.resolve(s.aiSummaryStyle, s.aiSummaryPrompt, s.aiPrompts)
     SummarySheet(aiBaseUrl(), s.aiModel, style, s.aiSummaryLanguage, load = {
         val key = app.secureStore.openaiKey()
         if (key.isNullOrEmpty()) throw Exception("Add an OpenAI key in Ilay's Settings → AI.")
@@ -149,7 +149,7 @@ private class SummaryInput(val post: Post, val threadText: String, val apiKey: S
 private fun SummarySheet(
     baseUrl: String,
     model: String,
-    style: SummaryStyle,
+    style: SummaryPrompt,
     language: String,
     load: suspend () -> SummaryInput,
     done: () -> Unit,
@@ -208,7 +208,7 @@ private fun SummarySheet(
                         subreddit = post.subreddit,
                         title = post.title,
                         permalink = post.permalink,
-                        style = style.label,
+                        style = style.name,
                         model = model,
                         text = it,
                         createdAt = System.currentTimeMillis(),
@@ -246,7 +246,7 @@ private fun SummarySheet(
                 Icon(Icons.Rounded.AutoAwesome, null, Modifier.size(18.dp), tint = cs.primary)
                 Spacer(Modifier.width(8.dp))
                 Text(
-                    "AI summary · ${style.label}",
+                    "AI summary · ${style.name}",
                     style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
                     modifier = Modifier.weight(1f),
                 )

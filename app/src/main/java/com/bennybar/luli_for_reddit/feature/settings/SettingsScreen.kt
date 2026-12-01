@@ -257,6 +257,7 @@ import kotlinx.coroutines.withContext
 import java.io.File
 import kotlin.math.roundToInt
 import com.bennybar.luli_for_reddit.core.AppIcon
+import com.bennybar.luli_for_reddit.feature.post.SummaryPrompts
 import com.bennybar.luli_for_reddit.ui.AppIconPreview
 import androidx.compose.ui.draw.clip
 
@@ -276,9 +277,6 @@ private val SUMMARY_LANGUAGES = listOf(
     "Japanese" to "Japanese · 日本語",
     "Hindi" to "Hindi · हिन्दी",
 )
-
-/** AI summary styles, by persisted index (`aiSummaryStyle`). */
-private val SUMMARY_STYLE_LABELS = listOf("TL;DR", "Key points", "Consensus & disagreements", "Explain like I'm 5")
 
 private val AI_MODELS = listOf("gpt-6.1-sol", "gpt-5.5", "gpt-5.4-mini", "gpt-5.4-nano")
 internal val NAV_STYLES = listOf(
@@ -405,6 +403,8 @@ fun SettingsList(
     // What Ilay keeps in its cache folder: saved pages, images, videos.
     var cacheBytes by remember { mutableStateOf<Long?>(null) }
     LaunchedEffect(Unit) { cacheBytes = withContext(Dispatchers.IO) { context.cacheDir.walk().filter { it.isFile }.sumOf { it.length() } } }
+    var translationBytes by remember { mutableStateOf<Long?>(null) }
+    LaunchedEffect(Unit) { translationBytes = withContext(Dispatchers.IO) { Translate.cache.bytes() } }
 
     val pickBackup = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) scope.launch { restoreData(context, uri) }
@@ -1179,10 +1179,30 @@ fun SettingsList(
                 ?: "Off: Translate offers your phone's language only",
             Icons.Rounded.Translate,
             onClick = launch {
+                // A code typed before (pt-BR, yue…) stays in the list.
+                val codes = (TRANSLATE_LANGUAGES + listOf(s.translateSecondLanguage).filter { it.isNotEmpty() })
+                    .distinct().filter { it != Translate.primary }
                 val options = listOf(PickOption("", "Off")) +
-                    TRANSLATE_LANGUAGES.filter { it != Translate.primary }
-                        .map { PickOption(it, Translate.languageName(it)) }.sortedBy { it.label }
-                pickOption(options, s.translateSecondLanguage)?.let(ctrl::setTranslateSecondLanguage)
+                    codes.map { PickOption(it, Translate.languageName(it), it.takeIf { c -> c !in TRANSLATE_LANGUAGES }) }.sortedBy { it.label } +
+                    PickOption(OTHER_LANGUAGE, "Other…", "Type a language code, e.g. pt-BR, yue, zh-Hant")
+                val picked = pickOption(options, s.translateSecondLanguage) ?: return@launch
+                if (picked != OTHER_LANGUAGE) return@launch ctrl.setTranslateSecondLanguage(picked)
+                val r = textDialog(
+                    "Language code", initial = s.translateSecondLanguage.takeIf { it !in TRANSLATE_LANGUAGES }.orEmpty(),
+                    hint = "e.g. pt-BR",
+                    note = "A language code (ISO 639), with a region or script if you want one: pt-BR, es-MX, zh-Hant, yue.",
+                ) as? TextResult.Save ?: return@launch
+                val code = Translate.normalizeLanguageCode(r.text)
+                    ?: return@launch nav.showSnackbar("\"${r.text.trim()}\" isn't a language code. Try one like pt-BR or yue.")
+                if (code == Translate.primary) return@launch nav.showSnackbar("That's your phone's language: Translate always offers it.")
+                ctrl.setTranslateSecondLanguage(code)
+                // The phone translates only its own list of languages: the rest go to the translation service.
+                if (!Translate.phoneCanTranslateInto(context, code)) {
+                    nav.showSnackbar(
+                        if (Translate.serviceReady()) "Your phone can't translate into ${Translate.languageName(code)}: your translation service will."
+                        else "Your phone can't translate into ${Translate.languageName(code)}. Set up a translation service below for it.",
+                    )
+                }
             },
         )
         switch(
@@ -1253,6 +1273,20 @@ fun SettingsList(
                 },
             )
         }
+        // Translations already made: reopened threads show them at once, without asking the service again.
+        tile(
+            "Clear translation cache",
+            translationBytes?.let { b ->
+                (if (b < 1 shl 20) "${(b + 1023) / 1024} KB" else "%.1f MB".format(b / 1048576.0)) +
+                    " of saved translations · threads you reopen show them at once"
+            },
+            Icons.Rounded.Cached,
+            onClick = launch {
+                withContext(Dispatchers.IO) { Translate.cache.clear() }
+                translationBytes = 0
+                nav.showSnackbar("Translation cache cleared")
+            },
+        )
         divider("translation")
 
         // ---------------------------------------------------------------- AI
@@ -1289,12 +1323,20 @@ fun SettingsList(
         })
         tile(
             "Summary style",
-            SUMMARY_STYLE_LABELS[s.aiSummaryStyle.coerceIn(0, SUMMARY_STYLE_LABELS.size - 1)],
+            SummaryPrompts.resolve(s.aiSummaryStyle, s.aiSummaryPrompt, s.aiPrompts).name,
             Icons.Rounded.AutoAwesome, enabled = aiKeySet,
-            onClick = launch {
-                pickOption(SUMMARY_STYLE_LABELS.mapIndexed { i, l -> PickOption(i, l) }, s.aiSummaryStyle)
-                    ?.let(ctrl::setAiSummaryStyle)
+            onClick = launch { pickSummaryStyle() },
+        )
+        // Your own summary prompts (and copies of the built-in ones), kept in backups.
+        tile(
+            "My prompts",
+            when (s.aiPrompts.size) {
+                0 -> "Write your own summary styles, or copy and change a built-in one"
+                1 -> "1 prompt · add, edit or delete"
+                else -> "${s.aiPrompts.size} prompts · add, edit or delete"
             },
+            Icons.Rounded.Edit, enabled = aiKeySet,
+            onClick = launch { manageMyPrompts() },
         )
         tile(
             "Summary language",
@@ -1962,6 +2004,8 @@ private fun ForYouMixSlider(value: Int, onChange: (Int) -> Unit) {
         }
     }
 }
+
+private const val OTHER_LANGUAGE = "\u0000other"
 
 /** Settings → Second language: the languages Ilay can translate into (phone or service). */
 private val TRANSLATE_LANGUAGES = listOf(

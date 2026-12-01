@@ -78,6 +78,8 @@ private func keychain(_ key: String) -> String? {
 private struct AiSettings {
   let model, baseUrl, language, commentSort: String
   let style, maxChars: Int
+  /// The style in use as the app spelled it out, own prompts included (SharedHandover).
+  let styleName, styleInstruction: String?
 
   init() {
     let d = SharedStore.read(SharedStore.aiSettings)
@@ -89,6 +91,8 @@ private struct AiSettings {
     commentSort = d["defaultCommentSort"] as? String ?? "confidence"
     style = min(max(d["aiSummaryStyle"] as? Int ?? 1, 0), SummaryStyle.allCases.count - 1)
     maxChars = d["aiMaxChars"] as? Int ?? 100_000
+    styleName = (d["aiSummaryName"] as? String).flatMap { $0.isEmpty ? nil : $0 }
+    styleInstruction = (d["aiSummaryInstruction"] as? String).flatMap { $0.isEmpty ? nil : $0 }
   }
 }
 
@@ -150,6 +154,8 @@ private final class SummaryModel: ObservableObject {
   @Published var post: SharedPost?
   let settings = AiSettings()
   var style: SummaryStyle { SummaryStyle(rawValue: settings.style) ?? .points }
+  var styleLabel: String { settings.styleName ?? style.label }
+  var styleInstruction: String { settings.styleInstruction ?? style.instruction }
 
   func run() async {
     loading = true
@@ -183,7 +189,7 @@ private final class SummaryModel: ObservableObject {
     self.post = post
     stage = "Summarizing…"
     let summary = try await chat(key: key, threadText: threadText)
-    Self.keep(post, summary: summary, style: style, model: settings.model)
+    Self.keep(post, summary: summary, style: styleLabel, model: settings.model)
     return summary
   }
 
@@ -288,7 +294,7 @@ private final class SummaryModel: ObservableObject {
       ? "Write the summary in the same language as the thread."
       : "Write the summary in \(settings.language), whatever language the thread is in."
     let system = "You summarize Reddit threads accurately and neutrally. Do not invent "
-      + "details. \(style.instruction) \(lang)"
+      + "details. \(styleInstruction) \(lang)"
     // A base documented with its version (…/openai/v1) gets no second /v1.
     var base = settings.baseUrl.trimmingCharacters(in: .whitespaces)
     while base.hasSuffix("/") { base.removeLast() }
@@ -331,7 +337,7 @@ private final class SummaryModel: ObservableObject {
 
   /// Left in the shared keychain; the app adds it to Summaries when it next
   /// runs (SharedHandover). Same fields as SavedSummary.
-  private static func keep(_ post: SharedPost, summary: String, style: SummaryStyle, model: String) {
+  private static func keep(_ post: SharedPost, summary: String, style: String, model: String) {
     var list = SharedStore.read(SharedStore.pendingSummaries)
       .flatMap { try? JSONSerialization.jsonObject(with: $0) as? [[String: Any]] } ?? []
     list.removeAll { $0["postId"] as? String == post.id }
@@ -340,7 +346,7 @@ private final class SummaryModel: ObservableObject {
       "subreddit": post.subreddit,
       "title": post.title,
       "permalink": post.permalink,
-      "style": style.label,
+      "style": style,
       "model": model,
       "text": summary,
       "createdAt": Int(Date().timeIntervalSince1970 * 1000),
@@ -364,7 +370,7 @@ private struct SummaryView: View {
     VStack(spacing: 0) {
       HStack(spacing: 8) {
         Image(systemName: "sparkles").foregroundStyle(accent)
-        Text(model.choosing ? "Ilay" : "AI summary · \(model.style.label)").font(.subheadline.weight(.bold))
+        Text(model.choosing ? "Ilay" : "AI summary · \(model.styleLabel)").font(.subheadline.weight(.bold))
         Spacer()
         if let text = model.text, !model.loading {
           Button {
