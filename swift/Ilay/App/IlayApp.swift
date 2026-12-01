@@ -11,6 +11,7 @@ struct IlayApp: App {
         Analytics.start()
         app.session.reload()
         app.inbox.onAppStart()
+        InstantPush.shared.start()
         SharedHandover.start()
     }
 
@@ -65,6 +66,15 @@ final class QuickActions {
 
 /// Hands the Home Screen's quick actions to [QuickActions]: at launch, and while running.
 final class IlayAppDelegate: NSObject, UIApplicationDelegate {
+    // Instant notifications (`InstantPush`): this phone's push address.
+    func application(_ application: UIApplication, didRegisterForRemoteNotificationsWithDeviceToken deviceToken: Data) {
+        MainActor.assumeIsolated { InstantPush.shared.didRegister(deviceToken) }
+    }
+
+    func application(_ application: UIApplication, didFailToRegisterForRemoteNotificationsWithError error: Error) {
+        MainActor.assumeIsolated { InstantPush.shared.didFail() }
+    }
+
     func application(_ application: UIApplication, configurationForConnecting session: UISceneSession, options: UIScene.ConnectionOptions) -> UISceneConfiguration {
         if let item = options.shortcutItem { QuickActions.shared.perform(item) }
         let config = UISceneConfiguration(name: nil, sessionRole: session.role)

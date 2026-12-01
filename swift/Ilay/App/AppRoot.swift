@@ -151,6 +151,15 @@ struct AppRoot: View {
 
     private func handleLink(_ uri: URL) {
         // "Ilay" in another app's share sheet (open, or summarize), or a reddit link.
+        // Instant notifications: the Worker's setup hands over its address and key.
+        if uri.host == "instant-push", let q = URLComponents(url: uri, resolvingAgainstBaseURL: false)?.queryItems,
+           let url = q.first(where: { $0.name == "url" })?.value, let key = q.first(where: { $0.name == "key" })?.value {
+            Task {
+                let ok = await InstantPush.shared.connect(url: url, key: key)
+                app.navigator.showSnackbar(ok ? "Instant notifications on" : "Instant notifications: \(InstantPush.shared.lastError ?? "couldn't connect")")
+            }
+            return
+        }
         let incoming: (url: URL, summarize: Bool)
         if let shared = sharedLink(uri) {
             incoming = shared

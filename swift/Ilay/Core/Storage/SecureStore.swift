@@ -140,6 +140,10 @@ actor SecureStore {
     func deeplKey() async -> String? { await readOrNull(Self.kDeeplKey) }
     func saveDeeplKey(_ value: String?) async { await write(Self.kDeeplKey, value?.nilIfEmpty) }
 
+    /// Instant notifications (`InstantPush`): the Worker's address and key, as JSON.
+    func instantPush() async -> String? { await readOrNull(Self.kInstantPush) }
+    func saveInstantPush(_ value: String?) async { await write(Self.kInstantPush, value?.nilIfEmpty) }
+
     func saveCredentials(clientId: String, redirectUri: String, giphyKey: String? = nil) async {
         await write(Self.kClientId, clientId)
         await write(Self.kRedirectUri, redirectUri)
@@ -275,6 +279,7 @@ actor SecureStore {
     private static let kOpenaiKey = "openai_api_key"
     private static let kAzureTranslatorKey = "azure_translator_key"
     private static let kDeeplKey = "deepl_key"
+    private static let kInstantPush = "instant_push"
     private static let kAccessToken = "access_token"
     private static let kRefreshToken = "refresh_token"
     private static let kTokenExpiry = "token_expiry"

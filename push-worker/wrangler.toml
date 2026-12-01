@@ -1,0 +1,14 @@
+# Ilay instant inbox notifications for iPhone (see worker.js).
+# Deploy: npx wrangler@4 deploy. Secrets (set once with `wrangler secret put`):
+# APNS_KEY, APNS_KEY_ID, APNS_TEAM_ID, BUNDLE_ID, PAIR_KEY.
+name = "ilay-push"
+main = "worker.js"
+compatibility_date = "2026-11-01"
+workers_dev = true
+
+[triggers]
+crons = ["* * * * *"]
+
+[[kv_namespaces]]
+binding = "KV"
+id = "b3dba9a1e35241e3a7c33bc9f580458c"

@@ -42,7 +42,8 @@ import UserNotifications
                         return
                     }
                     registerPolling() // A request runs once: ask for the next one.
-                    if inbox { _ = await app.inbox.pollInbox(notify: true) }
+                    // With instant notifications running, the Worker notifies: this only keeps count.
+                    if inbox { _ = await app.inbox.pollInbox(notify: !(await InstantPush.shared.healthy())) }
                     if digest { _ = await app.digest.refreshIfStale() }
                     // Success anyway unless time ran out; we retry next tick.
                     task.setTaskCompleted(success: !Task.isCancelled)

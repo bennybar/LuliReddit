@@ -611,6 +611,19 @@ struct SettingsCatalog {
                 InboxNotifications.registerPolling()
             }
         }
+        // Through the owner's own Cloudflare Worker (`InstantPush`), set up by its link.
+        let push = InstantPush.shared
+        if push.connected {
+            b.tile("Instant notifications", "On: your Cloudflare Worker checks Reddit every minute · Tap to turn off") {
+                Task {
+                    let off = await Overlays.alert("Turn off instant notifications?", message: "Ilay's background checks notify you again, as often as iOS allows.",
+                                                   buttons: [(title: "Cancel", role: .cancel, value: false), (title: "Turn off", role: .destructive, value: true)])
+                    if off == true { await push.disconnect() }
+                }
+            }
+        } else if let error = push.lastError {
+            b.info("Instant notifications", "Couldn't connect: \(error)")
+        }
         b.link("Notification activity", "What Ilay notified you about, what it couldn't, and why · Check now", .notificationActivity)
     }
 
