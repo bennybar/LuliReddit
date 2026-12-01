@@ -36,7 +36,7 @@ private let summaryLanguages: [(String, String)] = [
 ]
 
 /// AI summary styles, by persisted index (`aiSummaryStyle`).
-private let summaryStyleLabels = ["TL;DR", "Key points", "Consensus & disagreements", "Explain like I'm 5"]
+private let newPromptChoice = "\u{0}new"
 
 private let aiModels = ["gpt-6.1-sol", "gpt-5.5", "gpt-5.4-mini", "gpt-5.4-nano"]
 
@@ -735,11 +735,29 @@ struct SettingsCatalog {
                 if case let .save(text) = r, !text.isBlank { app.settings.setAiModel(text.trimmed) }
             }, initial: current)
         }
+        // The built-in styles, your own prompts, and "New prompt…" (a custom style written there).
+        let style = SummaryPrompts.resolve(styleIndex: s.aiSummaryStyle, selectedId: s.aiSummaryPrompt, prompts: s.aiPrompts)
         b.picker(
-            "Summary style", value: min(max(s.aiSummaryStyle, 0), summaryStyleLabels.count - 1),
-            options: summaryStyleLabels.indices.map { PickOption(value: $0, label: summaryStyleLabels[$0]) },
-            enabled: secure.aiKey, set: ctrl.setAiSummaryStyle
-        )
+            "Summary style", value: style.id,
+            options: SummaryPrompts.builtIns.map { PickOption(value: $0.id, label: $0.name) }
+                + s.aiPrompts.map { PickOption(value: $0.id, label: $0.name, subtitle: "Your prompt") }
+                + [PickOption(value: newPromptChoice, label: "New prompt…", subtitle: "Write your own instructions")],
+            enabled: secure.aiKey
+        ) { picked in
+            if picked == newPromptChoice {
+                showNewPrompt()
+            } else if picked.hasPrefix(SummaryPrompt.builtInPrefix) {
+                ctrl.setAiSummaryStyle(Int(picked.dropFirst(SummaryPrompt.builtInPrefix.count)) ?? 1)
+            } else {
+                ctrl.setAiSummaryPrompt(picked)
+            }
+        }
+        // Your own summary prompts (and copies of the built-in ones), kept in backups.
+        b.tile(
+            "My prompts",
+            s.aiPrompts.isEmpty ? "Write your own summary styles, or copy and change a built-in one"
+                : "\(s.aiPrompts.count) prompt\(s.aiPrompts.count == 1 ? "" : "s") · add, edit or delete"
+        ) { showMyPrompts() }
         // A language chosen on another build stays selectable.
         let languages = summaryLanguages.contains { $0.0 == s.aiSummaryLanguage } ? summaryLanguages : summaryLanguages + [(s.aiSummaryLanguage, s.aiSummaryLanguage)]
         b.picker(

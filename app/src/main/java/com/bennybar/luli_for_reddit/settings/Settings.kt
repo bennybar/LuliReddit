@@ -1,6 +1,7 @@
 package com.bennybar.luli_for_reddit.settings
 
 import com.bennybar.luli_for_reddit.ui.SearchIcon
+import com.bennybar.luli_for_reddit.feature.post.SummaryPrompt
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Reply
 import androidx.compose.material.icons.automirrored.rounded.ViewList
@@ -374,6 +375,8 @@ data class Settings(
     val backLeavesApp: Boolean = false, // back on Posts, with nothing left to do, leaves the app (#206)
     val aiModel: String = "gpt-5.4-mini", // OpenAI(-compatible) model id for summaries
     val aiSummaryStyle: Int = 1, // index into SummaryStyle (Key points)
+    val aiPrompts: List<SummaryPrompt> = emptyList(), // the user's own summary prompts (Settings › AI › My prompts)
+    val aiSummaryPrompt: String = "", // id of the own prompt summaries use; "" = the built-in aiSummaryStyle
     val aiSummaryLanguage: String = "", // English name of the language summaries are written in; "" = the thread's own
     val aiMaxChars: Int = 100_000, // max thread text sent to the model
     val aiUseCustomUrl: Boolean = false, // use a custom API base URL

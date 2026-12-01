@@ -256,6 +256,7 @@ import kotlinx.coroutines.withContext
 import java.io.File
 import kotlin.math.roundToInt
 import com.bennybar.luli_for_reddit.core.AppIcon
+import com.bennybar.luli_for_reddit.feature.post.SummaryPrompts
 import com.bennybar.luli_for_reddit.ui.AppIconPreview
 import androidx.compose.ui.draw.clip
 
@@ -275,9 +276,6 @@ private val SUMMARY_LANGUAGES = listOf(
     "Japanese" to "Japanese · 日本語",
     "Hindi" to "Hindi · हिन्दी",
 )
-
-/** AI summary styles, by persisted index (`aiSummaryStyle`). */
-private val SUMMARY_STYLE_LABELS = listOf("TL;DR", "Key points", "Consensus & disagreements", "Explain like I'm 5")
 
 private val AI_MODELS = listOf("gpt-6.1-sol", "gpt-5.5", "gpt-5.4-mini", "gpt-5.4-nano")
 internal val NAV_STYLES = listOf(
@@ -1284,12 +1282,20 @@ fun SettingsList(
         })
         tile(
             "Summary style",
-            SUMMARY_STYLE_LABELS[s.aiSummaryStyle.coerceIn(0, SUMMARY_STYLE_LABELS.size - 1)],
+            SummaryPrompts.resolve(s.aiSummaryStyle, s.aiSummaryPrompt, s.aiPrompts).name,
             Icons.Rounded.AutoAwesome, enabled = aiKeySet,
-            onClick = launch {
-                pickOption(SUMMARY_STYLE_LABELS.mapIndexed { i, l -> PickOption(i, l) }, s.aiSummaryStyle)
-                    ?.let(ctrl::setAiSummaryStyle)
+            onClick = launch { pickSummaryStyle() },
+        )
+        // Your own summary prompts (and copies of the built-in ones), kept in backups.
+        tile(
+            "My prompts",
+            when (s.aiPrompts.size) {
+                0 -> "Write your own summary styles, or copy and change a built-in one"
+                1 -> "1 prompt · add, edit or delete"
+                else -> "${s.aiPrompts.size} prompts · add, edit or delete"
             },
+            Icons.Rounded.Edit, enabled = aiKeySet,
+            onClick = launch { manageMyPrompts() },
         )
         tile(
             "Summary language",

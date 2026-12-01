@@ -23,6 +23,15 @@ enum SharedHandover {
         for key in ["aiModel", "aiSummaryStyle", "aiMaxChars", "aiUseCustomUrl", "aiBaseUrl", "aiSummaryLanguage", "defaultCommentSort"] {
             settings[key] = UserDefaults.standard.object(forKey: Prefs.prefix + key)
         }
+        // The style in use, own prompt or built-in, spelled out: the extension can't read the prompts.
+        let d = UserDefaults.standard
+        let prompt = SummaryPrompts.resolve(
+            styleIndex: (d.object(forKey: Prefs.prefix + "aiSummaryStyle") as? NSNumber)?.intValue ?? 1,
+            selectedId: d.string(forKey: Prefs.prefix + SummaryPrompts.selectedKey) ?? "",
+            prompts: SummaryPrompts.parse(d.string(forKey: Prefs.prefix + SummaryPrompts.prefsKey))
+        )
+        settings["aiSummaryName"] = prompt.name
+        settings["aiSummaryInstruction"] = prompt.instruction
         SharedStore.write(SharedStore.aiSettings, try? JSONSerialization.data(withJSONObject: settings))
     }
 

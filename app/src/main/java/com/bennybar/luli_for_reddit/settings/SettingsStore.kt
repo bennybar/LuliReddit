@@ -4,6 +4,8 @@ import com.bennybar.luli_for_reddit.core.Analytics
 import com.bennybar.luli_for_reddit.core.storage.Prefs
 import com.bennybar.luli_for_reddit.data.PostSort
 import com.bennybar.luli_for_reddit.data.TopTime
+import com.bennybar.luli_for_reddit.feature.post.SummaryPrompt
+import com.bennybar.luli_for_reddit.feature.post.SummaryPrompts
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
@@ -169,6 +171,8 @@ class SettingsStore(private val p: Prefs) {
             backLeavesApp = b("backLeavesApp", d.backLeavesApp),
             aiModel = p.getString("aiModel") ?: d.aiModel,
             aiSummaryStyle = p.getInt("aiSummaryStyle") ?: d.aiSummaryStyle,
+            aiPrompts = SummaryPrompts.parse(p.getString(SummaryPrompts.PREFS_KEY)),
+            aiSummaryPrompt = p.getString(SummaryPrompts.SELECTED_KEY) ?: d.aiSummaryPrompt,
             aiSummaryLanguage = p.getString("aiSummaryLanguage") ?: d.aiSummaryLanguage,
             aiMaxChars = p.getInt("aiMaxChars") ?: d.aiMaxChars,
             aiUseCustomUrl = b("aiUseCustomUrl", d.aiUseCustomUrl),
@@ -419,7 +423,23 @@ class SettingsStore(private val p: Prefs) {
     fun setBackScrollsToTop(v: Boolean) { p.setBool("backScrollsToTop", v); set { it.copy(backScrollsToTop = v) } }
     fun setBackLeavesApp(v: Boolean) { p.setBool("backLeavesApp", v); set { it.copy(backLeavesApp = v) } }
     fun setAiModel(v: String) { p.setString("aiModel", v); set { it.copy(aiModel = v) } }
-    fun setAiSummaryStyle(v: Int) { p.setInt("aiSummaryStyle", v); set { it.copy(aiSummaryStyle = v) } }
+    /** A built-in style; it replaces an own prompt in use. */
+    fun setAiSummaryStyle(v: Int) {
+        p.setInt("aiSummaryStyle", v)
+        p.setString(SummaryPrompts.SELECTED_KEY, "")
+        set { it.copy(aiSummaryStyle = v, aiSummaryPrompt = "") }
+    }
+
+    /** One of the own prompts (by id) for summaries. */
+    fun setAiSummaryPrompt(id: String) { p.setString(SummaryPrompts.SELECTED_KEY, id); set { it.copy(aiSummaryPrompt = id) } }
+
+    /** The own prompts; one in use that's gone hands back to the built-in style. */
+    fun setAiPrompts(v: List<SummaryPrompt>) {
+        p.setString(SummaryPrompts.PREFS_KEY, SummaryPrompts.encode(v))
+        val selected = value.aiSummaryPrompt
+        if (selected.isNotEmpty() && v.none { it.id == selected }) p.setString(SummaryPrompts.SELECTED_KEY, "")
+        set { s -> s.copy(aiPrompts = v, aiSummaryPrompt = if (v.any { it.id == s.aiSummaryPrompt }) s.aiSummaryPrompt else "") }
+    }
     fun setAiSummaryLanguage(v: String) { p.setString("aiSummaryLanguage", v); set { it.copy(aiSummaryLanguage = v) } }
     fun setAiMaxChars(v: Int) { p.setInt("aiMaxChars", v); set { it.copy(aiMaxChars = v) } }
     fun setAiUseCustomUrl(v: Boolean) { p.setBool("aiUseCustomUrl", v); set { it.copy(aiUseCustomUrl = v) } }

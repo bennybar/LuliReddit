@@ -156,6 +156,8 @@ final class SettingsStore {
         s.backScrollsToTop = b("backScrollsToTop", s.backScrollsToTop)
         s.aiModel = p.getString("aiModel") ?? s.aiModel
         s.aiSummaryStyle = p.getInt("aiSummaryStyle") ?? s.aiSummaryStyle
+        s.aiPrompts = SummaryPrompts.parse(p.getString(SummaryPrompts.prefsKey))
+        s.aiSummaryPrompt = p.getString(SummaryPrompts.selectedKey) ?? s.aiSummaryPrompt
         s.aiSummaryLanguage = p.getString("aiSummaryLanguage") ?? s.aiSummaryLanguage
         s.aiMaxChars = p.getInt("aiMaxChars") ?? s.aiMaxChars
         s.aiUseCustomUrl = b("aiUseCustomUrl", s.aiUseCustomUrl)
@@ -381,7 +383,29 @@ final class SettingsStore {
     func setNavOutline(_ v: Bool) { p.setBool("navOutline", v); set { $0.navOutline = v } }
     func setBackScrollsToTop(_ v: Bool) { p.setBool("backScrollsToTop", v); set { $0.backScrollsToTop = v } }
     func setAiModel(_ v: String) { p.setString("aiModel", v); set { $0.aiModel = v } }
-    func setAiSummaryStyle(_ v: Int) { p.setInt("aiSummaryStyle", v); set { $0.aiSummaryStyle = v } }
+    /// A built-in style; it replaces an own prompt in use.
+    func setAiSummaryStyle(_ v: Int) {
+        p.setInt("aiSummaryStyle", v)
+        p.setString(SummaryPrompts.selectedKey, "")
+        set {
+            $0.aiSummaryStyle = v
+            $0.aiSummaryPrompt = ""
+        }
+    }
+
+    /// One of the own prompts (by id) for summaries.
+    func setAiSummaryPrompt(_ id: String) { p.setString(SummaryPrompts.selectedKey, id); set { $0.aiSummaryPrompt = id } }
+
+    /// The own prompts; one in use that's gone hands back to the built-in style.
+    func setAiPrompts(_ v: [SummaryPrompt]) {
+        p.setString(SummaryPrompts.prefsKey, SummaryPrompts.encode(v))
+        let keeps = v.contains { $0.id == value.aiSummaryPrompt }
+        if !keeps { p.setString(SummaryPrompts.selectedKey, "") }
+        set {
+            $0.aiPrompts = v
+            if !keeps { $0.aiSummaryPrompt = "" }
+        }
+    }
     func setAiSummaryLanguage(_ v: String) { p.setString("aiSummaryLanguage", v); set { $0.aiSummaryLanguage = v } }
     func setAiMaxChars(_ v: Int) { p.setInt("aiMaxChars", v); set { $0.aiMaxChars = v } }
     func setAiUseCustomUrl(_ v: Bool) { p.setBool("aiUseCustomUrl", v); set { $0.aiUseCustomUrl = v } }

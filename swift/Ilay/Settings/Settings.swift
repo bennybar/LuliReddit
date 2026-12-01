@@ -390,6 +390,8 @@ struct Settings: Equatable, Sendable {
     var backScrollsToTop = true // back on the Posts tab scrolls the feed to top
     var aiModel = "gpt-5.4-mini" // OpenAI(-compatible) model id for summaries
     var aiSummaryStyle = 1 // index into SummaryStyle (Key points)
+    var aiPrompts: [SummaryPrompt] = [] // the user's own summary prompts (Settings › AI › My prompts)
+    var aiSummaryPrompt = "" // id of the own prompt summaries use; "" = the built-in aiSummaryStyle
     var aiSummaryLanguage = "" // English name of the language summaries are written in; "" = the thread's own
     var aiMaxChars = 100_000 // max thread text sent to the model
     var aiUseCustomUrl = false // use a custom API base URL
