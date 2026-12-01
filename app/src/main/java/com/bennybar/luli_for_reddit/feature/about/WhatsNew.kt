@@ -47,6 +47,20 @@ class Release(val version: String, val date: String, val highlights: List<String
  */
 val CHANGELOG = listOf(
     Release(
+        "2.0.137", "Dec 1, 2026",
+        listOf(
+            "New post: the community's rules while you write (post types, required flair, title and text rules), a searchable community picker, and Reddit's errors in plain words",
+            "New post: one Images type (an image or a gallery with captions, links and reordering), text on every post type, photos and videos inside a text post, Preview, OC, and a full draft per community",
+            "Photos and videos upload with the website sign-in too",
+            "AI: write your own summary prompts or copy a built-in one to change it (kept in backups)",
+            "Translation: any language as the second one (type its code), and translations are kept on the phone so a thread doesn't spend your quota twice",
+            "Inbox notifications go away once their items are read (#366)",
+            "Settings › Open videos without controls: just the video, a tap for the controls (#365)",
+            "Custom feeds: adding more communities to a feed works again (#368); clearer comment pictures setting (#364)",
+            "The post page keeps the card's picture while its own loads, instead of a blank and a second load",
+        ),
+    ),
+    Release(
         "2.0.136", "Nov 30, 2026",
         listOf(
             "Posts: the community name and icon now slide up from above the title into the top bar as you scroll (#348)",
