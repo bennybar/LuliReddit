@@ -916,11 +916,11 @@ class RedditRepository(val client: RedditClient) {
             type = "image/jpeg"
         }
         val name = MediaUpload.fileName(filename, type)
-        // The website sign-in gets 403 here, from www and old.reddit alike (with the
-        // modhash too), and the API host doesn't take its token_v2 for it (tested
-        // 2026-12-01): say so instead of "HTTP 403".
+        // The API host: the website's /api/media/asset.json refuses the website
+        // session (403), its token_v2 is taken there (as iOS does). Should that be
+        // refused too, say so instead of "HTTP 403".
         val lease = try {
-            client.post("/api/media/asset.json", MediaUpload.leaseParams(name, type))
+            client.postApi("/api/media/asset.json", MediaUpload.leaseParams(name, type))
         } catch (e: RedditApiException) {
             if (e.statusCode == 403 && client.isWebMode()) throw Exception(WEB_UPLOAD_REFUSED)
             throw e
@@ -956,7 +956,8 @@ class RedditRepository(val client: RedditClient) {
 
     /** A Markdown body (with [InlineMedia] lines) as Reddit's richtext JSON, by Reddit's own converter. */
     suspend fun richtextJson(markdown: String): String {
-        val res = client.post("/api/convert_rte_body_format", InlineMedia.convertParams(markdown))
+        // The API host: www.reddit.com has no such endpoint (404) for the website session.
+        val res = client.postApi("/api/convert_rte_body_format", InlineMedia.convertParams(markdown))
         val output = res["output"]
         if (output == null || output["document"].arr() == null) throw Exception("Reddit couldn't read the post's text.")
         return output.toString()

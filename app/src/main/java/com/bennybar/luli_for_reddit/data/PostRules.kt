@@ -42,6 +42,22 @@ object InlineMedia {
     /** Each uploaded file in [body]: its kind and asset id, in order. */
     fun find(body: String): List<Pair<String, String>> = pattern.findAll(body).map { it.groupValues[1] to it.groupValues[2] }.toList()
 
+    /**
+     * [body] in order as text runs (`file` null) and uploaded files (`text` empty,
+     * `file` = kind to asset id), for a preview that draws the files itself.
+     */
+    fun split(body: String): List<Pair<String, Pair<String, String>?>> {
+        val out = mutableListOf<Pair<String, Pair<String, String>?>>()
+        var at = 0
+        for (m in pattern.findAll(body)) {
+            if (m.range.first > at) out += body.substring(at, m.range.first) to null
+            out += "" to (m.groupValues[1] to m.groupValues[2])
+            at = m.range.last + 1
+        }
+        if (at < body.length) out += body.substring(at) to null
+        return out
+    }
+
     /** [body] with each file's line replaced by [label] (a preview can't load Reddit's assets yet). */
     fun replace(body: String, label: (kind: String) -> String): String = pattern.replace(body) { label(it.groupValues[1]) }
 

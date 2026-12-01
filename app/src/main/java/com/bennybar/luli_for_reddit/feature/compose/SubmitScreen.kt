@@ -281,6 +281,9 @@ fun SubmitScreen(subreddit: String?) {
     var busy by remember { mutableStateOf(false) }
     var busyLabel by remember { mutableStateOf<String?>(null) }
     var uploadingInline by remember { mutableStateOf(false) }
+    // The photos and videos added to the text this time, by asset id: the preview
+    // shows them from the phone (Reddit serves an upload only once the post exists).
+    var inlineLocal by remember { mutableStateOf(mapOf<String, Uri>()) }
     var error by remember { mutableStateOf<String?>(null) }
     var errorField by remember { mutableStateOf<PostField?>(null) }
     var attempted by remember { mutableStateOf(false) }
@@ -435,6 +438,7 @@ fun SubmitScreen(subreddit: String?) {
                 val mime = context.contentResolver.getType(u) ?: mimeForImage(displayName(context, u) ?: "")
                 val fileName = displayName(context, u) ?: if (mime.startsWith("video/")) "video.mp4" else "image.jpg"
                 val line = app.repository.uploadInlineMedia(readBytes(context, u), fileName, mime)
+                InlineMedia.find(line).firstOrNull()?.let { (_, id) -> inlineLocal = inlineLocal + (id to u) }
                 val e = mdInsertBlock(body.text, body.selection.start, body.selection.end, line)
                 body = TextFieldValue(e.text, TextRange(e.selStart, e.selEnd))
                 saveDraft()
@@ -632,7 +636,7 @@ fun SubmitScreen(subreddit: String?) {
                 Spacer(Modifier.height(12.dp))
             }
             if (preview) {
-                PostPreview(name, title, flair, nsfw, spoiler, oc && r?.ocTag == true, type, body.text, url, images, video)
+                PostPreview(name, title, flair, nsfw, spoiler, oc && r?.ocTag == true, type, body.text, url, images, video, inlineLocal)
                 return@Column
             }
             // The community: a picker with search; the field still takes a typed name.
@@ -1001,6 +1005,7 @@ private fun PostPreview(
     url: String,
     images: List<Picked>,
     video: Picked?,
+    inlineLocal: Map<String, Uri> = emptyMap(),
 ) {
     val cs = MaterialTheme.colorScheme
     Surface(shape = RoundedCornerShape(28.dp), color = cs.surfaceContainerLow, modifier = Modifier.fillMaxWidth()) {
@@ -1047,8 +1052,19 @@ private fun PostPreview(
                 PostType.TEXT -> {}
             }
             if (body.isNotBlank()) {
-                // Added photos and videos show as a label: Reddit serves them only once the post exists.
-                RedditMarkdown(InlineMedia.replace(body.trim()) { kind -> if (kind == "video") "▶ *(video)*" else "🖼 *(${if (kind == "gif") "GIF" else "photo"})*" })
+                // Added photos and videos: from the phone when added this time (Reddit serves
+                // them only once the post exists), else as a label (a draft from before).
+                for ((text, file) in InlineMedia.split(body.trim())) {
+                    val local = file?.let { inlineLocal[it.second] }
+                    when {
+                        file == null -> if (text.isNotBlank()) RedditMarkdown(text.trim())
+                        local != null -> Box(contentAlignment = Alignment.Center) {
+                            AsyncImage(local, null, Modifier.fillMaxWidth().heightIn(max = 320.dp).clip(RoundedCornerShape(16.dp)), contentScale = ContentScale.FillWidth)
+                            if (file.first == "video") Icon(Icons.Rounded.PlayCircle, null, Modifier.size(48.dp), tint = Color.White)
+                        }
+                        else -> RedditMarkdown(if (file.first == "video") "▶ *(video)*" else "🖼 *(${if (file.first == "gif") "GIF" else "photo"})*")
+                    }
+                }
             }
         }
     }
