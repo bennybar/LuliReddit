@@ -240,7 +240,7 @@ struct SettingsCatalog {
             default: front.changeSort(s.defaultSort)
             }
         }
-        b.toggle("Auto-hide read items in \"For You\"", "Hide posts you've marked/opened as read", s.autoHideReadForYou, set: ctrl.setAutoHideReadForYou)
+        b.toggle("Hide opened posts in \"For You\"", "Posts you've opened or marked read leave For You when you come back. Off: they stay", s.autoHideReadForYou, set: ctrl.setAutoHideReadForYou)
         b.custom("forYouDiscovery", title: "For You mix", search: "For You mix familiar discover new communities") {
             ForYouMixSlider(value: s.forYouDiscovery)
         }
@@ -530,7 +530,17 @@ struct SettingsCatalog {
                 : "Vote, Reply and the rest show when you tap a comment; the score stays by its time",
             s.commentButtonsOnTap, set: ctrl.setCommentButtonsOnTap
         )
-        b.toggle("Profile pictures in comments", "Commenters' profile pictures beside their names. Off: just their initial. A few more Reddit requests per thread", s.commentAvatars, set: ctrl.setCommentAvatars)
+        // Pictures, the initial, or nothing beside commenters' names (#364, #369).
+        let pictureMode = s.commentAvatarsHidden ? 2 : s.commentAvatars ? 0 : 1
+        b.choice("Profile pictures in comments",
+                 pictureMode == 2 ? "Nothing beside commenters' names; the name moves left"
+                     : pictureMode == 1 ? "The commenter's initial in a coloured circle instead of their picture"
+                     : "Commenters' profile pictures beside their names. A few more Reddit requests per thread",
+                 value: pictureMode,
+                 options: [PickOption(value: 0, label: "Pictures"), PickOption(value: 1, label: "Initials"), PickOption(value: 2, label: "None")]) { v in
+            ctrl.setCommentAvatarsHidden(v == 2)
+            if v != 2 { ctrl.setCommentAvatars(v == 0) }
+        }
         // Glow (and on the thread's post too), the edge line it replaced, or nothing (#141).
         b.picker(
             "Mark what you voted on", value: !s.voteEdge ? 0 : s.voteGlow ? 1 : 2,

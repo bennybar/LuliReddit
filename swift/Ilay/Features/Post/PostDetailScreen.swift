@@ -99,7 +99,7 @@ struct PostDetailScreen: View {
                 dwell.start()
                 syncActions()
                 // Your own picture for your comments, a reply just posted included (#215).
-                if app.settings.value.commentAvatars { app.feed.loadMe() }
+                if app.settings.value.showsCommentPictures { app.feed.loadMe() }
                 await app.post.refreshAiKey()
             }
             .onAppear {

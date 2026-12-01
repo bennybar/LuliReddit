@@ -2,6 +2,8 @@ package com.bennybar.luli_for_reddit.settings
 
 import com.bennybar.luli_for_reddit.settings.TopBarMenuItem.AUTOPLAY
 import com.bennybar.luli_for_reddit.settings.TopBarMenuItem.BROWSE_MEDIA
+import com.bennybar.luli_for_reddit.settings.TopBarMenuItem.DARK_MODE
+import com.bennybar.luli_for_reddit.settings.TopBarMenuItem.HIDE_READ
 import com.bennybar.luli_for_reddit.settings.TopBarMenuItem.LAYOUT
 import com.bennybar.luli_for_reddit.settings.TopBarMenuItem.NEW_POST
 import com.bennybar.luli_for_reddit.settings.TopBarMenuItem.PROFILE
@@ -16,8 +18,8 @@ class TopBarMenuAndDimTest {
 
     @Test
     fun `defaults are the panel as it was`() {
-        assertEquals(shown(SEARCH, NEW_POST, SETTINGS, BROWSE_MEDIA, LAYOUT, AUTOPLAY), Settings().topBarMenu(TopBarMode.EXPANDABLE))
-        assertEquals(shown(PROFILE, SETTINGS, BROWSE_MEDIA, LAYOUT, AUTOPLAY), Settings().topBarMenu(TopBarMode.FULL))
+        assertEquals(shown(SEARCH, NEW_POST, SETTINGS, BROWSE_MEDIA, LAYOUT, AUTOPLAY, DARK_MODE, HIDE_READ), Settings().topBarMenu(TopBarMode.EXPANDABLE))
+        assertEquals(shown(PROFILE, SETTINGS, BROWSE_MEDIA, LAYOUT, AUTOPLAY, DARK_MODE, HIDE_READ), Settings().topBarMenu(TopBarMode.FULL))
     }
 
     @Test
@@ -28,10 +30,12 @@ class TopBarMenuAndDimTest {
             listOf(
                 TopBarMenuEntry(LAYOUT, true), TopBarMenuEntry(SEARCH, false), TopBarMenuEntry(SETTINGS, true),
                 TopBarMenuEntry(NEW_POST, true), TopBarMenuEntry(BROWSE_MEDIA, false), TopBarMenuEntry(AUTOPLAY, true),
+                // Added after this order was saved (#370): appended, shown.
+                TopBarMenuEntry(DARK_MODE, true), TopBarMenuEntry(HIDE_READ, true),
             ),
             parsed,
         )
-        assertEquals(stored, TopBarMenuItem.toPrefs(parsed))
+        assertEquals(stored + listOf("darkMode", "hideRead"), TopBarMenuItem.toPrefs(parsed))
     }
 
     @Test
@@ -39,7 +43,7 @@ class TopBarMenuAndDimTest {
         // "future" isn't known; Search isn't offered in the Full bar's panel; Profile and
         // Browse media are missing, so they come back, shown, in their default order.
         val parsed = TopBarMenuItem.parse(listOf("autoplay", "future", "-future", "search", "layout", "layout", "settings"), TopBarMode.FULL)
-        assertEquals(shown(AUTOPLAY, LAYOUT, SETTINGS, PROFILE, BROWSE_MEDIA), parsed)
+        assertEquals(shown(AUTOPLAY, LAYOUT, SETTINGS, PROFILE, BROWSE_MEDIA, DARK_MODE, HIDE_READ), parsed)
     }
 
     @Test
@@ -50,7 +54,7 @@ class TopBarMenuAndDimTest {
     @Test
     fun `item ids never change`() {
         assertEquals(
-            listOf("search", "profile", "newPost", "settings", "browseMedia", "layout", "autoplay"),
+            listOf("search", "profile", "newPost", "settings", "browseMedia", "layout", "autoplay", "darkMode", "hideRead"),
             TopBarMenuItem.entries.map { it.id },
         )
     }

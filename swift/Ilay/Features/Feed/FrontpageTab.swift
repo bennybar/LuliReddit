@@ -216,6 +216,7 @@ private struct ApiUsagePill: View {
 /// bar already has.
 private struct ToolbarPanel: View {
     let compact: Bool
+    @Environment(\.colorScheme) private var scheme
 
     var body: some View {
         let nav = app.navigator
@@ -243,6 +244,11 @@ private struct ToolbarPanel: View {
         }
         .pickerStyle(.inline)
         Toggle("Autoplay media", systemImage: "play.circle", isOn: Binding(get: { settings.autoplayMedia }, set: { app.settings.setAutoplayMedia($0) }))
+        // Quick switches for two settings people flip often (#370). Dark mode goes by what's
+        // showing: with System, it switches to the other one.
+        let dark = settings.themeMode == .dark || (settings.themeMode == .system && scheme == .dark)
+        Toggle("Dark mode", systemImage: "moon", isOn: Binding(get: { dark }, set: { app.settings.setThemeMode($0 ? .dark : .light) }))
+        Toggle("Hide read posts", systemImage: "eye.slash", isOn: Binding(get: { settings.hideReadPosts }, set: { app.settings.setHideReadPosts($0) }))
     }
 }
 

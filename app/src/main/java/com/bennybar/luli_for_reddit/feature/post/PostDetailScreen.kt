@@ -32,6 +32,8 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.platform.LocalDensity
 import com.bennybar.luli_for_reddit.state.LocalAuthorIcons
+import com.bennybar.luli_for_reddit.state.LocalHideAuthorDots
+import com.bennybar.luli_for_reddit.settings.showsCommentPictures
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.ui.graphics.Brush
@@ -913,7 +915,7 @@ private fun CommentList(
     val found by app.authorAvatars.icons.collectAsState()
     // Your own picture is known without asking: a reply you just posted has it too (#215).
     val me by app.feed.me.collectAsState()
-    LaunchedEffect(username, settings.commentAvatars) { if (username.isNotEmpty() && settings.commentAvatars) app.feed.loadMe() }
+    LaunchedEffect(username, settings.showsCommentPictures) { if (username.isNotEmpty() && settings.showsCommentPictures) app.feed.loadMe() }
     val icons = remember(found, me, username) {
         val mine = me?.iconUrl?.takeIf { username.isNotEmpty() && username.lowercase() !in found }
         if (mine == null) found else found + (username.lowercase() to mine)
@@ -926,7 +928,8 @@ private fun CommentList(
     val detached = remember { SwipeDetachState() }
     CompositionLocalProvider(
         LocalListScrolling provides scrolling,
-        LocalAuthorIcons provides if (settings.commentAvatars) icons else emptyMap(),
+        LocalAuthorIcons provides if (settings.showsCommentPictures) icons else emptyMap(),
+        LocalHideAuthorDots provides settings.commentAvatarsHidden,
         LocalQuoteToPost provides quoteToPost,
         LocalSwipeDetachState provides detached,
         LocalCommunityLift provides actions.lift,
@@ -1840,8 +1843,10 @@ private fun CommentTile(
                     Modifier.clickable(enabled = comment.author != "[deleted]") { nav.openUser(comment.author) },
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    AuthorDot(comment.author, 20)
-                    Spacer(Modifier.width(8.dp))
+                    if (!LocalHideAuthorDots.current) {
+                        AuthorDot(comment.author, 20)
+                        Spacer(Modifier.width(8.dp))
+                    }
                     Text(
                         userName(comment.author),
                         fontSize = 13.sp,
@@ -2386,8 +2391,10 @@ private fun CalmCommentRow(
                     Modifier.clickable(enabled = comment.author != "[deleted]") { nav.openUser(comment.author) },
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    AuthorDot(comment.author, 24)
-                    Spacer(Modifier.width(8.dp))
+                    if (!LocalHideAuthorDots.current) {
+                        AuthorDot(comment.author, 24)
+                        Spacer(Modifier.width(8.dp))
+                    }
                     Text(
                         comment.author,
                         fontSize = 13.sp,
