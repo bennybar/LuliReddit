@@ -146,6 +146,9 @@ class ComposerLogicTest {
         )
         assertEquals("Reddit wants you to wait 1 second before posting again.", rateLimitText("take a break for 1 second"))
         assertEquals(PostField.SUBREDDIT, submitErrorText(RedditFormException("SUBREDDIT_NOEXIST", "that subreddit doesn't exist", "sr"))?.field)
+        // Reddit's captcha answer for new accounts, from a real submit (2026-12-01).
+        val captcha = submitErrorText(RedditFormException("BAD_CAPTCHA", "That was a tricky one. Why don't you try that again.", "captcha"))
+        assertEquals(true, captcha?.message?.startsWith("Reddit wants a captcha"))
         assertEquals(PostField.TYPE, submitErrorText(RedditFormException("NO_SELFS", "doesn't allow text posts", "sr"))?.field)
         assertEquals(PostField.URL, submitErrorText(RedditFormException("ALREADY_SUB", "that link has already been submitted", "url"))?.field)
         val title = submitErrorText(RedditFormException("SUBMIT_VALIDATION_TITLE_BLACKLISTED_STRING", "Your title contains \"x\"", "title"))

@@ -67,6 +67,9 @@ private const val MORE_LIMIT = 500
 /** How many hidden comments one tap fetches one by one, when a page doesn't reach them. */
 private const val MORE_BATCH = 10
 
+/** Reddit refuses the website sign-in a media upload (see [RedditRepository.uploadMediaAsset]). */
+const val WEB_UPLOAD_REFUSED = "Reddit doesn't take photo or video uploads with the website sign-in. Post a link to the file instead, or sign in with an API key."
+
 private const val POPULAR_SUBS_KEY = "popularCommunities"
 private const val POPULAR_SUBS_AT_KEY = "popularCommunitiesAt"
 private val POPULAR_SUBS_FIELDS = setOf(
@@ -913,7 +916,15 @@ class RedditRepository(val client: RedditClient) {
             type = "image/jpeg"
         }
         val name = MediaUpload.fileName(filename, type)
-        val lease = client.post("/api/media/asset.json", MediaUpload.leaseParams(name, type))
+        // The website sign-in gets 403 here, from www and old.reddit alike (with the
+        // modhash too), and the API host doesn't take its token_v2 for it (tested
+        // 2026-12-01): say so instead of "HTTP 403".
+        val lease = try {
+            client.post("/api/media/asset.json", MediaUpload.leaseParams(name, type))
+        } catch (e: RedditApiException) {
+            if (e.statusCode == 403 && client.isWebMode()) throw Exception(WEB_UPLOAD_REFUSED)
+            throw e
+        }
         val args = MediaUpload.uploadForm(lease)
         val action = args["action"].str() ?: throw Exception("Could not get an upload lease.")
         val form = MultipartBody.Builder().setType(MultipartBody.FORM)

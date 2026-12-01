@@ -185,6 +185,12 @@ fun submitErrorText(e: Throwable): PostProblem? {
         code == "SUBMIT_VALIDATION_FLAIR_REQUIRED" || (code.contains("FLAIR") && code.contains("REQUIRED")) ->
             PostProblem(PostField.FLAIR, "This community needs a flair on posts: pick one.")
         code == "RATELIMIT" -> PostProblem(PostField.SUBREDDIT, rateLimitText(msg))
+        // "That was a tricky one. Why don't you try that again.": Reddit asks a new or
+        // low-karma account for a captcha, which only its own site and app can show.
+        code == "BAD_CAPTCHA" -> PostProblem(
+            PostField.TYPE,
+            "Reddit wants a captcha before this account can post (it asks new accounts). Post once on reddit.com, then try again here.",
+        )
         code == "SUBREDDIT_NOEXIST" -> PostProblem(PostField.SUBREDDIT, "There's no community by that name.")
         code.startsWith("SUBREDDIT_NOTALLOWED") ->
             PostProblem(PostField.SUBREDDIT, "You can't post in this community (it's restricted, or you're banned there).")
