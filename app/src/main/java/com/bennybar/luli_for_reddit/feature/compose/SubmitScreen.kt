@@ -792,7 +792,12 @@ fun SubmitScreen(subreddit: String?) {
             // A body on every kind of post, as the official app has it.
             TextField(
                 value = body,
-                onValueChange = { body = it; saveDraft() },
+                onValueChange = {
+                    // An earlier problem with the text (a failed upload) is old once it's edited.
+                    if (it.text != body.text && errorField == PostField.BODY) { error = null; errorField = null }
+                    body = it
+                    saveDraft()
+                },
                 modifier = Modifier.fillMaxWidth(),
                 label = { Text(if (type == PostType.TEXT) "Body (Markdown, optional)" else "Text (optional)") },
                 minLines = if (type == PostType.TEXT) 6 else 3,
