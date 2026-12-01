@@ -132,4 +132,19 @@ final class PostRulesTests: XCTestCase {
         XCTAssertEqual(old?.sendReplies, true)
         XCTAssertFalse(PostDraft(subreddit: "only").hasContent, "a community alone isn't a draft")
     }
+
+    // Inline photos' local copies are kept by id, so the preview finds them after the
+    // app's folder moved (an update); posting or discarding deletes them.
+    func testInlineCopiesResolveByIdAndAreDeleted() throws {
+        let file = try ComposeFile.keep(MediaAttachment(bytes: Data([1, 2, 3]), filename: "a.jpg", mimeType: "image/jpeg", isVideo: false))
+        var draft = PostDraft()
+        draft.inlineUrls = ["asset1": PostDraft.localPrefix + file.id, "asset2": "https://s3/x"]
+        XCTAssertEqual(draft.previewMedia["asset1"], file.url.absoluteString)
+        XCTAssertEqual(draft.previewMedia["asset2"], "https://s3/x")
+        let restored = PostDraft.decode(draft.encoded)
+        XCTAssertEqual(restored?.inlineUrls, draft.inlineUrls)
+        draft.inlineUrls["bad"] = PostDraft.localPrefix + "../escape"
+        draft.deleteInlineCopies()
+        XCTAssertFalse(FileManager.default.fileExists(atPath: file.url.path))
+    }
 }

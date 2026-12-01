@@ -392,6 +392,7 @@ struct SubmitScreen: View {
             } else {
                 other.images.forEach { $0.delete() }
                 other.video?.delete()
+                other.deleteInlineCopies()
                 saveDraft()
             }
         }
@@ -467,7 +468,9 @@ struct SubmitScreen: View {
                 let file = try await readPicked(item, isVideo: isVideo)
                 let uploaded = try await app.repository.uploadInlineMedia(file.bytes, filename: file.filename, mimeType: file.mimeType)
                 if Task.isCancelled { return }
-                draft.inlineUrls[uploaded.assetId] = uploaded.url
+                // The preview shows a local copy: the upload can't be read until the post exists.
+                let local = try? ComposeFile.keep(file)
+                draft.inlineUrls[uploaded.assetId] = local.map { PostDraft.localPrefix + $0.id } ?? uploaded.url
                 insertAtCursor(uploaded.line)
             } catch {
                 if Task.isCancelled || error is CancellationError { return }
@@ -562,6 +565,7 @@ struct SubmitScreen: View {
                 storedKey = nil
                 d.images.forEach { $0.delete() }
                 d.video?.delete()
+                d.deleteInlineCopies()
                 // Image posts (and at times galleries and videos) come back without their id:
                 // the post is found among yours, so it still opens.
                 var postId = id?.nilIfEmpty

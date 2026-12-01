@@ -357,4 +357,15 @@ final class CommentMediaTests: XCTestCase {
         let segs = bodySegments("lol ![gif](giphy|a) and ![img](missing)", ["giphy|a": "https://i.redd.it/a.gif"], 3)
         XCTAssertEqual(segs, [.text("lol"), .media(URL(string: "https://i.redd.it/a.gif")!), .text("and ![img](missing)")])
     }
+
+    // The composer's inline photo lines carry a caption: `![img](id "caption")` (the post preview).
+    func testAMediaRefWithACaptionIsMedia() {
+        // Its upload address has no file extension, and is still media.
+        let s3 = "https://reddit-uploaded-media.s3-accelerate.amazonaws.com/"
+        let segs = bodySegments("A photo below:\n\n![img](bqs4 \"\")\n\nand ![img](x9 \"a caption\")", ["bqs4": s3 + "bqs4", "x9": s3 + "x9"], 3)
+        XCTAssertEqual(segs, [.text("A photo below:"), .media(URL(string: s3 + "bqs4")!), .text("and"), .media(URL(string: s3 + "x9")!)])
+        // The preview's local copy.
+        let local = "file:///tmp/compose_media/4CD8"
+        XCTAssertEqual(bodySegments("Look\n\n![img](a1 \"\")", ["a1": local], 3), [.text("Look"), .media(URL(string: local)!)])
+    }
 }
