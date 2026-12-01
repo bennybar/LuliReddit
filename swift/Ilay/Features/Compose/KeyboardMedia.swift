@@ -198,6 +198,9 @@ struct MediaTextEditor: UIViewRepresentable {
 
         private var bar: UIToolbar?
         private weak var view: UITextView?
+        /// What the bar shows now: setting its items lays the screen out again, which
+        /// updates this view, so they're set only when they change (else it loops forever).
+        private var shown: [String] = []
 
         /// The bar above the keyboard: the actions, then Done.
         func makeBar(for view: UITextView) -> UIToolbar {
@@ -211,6 +214,9 @@ struct MediaTextEditor: UIViewRepresentable {
 
         func updateBar() {
             guard let bar else { return }
+            let wanted = parent.keyboardActions.map { "\($0.title)|\($0.systemImage)|\($0.enabled)" }
+            if wanted == shown, bar.items != nil { return }
+            shown = wanted
             var items: [UIBarButtonItem] = parent.keyboardActions.enumerated().map { i, a in
                 let item = UIBarButtonItem(title: a.title, image: UIImage(systemName: a.systemImage), primaryAction: UIAction(title: a.title, image: UIImage(systemName: a.systemImage)) { [weak self] _ in
                     guard let self, i < self.parent.keyboardActions.count else { return }
