@@ -40,6 +40,8 @@ import SwiftUI
         self.downloadUrl = downloadUrl
         self.externalUrl = externalUrl
         dismiss = DismissState(close: close)
+        // Settings › Open videos without controls (#365): just the video until a tap.
+        dismiss.showControls = !app.settings.value.viewerControlsHidden
         let pool = app.media.inlinePlayer
         // The clip playing in the feed: carry on with it, from the same frame and with
         // nothing downloaded again.
@@ -62,6 +64,8 @@ import SwiftUI
                     self.wanted = false
                     self.player.pause()
                     self.ended = true
+                    // The replay button, even when it opened without controls (as on Android).
+                    self.dismiss.showControls = true
                 }
             })
         }

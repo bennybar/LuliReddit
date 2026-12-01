@@ -227,7 +227,8 @@ internal fun VideoViewer(route: MediaViewer.Video, progress: () -> Float = { 1f 
     var playing by remember { mutableStateOf(false) }
     var ended by remember { mutableStateOf(false) } // stopped at the end (Loop videos off)
     var aspect by remember { mutableFloatStateOf(0f) }
-    var controls by remember { mutableStateOf(true) }
+    // Settings › Open videos without controls (#365): just the video until a tap.
+    var controls by remember { mutableStateOf(!app.settings.value.viewerControlsHidden) }
     var hideTick by remember { mutableIntStateOf(0) }
     var position by remember { mutableLongStateOf(0L) }
     var duration by remember { mutableLongStateOf(0L) }

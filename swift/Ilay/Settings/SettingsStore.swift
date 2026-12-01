@@ -123,6 +123,7 @@ final class SettingsStore {
         s.autoplayWifiOnly = b("autoplayWifiOnly", s.autoplayWifiOnly)
         s.autoplaySound = b("autoplaySound", s.autoplaySound)
         s.viewerMuted = b("viewerMuted", s.viewerMuted)
+        s.viewerControlsHidden = b("viewerControlsHidden", s.viewerControlsHidden)
         s.loopVideos = b("loopVideos", s.loopVideos)
         s.feedGalleryCarousel = b("feedGalleryCarousel", s.feedGalleryCarousel)
         s.showApiUsage = b("showApiUsage", s.showApiUsage)
@@ -340,6 +341,7 @@ final class SettingsStore {
     }
     func setAutoplaySound(_ v: Bool) { p.setBool("autoplaySound", v); set { $0.autoplaySound = v } }
     func setViewerMuted(_ v: Bool) { p.setBool("viewerMuted", v); set { $0.viewerMuted = v } }
+    func setViewerControlsHidden(_ v: Bool) { p.setBool("viewerControlsHidden", v); set { $0.viewerControlsHidden = v } }
     func setLoopVideos(_ v: Bool) { p.setBool("loopVideos", v); set { $0.loopVideos = v } }
     func setFeedGalleryCarousel(_ v: Bool) { p.setBool("feedGalleryCarousel", v); set { $0.feedGalleryCarousel = v } }
     func setShowApiUsage(_ v: Bool) { p.setBool("showApiUsage", v); set { $0.showApiUsage = v } }

@@ -181,6 +181,17 @@ final class FlutterPrefsCompatTests: XCTestCase {
         XCTAssertEqual(SettingsStore(prefs: p).value, store.value)
     }
 
+    /// Full-screen videos open with their controls until set (#365).
+    @MainActor
+    func testVideoControlsHiddenSetting() {
+        XCTAssertFalse(Settings().viewerControlsHidden)
+        let p = Prefs(defaults: defaults)
+        let store = SettingsStore(prefs: p)
+        store.setViewerControlsHidden(true)
+        XCTAssertEqual(p.getBool("viewerControlsHidden"), true)
+        XCTAssertTrue(SettingsStore(prefs: p).value.viewerControlsHidden)
+    }
+
     /// Subreddits' floating button keeps New post until set (#300); hiding on scroll is off until set (#301).
     @MainActor
     func testFeedFloatingButtonSettings() {
