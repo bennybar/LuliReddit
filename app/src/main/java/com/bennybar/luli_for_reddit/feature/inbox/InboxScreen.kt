@@ -196,8 +196,6 @@ fun InboxScreen(
         if (!selected) return@LaunchedEffect
         app.inbox.refreshStale(if (newMail) 0L else 60_000L)
         newMail = false
-        // What you opened in Reddit's own app reads as read here too (website sign-in only).
-        app.redditNotifications.refresh(background = true)
     }
 
     val fab = rememberFabScroll()

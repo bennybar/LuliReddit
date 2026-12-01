@@ -121,8 +121,6 @@ class InboxModule(private val c: AppContainer) : UserScoped {
                 if (gen != generation) return@launch
                 flow.value = InboxTabState(listing.items, listing.after, loading = false)
                 loadedAt[where] = System.currentTimeMillis()
-                // Opened in Reddit's own app or site: Reddit keeps that apart from this inbox.
-                markReadFromReddit(c.redditNotifications.readThere.toList())
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -180,20 +178,8 @@ class InboxModule(private val c: AppContainer) : UserScoped {
     private fun isNew(fullname: String): Boolean? =
         tabs.values.firstNotNullOfOrNull { f -> f.value.items.firstOrNull { it.fullname == fullname }?.isNew }
 
-    /**
-     * Replies / mentions (comment ids) Reddit's notification list says you
-     * opened elsewhere: mark the loaded unread ones read here and in Reddit's
-     * inbox (not back on the notification list, where they already are).
-     */
-    fun markReadFromReddit(commentIds: List<String>) {
-        for (id in commentIds) {
-            val fullname = "t1_$id"
-            if (isNew(fullname) == true) markRead(fullname, notifications = false)
-        }
-    }
-
-    /** Optimistically marks one item read locally and on the server ([notifications]: Reddit's notification list too). */
-    fun markRead(fullname: String, notifications: Boolean = true) {
+    /** Optimistically marks one item read locally, on the server and on Reddit's notification list. */
+    fun markRead(fullname: String) {
         // Already read: nothing to send (a repeated swipe used to fire again and
         // again, hitting Reddit's rate limit).
         if (isNew(fullname) == false) return
@@ -205,7 +191,7 @@ class InboxModule(private val c: AppContainer) : UserScoped {
             } catch (_: Exception) { /* keep optimistic state */ }
         }
         // Replies and mentions also sit in Reddit's notification list (website sign-in).
-        if (notifications && fullname.startsWith("t1_")) c.redditNotifications.markReadOnReddit(fullname.removePrefix("t1_"))
+        if (fullname.startsWith("t1_")) c.redditNotifications.markReadOnReddit(fullname.removePrefix("t1_"))
     }
 
     /**

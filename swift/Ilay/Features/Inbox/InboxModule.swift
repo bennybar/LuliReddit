@@ -119,8 +119,6 @@ final class InboxModule: UserScoped {
                 if Task.isCancelled || gen != generation { return }
                 states[place] = InboxTabState(items: listing.items, after: listing.after, loading: false)
                 loadedAt[place] = nowMillis()
-                // Opened in Reddit's own app or site: Reddit keeps that apart from this inbox.
-                markReadFromReddit(Array(c.redditNotifications.readThere))
             } catch {
                 if Task.isCancelled || gen != generation { return }
                 states[place]?.loading = false
@@ -179,17 +177,8 @@ final class InboxModule: UserScoped {
         return nil
     }
 
-    /// Replies / mentions (comment ids) Reddit's notification list says you opened
-    /// elsewhere: mark the loaded unread ones read here and in Reddit's inbox (not
-    /// back on the notification list, where they already are).
-    func markReadFromReddit(_ commentIds: [String]) {
-        for id in commentIds where isNew("t1_\(id)") == true {
-            markRead("t1_\(id)", notifications: false)
-        }
-    }
-
-    /// Optimistically marks one item read locally and on the server (`notifications`: Reddit's notification list too).
-    func markRead(_ fullname: String, notifications: Bool = true) {
+    /// Optimistically marks one item read locally, on the server and on Reddit's notification list.
+    func markRead(_ fullname: String) {
         // Already read: nothing to send (a repeated swipe used to fire again and
         // again, hitting Reddit's rate limit).
         if isNew(fullname) == false { return }
@@ -199,7 +188,7 @@ final class InboxModule: UserScoped {
             if (try? await c.repository.markRead(fullname)) != nil { refreshUnread() }
         }
         // Replies and mentions also sit in Reddit's notification list (website sign-in).
-        if notifications, fullname.hasPrefix("t1_") { c.redditNotifications.markReadOnReddit(fullname.removePrefix("t1_")) }
+        if fullname.hasPrefix("t1_") { c.redditNotifications.markReadOnReddit(fullname.removePrefix("t1_")) }
     }
 
     /// A conversation opened (#315): its unread messages, top-level or replies in a

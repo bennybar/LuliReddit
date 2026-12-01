@@ -84,62 +84,36 @@ class RedditNotifications(private val c: AppContainer) : UserScoped {
     private var view: WebView? = null
     private var nextUrl: String? = null
     private var closeJob: Job? = null
-    // The tab is showing (its page stays open meanwhile).
-    @Volatile private var showing = false
 
-    /**
-     * Replies / mentions (comment ids) Reddit's list says were opened on Reddit
-     * (its app, the site): read in Ilay's Inbox too, however its lists load
-     * ([InboxModule.refresh]).
-     */
-    @Volatile var readThere: Set<String> = emptySet()
-        private set
-
-    /**
-     * Loads the list unless a recent copy is showing ([force]: pull to refresh).
-     * [background]: for the Inbox's lists, not this tab: only what was opened on
-     * Reddit is wanted ([readThere]), and the page closes again soon after.
-     */
-    fun refresh(force: Boolean = false, background: Boolean = false) {
-        if (!background) {
-            showing = true
-            closeJob?.cancel()
-        }
+    /** Loads the list unless a recent copy is showing ([force]: pull to refresh). */
+    fun refresh(force: Boolean = false) {
+        closeJob?.cancel()
         val s = _state.value
         if (lock.isLocked) return
         if (!force && s is State.Data && System.currentTimeMillis() - s.at < FRESH_FOR) return
         c.scope.launch {
-            if (background && c.secureStore.authMode() != "web") return@launch
-            try {
-                readList()
-            } finally {
-                if (background && !showing) withContext(Dispatchers.Main) { if (view != null) release() }
-            }
-        }
-    }
-
-    private suspend fun readList() {
-        lock.withLock {
-            val forUser = c.session.username
-            if (_state.value !is State.Data) _state.value = State.Loading
-            val result = try {
-                if (c.secureStore.authMode() != "web") null
-                else c.secureStore.webCookie()?.takeIf { it.isNotEmpty() }?.let { open(it) }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (_: Exception) {
-                PageResult(emptyList(), null, signedOut = false, ok = false)
-            }
-            if (forUser != c.session.username) return@withLock // account changed meanwhile
-            _state.value = when {
-                result == null -> State.Failed(signedOut = true)
-                result.ok -> {
-                    nextUrl = result.next
-                    State.Data(mark(result.items), System.currentTimeMillis(), hasMore = result.next != null)
+            lock.withLock {
+                val forUser = c.session.username
+                if (_state.value !is State.Data) _state.value = State.Loading
+                val result = try {
+                    if (c.secureStore.authMode() != "web") null
+                    else c.secureStore.webCookie()?.takeIf { it.isNotEmpty() }?.let { open(it) }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    PageResult(emptyList(), null, signedOut = false, ok = false)
                 }
-                // A failed refresh keeps the list you had.
-                _state.value is State.Data -> _state.value
-                else -> State.Failed(result.signedOut)
+                if (forUser != c.session.username) return@withLock // account changed meanwhile
+                _state.value = when {
+                    result == null -> State.Failed(signedOut = true)
+                    result.ok -> {
+                        nextUrl = result.next
+                        State.Data(mark(result.items), System.currentTimeMillis(), hasMore = result.next != null)
+                    }
+                    // A failed refresh keeps the list you had.
+                    _state.value is State.Data -> _state.value
+                    else -> State.Failed(result.signedOut)
+                }
             }
         }
     }
@@ -257,7 +231,6 @@ class RedditNotifications(private val c: AppContainer) : UserScoped {
 
     /** Leaving the tab: the page closes shortly after (coming straight back keeps it). */
     fun release(after: Long = 10_000) {
-        showing = false
         closeJob?.cancel()
         closeJob = c.scope.launch(Dispatchers.Main) {
             delay(after)
@@ -281,11 +254,9 @@ class RedditNotifications(private val c: AppContainer) : UserScoped {
         val firstLook = seen.isEmpty()
         val out = items.map { n -> n.copy(unread = n.id !in opened && ((!firstLook && n.id !in seen) || n.clicked == false)) }
         remember(SEEN, items.map { it.id })
-        // Opened on Reddit (its app, the site): the matching reply or mention
-        // reads as read in Ilay's Inbox too. Free: the list is already read.
-        val openedThere = items.filter { it.clicked == true }.mapNotNull { it.link?.let(::commentIdOf) }
-        readThere = readThere + openedThere
-        if (openedThere.isNotEmpty()) c.inbox.markReadFromReddit(openedThere)
+        // Not passed on to Ilay's Inbox: Reddit's clicked flag reads true even for
+        // replies never opened (it marked a new one read), and replies on a busy
+        // thread often get no notification at all.
         return out
     }
 
@@ -385,7 +356,6 @@ class RedditNotifications(private val c: AppContainer) : UserScoped {
         if (username == user) return
         user = username
         _state.value = null
-        readThere = emptySet()
         c.scope.launch(Dispatchers.Main) { closeView() }
     }
 
