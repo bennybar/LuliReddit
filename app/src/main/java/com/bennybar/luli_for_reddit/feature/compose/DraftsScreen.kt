@@ -78,7 +78,7 @@ private fun rowOf(d: Draft): DraftRow {
             listOfNotNull(json["subject"].str()?.takeIf { it.isNotBlank() }, json["body"].str()?.takeIf { it.isNotBlank() }).joinToString(" — "),
             Route.ComposeMessage(json["to"].str()?.takeIf { it.isNotBlank() }),
         )
-        d.key == "compose_post" -> DraftRow(
+        d.key.startsWith("compose_post") -> DraftRow(
             Icons.Rounded.EditNote,
             json["sr"].str()?.takeIf { it.isNotBlank() }?.let { "New post in r/$it" } ?: "New post",
             listOfNotNull(json["title"].str()?.takeIf { it.isNotBlank() }, json["body"].str()?.takeIf { it.isNotBlank() } ?: json["url"].str()?.takeIf { it.isNotBlank() }).joinToString(" — "),
