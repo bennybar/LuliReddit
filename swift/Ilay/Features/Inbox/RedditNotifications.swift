@@ -68,6 +68,9 @@ final class RedditNotifications: UserScoped {
     @ObservationIgnored private var toMark: [String] = []
     @ObservationIgnored private var markAll = false
     @ObservationIgnored private var markJob: Task<Void, Never>?
+    /// Replies / mentions (comment ids) Reddit's list says were opened on Reddit (its
+    /// app, the site): read in Ilay's Inbox too, however its lists load (`InboxModule`).
+    @ObservationIgnored private(set) var readThere: Set<String> = []
 
     init(_ c: AppContainer) {
         self.c = c
@@ -106,12 +109,18 @@ final class RedditNotifications: UserScoped {
     }
 
     /// Loads the list unless a recent copy is showing (`force`: pull to refresh).
-    func refresh(force: Bool = false) {
-        active = true
-        closeJob?.cancel()
+    /// `background`: for the Inbox's lists, not this tab: only what was opened on Reddit
+    /// is wanted (`readThere`), and the page closes again soon after.
+    func refresh(force: Bool = false, background: Bool = false) {
+        if !background {
+            active = true
+            closeJob?.cancel()
+        }
         if locks > 0 || paused { return }
         if !force, case let .data(_, at, _, _) = state, nowMillis() - at < Self.freshFor { return }
         Task {
+            if background, await c.secureStore.authMode() != "web" { return }
+            defer { if background, !active, view != nil { release(after: 10) } }
             await withLock { [self] in
                 let forUser = c.session.username
                 if case .data = state {} else { state = .loading }
@@ -285,6 +294,7 @@ final class RedditNotifications: UserScoped {
         // Opened on Reddit (its app, the site): the matching reply or mention reads as
         // read in Ilay's Inbox too. Free: the list is already read.
         let openedThere = items.filter { $0.clicked == true }.compactMap { $0.link.flatMap(Self.commentIdOf) }
+        readThere.formUnion(openedThere)
         if !openedThere.isEmpty { c.inbox.markReadFromReddit(openedThere) }
         return out
     }
@@ -409,6 +419,7 @@ final class RedditNotifications: UserScoped {
         if username == user { return }
         user = username
         state = nil
+        readThere = []
         toMark = []
         markAll = false
         markJob?.cancel()

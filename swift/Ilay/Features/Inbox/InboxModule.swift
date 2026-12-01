@@ -119,6 +119,8 @@ final class InboxModule: UserScoped {
                 if Task.isCancelled || gen != generation { return }
                 states[place] = InboxTabState(items: listing.items, after: listing.after, loading: false)
                 loadedAt[place] = nowMillis()
+                // Opened in Reddit's own app or site: Reddit keeps that apart from this inbox.
+                markReadFromReddit(Array(c.redditNotifications.readThere))
             } catch {
                 if Task.isCancelled || gen != generation { return }
                 states[place]?.loading = false
