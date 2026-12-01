@@ -43,6 +43,9 @@ struct SubmitScreen: View {
     @State private var imageItem: PhotosPickerItem?
     @State private var galleryItems: [PhotosPickerItem] = []
     @State private var videoItem: PhotosPickerItem?
+    // A photo or video for the text post's body, uploaded as soon as it's picked.
+    @State private var inlineItem: PhotosPickerItem?
+    @State private var uploadingInline = false
     @State private var preview: UIImage?
     @State private var nsfw = false
     @State private var spoiler = false
@@ -142,7 +145,7 @@ struct SubmitScreen: View {
                     if busy { ProgressView() } else { Text("Post") }
                 }
                 .buttonStyle(.glassProminent)
-                .disabled(busy)
+                .disabled(busy || uploadingInline)
             }
         }
         .onChange(of: sr) { saveDraft() }
@@ -154,6 +157,7 @@ struct SubmitScreen: View {
         .onChange(of: imageItem) { _, item in loadPreview(item) }
         .onChange(of: galleryItems) { _, items in loadPreview(items.first) }
         .onChange(of: videoItem) { preview = nil }
+        .onChange(of: inlineItem) { _, item in if let item { addInline(item) } }
         .task { if !sr.isBlank { loadFlairs() } }
     }
 
@@ -169,11 +173,28 @@ struct SubmitScreen: View {
                     LengthCounter(text: postBody, limit: TextLimit.postBody)
                 }
                 MarkdownToolbar(text: $postBody, selection: $selection)
+                // Photos and videos in the text, as the official app has them: uploaded
+                // when picked, and in the body as ![img](id) where the cursor was.
+                PhotosPicker(selection: $inlineItem, matching: .any(of: [.images, .videos])) {
+                    if uploadingInline {
+                        HStack(spacing: 8) {
+                            ProgressView()
+                            Text("Uploading…")
+                        }
+                    } else {
+                        Label("Photo or video", systemImage: "photo.badge.plus")
+                    }
+                }
+                .disabled(uploadingInline || busy)
                 Button("GIF", systemImage: "photo.stack") {
                     Task {
                         guard let gif = await showGiphyPicker() else { return }
                         postBody = postBody.isEmpty ? gif : "\(postBody)\n\(gif)"
                     }
+                }
+            } footer: {
+                if InlineMedia.contains(postBody) {
+                    Text("Each ![img](…), ![gif](…) or ![video](…) line is a file you added: it shows in the post where it is. Delete the line to remove it.")
                 }
             }
         case .link:
@@ -216,6 +237,32 @@ struct SubmitScreen: View {
         Task {
             if let data = try? await item.loadTransferable(type: Data.self), let image = UIImage(data: data) {
                 preview = await image.byPreparingThumbnail(ofSize: CGSize(width: 800, height: 800))
+            }
+        }
+    }
+
+    /// Uploads a picked photo or video and puts its line in the body at the cursor.
+    private func addInline(_ item: PhotosPickerItem) {
+        uploadingInline = true
+        Task {
+            defer {
+                uploadingInline = false
+                inlineItem = nil
+            }
+            do {
+                let isVideo = item.supportedContentTypes.contains { $0.conforms(to: .movie) }
+                let file = try await readPicked(item, isVideo: isVideo)
+                let line = try await app.repository.uploadInlineMedia(file.bytes, filename: file.filename, mimeType: file.mimeType)
+                var (start, end) = (-1, -1)
+                if case .selection(let range)? = selection?.indices, range.upperBound <= postBody.endIndex {
+                    (start, end) = (range.lowerBound.utf16Offset(in: postBody), range.upperBound.utf16Offset(in: postBody))
+                }
+                let edit = mdInsertBlock(postBody, start, end, line)
+                postBody = edit.text
+                selection = TextSelection(insertionPoint: String.Index(utf16Offset: edit.selEnd, in: edit.text))
+            } catch {
+                if Task.isCancelled || error is CancellationError { return }
+                self.error = errorText(error)
             }
         }
     }
@@ -292,7 +339,10 @@ struct SubmitScreen: View {
             do {
                 switch kind {
                 case .text:
-                    goToPost(name, try await repo.submitPost(name, title: t, kind: "self", text: postBody.trimmed, nsfw: nsfw, spoiler: spoiler, sendReplies: sendReplies, flair: flair))
+                    let body = postBody.trimmed
+                    // Photos or videos in it: Reddit takes the body as richtext only.
+                    let richtext = InlineMedia.contains(body) ? try await repo.richtextJson(body) : nil
+                    goToPost(name, try await repo.submitPost(name, title: t, kind: "self", text: body, nsfw: nsfw, spoiler: spoiler, sendReplies: sendReplies, flair: flair, richtextJson: richtext))
                 case .link:
                     goToPost(name, try await repo.submitPost(name, title: t, kind: "link", url: url.trimmed, nsfw: nsfw, spoiler: spoiler, sendReplies: sendReplies, flair: flair))
                 case .image:
