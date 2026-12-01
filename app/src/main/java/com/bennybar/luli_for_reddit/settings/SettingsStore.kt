@@ -37,6 +37,7 @@ class SettingsStore(private val p: Prefs) {
             voteEdge = b("voteEdge", d.voteEdge),
             voteGlow = b("voteGlow", d.voteGlow),
             commentAvatars = b("commentAvatars", d.commentAvatars),
+            commentAvatarsHidden = b("commentAvatarsHidden", d.commentAvatarsHidden),
             autoTranslate = b("autoTranslate", d.autoTranslate),
             translateSecondLanguage = p.getString("translateSecondLanguage") ?: d.translateSecondLanguage,
             translateService = p.getString("translateService") ?: d.translateService,
@@ -336,6 +337,7 @@ class SettingsStore(private val p: Prefs) {
     fun setVoteEdge(v: Boolean) { p.setBool("voteEdge", v); set { it.copy(voteEdge = v) } }
     fun setVoteGlow(v: Boolean) { p.setBool("voteGlow", v); set { it.copy(voteGlow = v) } }
     fun setCommentAvatars(v: Boolean) { p.setBool("commentAvatars", v); set { it.copy(commentAvatars = v) } }
+    fun setCommentAvatarsHidden(v: Boolean) { p.setBool("commentAvatarsHidden", v); set { it.copy(commentAvatarsHidden = v) } }
     fun setAutoTranslate(v: Boolean) { p.setBool("autoTranslate", v); set { it.copy(autoTranslate = v) } }
     fun setTranslateSecondLanguage(v: String) { p.setString("translateSecondLanguage", v); set { it.copy(translateSecondLanguage = v) } }
     fun setTranslateService(v: String) { p.setString("translateService", v); set { it.copy(translateService = v) } }

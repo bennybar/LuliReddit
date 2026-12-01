@@ -24,6 +24,7 @@ import androidx.compose.material.icons.rounded.CalendarViewDay
 import androidx.compose.material.icons.rounded.Spa
 import androidx.compose.material.icons.rounded.UnfoldLess
 import androidx.compose.material.icons.rounded.VisibilityOff
+import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.graphics.vector.ImageVector
 import com.bennybar.luli_for_reddit.data.PostSort
@@ -109,13 +110,16 @@ enum class TopBarMenuItem(val id: String, val label: String, val icon: ImageVect
     BROWSE_MEDIA("browseMedia", "Browse media", Icons.Outlined.VideoLibrary),
     LAYOUT("layout", "Layout", Icons.Outlined.ViewAgenda),
     AUTOPLAY("autoplay", "Autoplay media", Icons.Outlined.PlayCircleOutline),
+    // Quick switches for two settings people flip often (#370).
+    DARK_MODE("darkMode", "Dark mode", Icons.Rounded.DarkMode),
+    HIDE_READ("hideRead", "Hide read posts", Icons.Rounded.VisibilityOff),
     ;
 
     companion object {
         /** Each mode's panel as it was before #108. The Full bar has search in the bar itself (#78). */
         fun defaults(mode: TopBarMode): List<TopBarMenuItem> = when (mode) {
-            TopBarMode.EXPANDABLE -> listOf(SEARCH, NEW_POST, SETTINGS, BROWSE_MEDIA, LAYOUT, AUTOPLAY)
-            TopBarMode.FULL -> listOf(PROFILE, SETTINGS, BROWSE_MEDIA, LAYOUT, AUTOPLAY)
+            TopBarMode.EXPANDABLE -> listOf(SEARCH, NEW_POST, SETTINGS, BROWSE_MEDIA, LAYOUT, AUTOPLAY, DARK_MODE, HIDE_READ)
+            TopBarMode.FULL -> listOf(PROFILE, SETTINGS, BROWSE_MEDIA, LAYOUT, AUTOPLAY, DARK_MODE, HIDE_READ)
         }
 
         fun prefsKey(mode: TopBarMode) = if (mode == TopBarMode.EXPANDABLE) "topBarMenuExpandable" else "topBarMenuFull"
@@ -243,6 +247,7 @@ data class Settings(
     val voteEdge: Boolean = true, // comments you voted on are marked in the vote's color
     val voteGlow: Boolean = true, // ...with a soft glow (and the thread's post too); false: the edge line (#141)
     val commentAvatars: Boolean = true, // commenters' profile pictures (website sign-in, #133)
+    val commentAvatarsHidden: Boolean = false, // no picture or initial at all beside commenters' names (#369)
     val autoTranslate: Boolean = false, // posts in neither translation language open translated into the phone's
     val translateSecondLanguage: String = "", // language code Translate also offers ("" = none)
     val translateService: String = "openai", // for what the phone can't translate: "openai" (the AI key) or "azure"
@@ -417,3 +422,6 @@ fun Settings.topBarMenu(mode: TopBarMode): List<TopBarMenuEntry> =
 
 /** The Posts tab's feed key: the frontpage, or r/all with [Settings.postsTabAll]. */
 val Settings.postsTabKey: String get() = if (postsTabAll) "all" else ""
+
+/** Commenters' pictures are shown (and fetched): Pictures, not Initials or None (#369). */
+val Settings.showsCommentPictures: Boolean get() = commentAvatars && !commentAvatarsHidden

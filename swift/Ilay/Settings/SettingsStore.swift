@@ -30,6 +30,7 @@ final class SettingsStore {
         s.voteEdge = b("voteEdge", s.voteEdge)
         s.voteGlow = b("voteGlow", s.voteGlow)
         s.commentAvatars = b("commentAvatars", s.commentAvatars)
+        s.commentAvatarsHidden = b("commentAvatarsHidden", s.commentAvatarsHidden)
         s.autoTranslate = b("autoTranslate", s.autoTranslate)
         s.translateSecondLanguage = p.getString("translateSecondLanguage") ?? s.translateSecondLanguage
         s.translateService = p.getString("translateService") ?? s.translateService
@@ -313,6 +314,7 @@ final class SettingsStore {
     func setVoteEdge(_ v: Bool) { p.setBool("voteEdge", v); set { $0.voteEdge = v } }
     func setVoteGlow(_ v: Bool) { p.setBool("voteGlow", v); set { $0.voteGlow = v } }
     func setCommentAvatars(_ v: Bool) { p.setBool("commentAvatars", v); set { $0.commentAvatars = v } }
+    func setCommentAvatarsHidden(_ v: Bool) { p.setBool("commentAvatarsHidden", v); set { $0.commentAvatarsHidden = v } }
     func setAutoTranslate(_ v: Bool) { p.setBool("autoTranslate", v); set { $0.autoTranslate = v } }
     func setTranslateSecondLanguage(_ v: String) { p.setString("translateSecondLanguage", v); set { $0.translateSecondLanguage = v } }
     func setTranslateService(_ v: String) { p.setString("translateService", v); set { $0.translateService = v } }

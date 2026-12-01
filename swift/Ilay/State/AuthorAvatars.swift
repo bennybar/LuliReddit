@@ -21,7 +21,7 @@ import Foundation
     /// Once per thread and sort ([comments]: its first page); nothing with the setting off.
     func loadFor(postId: String, sort: String, comments: [Comment]) async {
         let key = "\(postId)|\(sort)"
-        guard app.settings.value.commentAvatars, asked.insert(key).inserted else { return }
+        guard app.settings.value.showsCommentPictures, asked.insert(key).inserted else { return }
         guard await app.client.isWebMode() else { return await loadAuthors(comments) }
         guard let page = try? await app.repository.getCommentAvatars(postId: postId, sort: sort) else {
             asked.remove(key)
@@ -33,7 +33,7 @@ import Foundation
 
     /// A long thread's full page is in ([comments]): the commenters past the first page.
     func loadRest(postId: String, sort: String, comments: [Comment]) async {
-        guard app.settings.value.commentAvatars else { return }
+        guard app.settings.value.showsCommentPictures else { return }
         guard await app.client.isWebMode() else { return await loadAuthors(comments) }
         let key = "\(postId)|\(sort)"
         for _ in 0..<Self.morePages {
@@ -46,7 +46,7 @@ import Foundation
 
     /// API key: [comments]' authors not known yet, by account id (each asked for once).
     func loadAuthors(_ comments: [Comment]) async {
-        guard app.settings.value.commentAvatars, await !app.client.isWebMode() else { return }
+        guard app.settings.value.showsCommentPictures, await !app.client.isWebMode() else { return }
         var ids: [String] = []
         for c in CommentTree.flatten(comments, []) where c.authorFullname.hasPrefix("t2_") && icons[c.author.lowercased()] == nil {
             if ids.count < 200, askedIds.insert(c.authorFullname).inserted { ids.append(c.authorFullname) }

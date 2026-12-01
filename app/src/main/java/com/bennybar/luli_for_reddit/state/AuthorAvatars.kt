@@ -1,5 +1,6 @@
 package com.bennybar.luli_for_reddit.state
 
+import com.bennybar.luli_for_reddit.settings.showsCommentPictures
 import androidx.compose.runtime.staticCompositionLocalOf
 import com.bennybar.luli_for_reddit.app
 import com.bennybar.luli_for_reddit.feature.post.CommentTree
@@ -33,7 +34,7 @@ class AuthorAvatars {
 
     /** Once per thread and sort ([comments]: its first page); nothing with the setting off. */
     suspend fun loadFor(postId: String, sort: String, comments: List<Comment>) {
-        if (!app.settings.value.commentAvatars || !asked.add("$postId|$sort")) return
+        if (!app.settings.value.showsCommentPictures || !asked.add("$postId|$sort")) return
         if (!app.client.isWebMode()) return loadAuthors(comments)
         val (found, after) = try {
             app.repository.getCommentAvatars(postId, sort)
@@ -49,7 +50,7 @@ class AuthorAvatars {
 
     /** A long thread's full page is in ([comments]): the commenters past the first page. */
     suspend fun loadRest(postId: String, sort: String, comments: List<Comment>) {
-        if (!app.settings.value.commentAvatars) return
+        if (!app.settings.value.showsCommentPictures) return
         if (!app.client.isWebMode()) return loadAuthors(comments)
         repeat(MORE_PAGES) {
             val after = next.remove("$postId|$sort") ?: return
@@ -67,7 +68,7 @@ class AuthorAvatars {
 
     /** API key: [comments]' authors not known yet, by account id (each asked for once). */
     suspend fun loadAuthors(comments: List<Comment>) {
-        if (!app.settings.value.commentAvatars || app.client.isWebMode()) return
+        if (!app.settings.value.showsCommentPictures || app.client.isWebMode()) return
         val known = _icons.value
         val ids = CommentTree.flatten(comments, emptySet())
             .filter { it.authorFullname.startsWith("t2_") && it.author.lowercase() !in known }
@@ -153,3 +154,6 @@ class AuthorAvatars {
 
 /** [AuthorAvatars.icons] for a thread's rows, read once at its top. */
 val LocalAuthorIcons = staticCompositionLocalOf<Map<String, String>> { emptyMap() }
+
+/** Settings › Profile pictures in comments › None (#369): no picture or initial beside the name. */
+val LocalHideAuthorDots = staticCompositionLocalOf { false }

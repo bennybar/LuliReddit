@@ -1,5 +1,7 @@
 package com.bennybar.luli_for_reddit.feature.home
 
+import com.bennybar.luli_for_reddit.settings.ThemeMode
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.mutableStateOf
 import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.key
@@ -495,6 +497,11 @@ private fun ToolbarPanel(
     // The panel's rows: Your profile needs an account, and two half-width buttons
     // next to each other share a row (New post / Settings, Your profile / Settings).
     val signedIn = app.session.session?.anonymous == false
+    val dark = when (settings.themeMode) {
+        ThemeMode.SYSTEM -> isSystemInDarkTheme()
+        ThemeMode.LIGHT -> false
+        ThemeMode.DARK -> true
+    }
     val rows = mutableListOf<MutableList<TopBarMenuItem>>()
     for (e in settings.topBarMenu(if (compact) TopBarMode.FULL else TopBarMode.EXPANDABLE)) {
         if (!e.shown || (e.item == TopBarMenuItem.PROFILE && !signedIn) || (e.item == TopBarMenuItem.BROWSE_MEDIA && onBrowseMedia == null)) continue
@@ -595,25 +602,38 @@ private fun ToolbarPanel(
                         }
                         } }
                     }
-                    TopBarMenuItem.AUTOPLAY -> Row(
-                        Modifier
-                            .fillMaxWidth()
-                            .clip(shape(0))
-                            .background(seg)
-                            .toggleable(value = settings.autoplayMedia, role = Role.Switch) { app.settings.setAutoplayMedia(it) }
-                            .padding(horizontal = 16.dp)
-                            .height(60.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Icon(Icons.Outlined.PlayCircleOutline, null, tint = cs.onSurfaceVariant)
-                        Spacer(Modifier.width(14.dp))
-                        Text("Autoplay media", Modifier.weight(1f), fontSize = 16.sp)
-                        Switch(thumbContent = switchThumb(settings.autoplayMedia), checked = settings.autoplayMedia, onCheckedChange = null)
-                    }
+                    TopBarMenuItem.AUTOPLAY ->
+                        PanelSwitch(row[0], settings.autoplayMedia, shape(0)) { app.settings.setAutoplayMedia(it) }
+                    // Light or dark, from what's showing now (System flips to the other one) (#370).
+                    TopBarMenuItem.DARK_MODE ->
+                        PanelSwitch(row[0], dark, shape(0)) { app.settings.setThemeMode(if (it) ThemeMode.DARK else ThemeMode.LIGHT) }
+                    TopBarMenuItem.HIDE_READ ->
+                        PanelSwitch(row[0], settings.hideReadPosts, shape(0)) { app.settings.setHideReadPosts(it) }
                     else -> {}
                 }
             }
         }
+    }
+}
+
+/** One of the panel's on/off rows: its icon, label and a switch; the whole row toggles. */
+@Composable
+private fun PanelSwitch(item: TopBarMenuItem, on: Boolean, shape: androidx.compose.ui.graphics.Shape, onChange: (Boolean) -> Unit) {
+    val cs = MaterialTheme.colorScheme
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .background(cs.surfaceContainerHigh)
+            .toggleable(value = on, role = Role.Switch, onValueChange = onChange)
+            .padding(horizontal = 16.dp)
+            .height(60.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(item.icon, null, tint = cs.onSurfaceVariant)
+        Spacer(Modifier.width(14.dp))
+        Text(item.label, Modifier.weight(1f), fontSize = 16.sp)
+        Switch(thumbContent = switchThumb(on), checked = on, onCheckedChange = null)
     }
 }
 

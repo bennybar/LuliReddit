@@ -185,7 +185,8 @@ struct CommentRowView: View {
         HStack(spacing: 6) {
             // Tapping the name opens the commenter's profile.
             HStack(spacing: 8) {
-                if env.calm { AuthorDot(name: c.author) }
+                // Settings › Profile pictures in comments › None (#369): nothing beside the name.
+                if env.calm, !app.settings.value.commentAvatarsHidden { AuthorDot(name: c.author) }
                 Text(verbatim: c.author)
                     .font(.footnote.weight(env.calm ? .medium : .semibold))
                     .foregroundStyle(nameColor)
@@ -429,7 +430,7 @@ private struct AuthorDot: View {
         let deleted = name.isEmpty || name.hasPrefix("[")
         // Your own picture is known without asking: a reply you just posted has it too (#215).
         let mine = name.lowercased() == app.session.username.lowercased() ? app.feed.me?.iconUrl : nil
-        let icon = deleted || !app.settings.value.commentAvatars ? nil : app.authorAvatars.icons[name.lowercased()] ?? mine
+        let icon = deleted || !app.settings.value.showsCommentPictures ? nil : app.authorAvatars.icons[name.lowercased()] ?? mine
         // Soft tones like the other placeholders (#168).
         let tones = avatarTones(name)
         Text(verbatim: deleted ? "?" : String(name.prefix(1)).uppercased())

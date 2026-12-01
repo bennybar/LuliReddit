@@ -686,7 +686,7 @@ fun SettingsList(
             Icons.Rounded.DoneAll, s.markReadOnScroll, if (s.trackHistory) ctrl::setMarkReadOnScroll else null,
         )
         switch(
-            "Auto-hide read items in \"For You\"", "Hide posts you've marked/opened as read",
+            "Hide opened posts in \"For You\"", "Posts you've opened or marked read leave For You when you come back. Off: they stay",
             Icons.Outlined.MarkEmailRead, s.autoHideReadForYou, ctrl::setAutoHideReadForYou,
         )
         divider("read-filters")
@@ -995,11 +995,23 @@ fun SettingsList(
             else "Vote, Reply and the rest show when you tap a comment; the score stays by its time",
             Icons.Rounded.TouchApp, s.commentButtonsOnTap, ctrl::setCommentButtonsOnTap,
         )
-        switch(
-            "Profile pictures in comments",
-            "Commenters' profile pictures beside their names. Off: just their initial. A few more Reddit requests per thread",
-            Icons.Rounded.AccountCircle, s.commentAvatars, ctrl::setCommentAvatars,
-        )
+        // Pictures, the initial, or nothing beside commenters' names (#364, #369).
+        add(Entry("t:Profile pictures in comments", "Profile pictures in comments avatar initials none hide commenters") {
+            val current = if (s.commentAvatarsHidden) 2 else if (s.commentAvatars) 0 else 1
+            InlineChoice(
+                "Profile pictures in comments", null,
+                listOf(Choice(0, "Pictures"), Choice(1, "Initials"), Choice(2, "None")), current,
+                subtitle = when (current) {
+                    0 -> "Commenters' profile pictures beside their names. A few more Reddit requests per thread"
+                    1 -> "The commenter's initial in a coloured circle instead of their picture"
+                    else -> "Nothing beside commenters' names; the name moves left"
+                },
+                onSelect = { v ->
+                    ctrl.setCommentAvatarsHidden(v == 2)
+                    if (v != 2) ctrl.setCommentAvatars(v == 0)
+                },
+            )
+        })
         // Glow (and on the thread's post too), the edge line it replaced, or nothing (#141).
         val voteMarks = listOf(
             PickOption(1, "Glow", subtitle = "A soft glow in the vote's color, on the post too"),

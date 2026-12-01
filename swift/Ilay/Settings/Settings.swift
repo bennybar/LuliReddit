@@ -272,6 +272,9 @@ struct Settings: Equatable, Sendable {
     var voteEdge = true // comments you voted on are marked in the vote's color
     var voteGlow = true // ...with a soft glow (and the thread's post too); false: the edge line (#141)
     var commentAvatars = true // commenters' profile pictures (website sign-in, #133)
+    var commentAvatarsHidden = false // no picture or initial at all beside commenters' names (#369)
+    /// Commenters' pictures are shown (and fetched): Pictures, not Initials or None (#369).
+    var showsCommentPictures: Bool { commentAvatars && !commentAvatarsHidden }
     var autoTranslate = false // posts in neither translation language open translated into the phone's
     var translateSecondLanguage = "" // language code Translate also offers ("" = none)
     var translateService = "openai" // for what the phone can't translate: "openai" (the AI key) or "azure"
