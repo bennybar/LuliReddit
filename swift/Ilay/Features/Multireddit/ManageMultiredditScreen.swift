@@ -76,6 +76,18 @@ struct ManageMultiredditScreen: View {
                                         Task {
                                             do {
                                                 try await repo.removeSubredditFromMulti(multi.path, subreddit: sr)
+                                                // One swipe removes it: Undo puts it back.
+                                                nav.showSnackbar("Removed \(subredditName(sr)) from \(multi.displayName)", actionLabel: "Undo") {
+                                                    Task {
+                                                        do {
+                                                            try await repo.addSubredditToMulti(multi.path, subreddit: sr)
+                                                        } catch {
+                                                            nav.showActionError("add r/\(sr) back", error)
+                                                        }
+                                                        vm.reload()
+                                                        app.feed.loadMultireddits(force: true)
+                                                    }
+                                                }
                                             } catch {
                                                 nav.showActionError("remove r/\(sr)", error)
                                             }

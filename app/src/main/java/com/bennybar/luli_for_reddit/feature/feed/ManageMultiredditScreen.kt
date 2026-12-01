@@ -188,6 +188,18 @@ fun ManageMultiredditScreen(username: String, name: String) {
                                             scope.launch {
                                                 try {
                                                     repo.removeSubredditFromMulti(multi.path, sr)
+                                                    // One tap removes it: Undo puts it back.
+                                                    nav.showSnackbar("Removed ${subredditName(sr)} from ${multi.displayName}", "Undo") {
+                                                        scope.launch {
+                                                            try {
+                                                                repo.addSubredditToMulti(multi.path, sr)
+                                                            } catch (e: Exception) {
+                                                                nav.showActionError("add r/$sr back", e)
+                                                            }
+                                                            vm.reload()
+                                                            app.feed.loadMultireddits(force = true)
+                                                        }
+                                                    }
                                                 } catch (e: Exception) {
                                                     nav.showActionError("remove r/$sr", e)
                                                 }
