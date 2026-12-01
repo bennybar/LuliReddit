@@ -119,6 +119,14 @@ struct PastedImage: Transferable {
 /// A Markdown field that also takes images and GIFs through the system's Paste, as an
 /// attachment, like one picked from the library (SwiftUI's `TextEditor` can't).
 /// `MarkdownToolbar` works on it through the same `text` and `selection`.
+/// A button in `MediaTextEditor`'s bar above the keyboard.
+struct KeyboardAction {
+    let title: String
+    let systemImage: String
+    var enabled = true
+    let action: () -> Void
+}
+
 struct MediaTextEditor: UIViewRepresentable {
     @Binding var text: String
     @Binding var selection: TextSelection?
@@ -129,6 +137,9 @@ struct MediaTextEditor: UIViewRepresentable {
     var onMedia: ((MediaAttachment) -> Void)? = nil
     /// Opens the keyboard on it when shown (`.focused` doesn't reach a UIKit view).
     var focusOnAppear = false
+    /// Buttons in a bar above the keyboard, with Done to close it. None: no bar.
+    /// (SwiftUI's keyboard toolbar doesn't reach a UIKit text view.)
+    var keyboardActions: [KeyboardAction] = []
 
     func makeCoordinator() -> Coordinator { Coordinator(self) }
 
@@ -146,11 +157,13 @@ struct MediaTextEditor: UIViewRepresentable {
         view.placeholderLabel.text = placeholder
         view.text = text
         view.placeholderLabel.isHidden = !text.isEmpty
+        if !keyboardActions.isEmpty { view.inputAccessoryView = context.coordinator.makeBar(for: view) }
         return view
     }
 
     func updateUIView(_ view: PastingTextView, context: Context) {
         context.coordinator.parent = self
+        context.coordinator.updateBar()
         view.onMedia = onMedia
         view.placeholderLabel.text = placeholder
         context.coordinator.updating = true
@@ -182,6 +195,35 @@ struct MediaTextEditor: UIViewRepresentable {
         var updating = false
 
         init(_ parent: MediaTextEditor) { self.parent = parent }
+
+        private var bar: UIToolbar?
+        private weak var view: UITextView?
+
+        /// The bar above the keyboard: the actions, then Done.
+        func makeBar(for view: UITextView) -> UIToolbar {
+            self.view = view
+            let bar = UIToolbar(frame: CGRect(x: 0, y: 0, width: 320, height: 44))
+            bar.sizeToFit()
+            self.bar = bar
+            updateBar()
+            return bar
+        }
+
+        func updateBar() {
+            guard let bar else { return }
+            var items: [UIBarButtonItem] = parent.keyboardActions.enumerated().map { i, a in
+                let item = UIBarButtonItem(title: a.title, image: UIImage(systemName: a.systemImage), primaryAction: UIAction(title: a.title, image: UIImage(systemName: a.systemImage)) { [weak self] _ in
+                    guard let self, i < self.parent.keyboardActions.count else { return }
+                    self.parent.keyboardActions[i].action()
+                })
+                item.isEnabled = a.enabled
+                item.accessibilityLabel = a.title
+                return item
+            }
+            items.append(.flexibleSpace())
+            items.append(UIBarButtonItem(systemItem: .done, primaryAction: UIAction { [weak self] _ in self?.view?.resignFirstResponder() }))
+            bar.setItems(items, animated: false)
+        }
 
         func textViewDidChange(_ view: UITextView) {
             (view as? PastingTextView)?.placeholderLabel.isHidden = !view.text.isEmpty

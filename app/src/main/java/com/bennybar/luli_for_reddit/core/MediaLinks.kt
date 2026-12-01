@@ -71,8 +71,11 @@ fun giphyUrl(ref: String): String? {
     return "https://media.giphy.com/media/$id/giphy.webp"
 }
 
-/** An uploaded image / picker GIF in a body: `![gif](giphy|id|downsized)` / `![img](id)`; its URL is in `media_metadata`. */
-private val mediaRefRe = Regex("""!\[[^\]]*]\(([^)\s]+)\)""")
+/**
+ * An uploaded image / picker GIF in a body: `![gif](giphy|id|downsized)` / `![img](id)`; its URL is in `media_metadata`.
+ * A caption may follow the id (`![img](id "caption")`, as the composer writes inline photos).
+ */
+private val mediaRefRe = Regex("""!\[[^\]]*]\(([^)\s]+)(?:\s+"[^"]*")?\)""")
 
 /**
  * The playable URL for a video link: imgur `.gifv` → `.mp4`; a bare

@@ -202,4 +202,14 @@ class ComposerLogicTest {
         assertNull(linkHost("ftp://x.com"))
         assertNull(linkHost("https://localhost/"))
     }
+
+    @Test
+    fun `inline media split keeps text and files in order`() {
+        val body = "Intro\n\n![img](abc \"\")\n\nMiddle\n\n![video](v1 \"cap\")"
+        assertEquals(
+            listOf("Intro\n\n" to null, "" to ("img" to "abc"), "\n\nMiddle\n\n" to null, "" to ("video" to "v1")),
+            InlineMedia.split(body),
+        )
+        assertEquals(listOf("plain" to null), InlineMedia.split("plain"))
+    }
 }

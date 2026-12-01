@@ -15,6 +15,8 @@ struct SubmitScreen: View {
     @State private var selection: TextSelection?
     // Photos and videos for the text post's body, uploaded as soon as they're picked.
     @State private var inlineItem: PhotosPickerItem?
+    /// The inline photo picker, opened from the bar above the keyboard.
+    @State private var showInlinePicker = false
     @State private var inlineTask: Task<Void, Never>?
     // Images and the video: copied into the app when picked, read when posting.
     @State private var imagePicks: [PhotosPickerItem] = []
@@ -89,6 +91,8 @@ struct SubmitScreen: View {
             Button("OK", role: .cancel) {}
         }
         .sheet(isPresented: $showPreview) { PostPreview(draft: draft, flair: flair) }
+        // Dragging the form down closes the keyboard (it covered the buttons under the text).
+        .scrollDismissesKeyboard(.interactively)
         .navigationTitle("New post")
         .navigationSubtitle(storedKey != nil && draft.hasContent && !busy ? "Draft saved" : "")
         .navigationBarTitleDisplayMode(.inline)
@@ -124,6 +128,7 @@ struct SubmitScreen: View {
         .onChange(of: imagePicks) { _, items in if !items.isEmpty { addImages(items) } }
         .onChange(of: videoPick) { _, item in if let item { addVideo(item) } }
         .onChange(of: inlineItem) { _, item in if let item { addInline(item) } }
+        .photosPicker(isPresented: $showInlinePicker, selection: $inlineItem, matching: .any(of: [.images, .videos]))
         .task { commitCommunity() }
     }
 
@@ -265,7 +270,9 @@ struct SubmitScreen: View {
                     placeholder: draft.kind != .text ? "Text (Markdown, optional)"
                         : rules?.bodyPolicy == .required ? "Body (Markdown, required here)" : "Body (Markdown, optional)",
                     // The form scrolls: the field grows with the text instead of scrolling inside it.
-                    minLines: draft.kind == .text ? 6 : 3, maxLines: 10_000
+                    minLines: draft.kind == .text ? 6 : 3, maxLines: 10_000,
+                    // Above the keyboard, which otherwise covers the buttons below the field.
+                    keyboardActions: bodyKeyboardActions
                 )
                 if lengthCounter(draft.body, limit: TextLimit.postBody) != nil {
                     LengthCounter(text: draft.body, limit: TextLimit.postBody)
@@ -299,6 +306,23 @@ struct SubmitScreen: View {
                 }
             }
         }
+    }
+
+    /// The body's bar above the keyboard: Photo or video (text posts), GIF, then Done.
+    private var bodyKeyboardActions: [KeyboardAction] {
+        var actions: [KeyboardAction] = []
+        if draft.kind == .text {
+            actions.append(KeyboardAction(title: "Photo or video", systemImage: "photo.badge.plus", enabled: inlineTask == nil && !busy) {
+                showInlinePicker = true
+            })
+        }
+        actions.append(KeyboardAction(title: "GIF", systemImage: "photo.stack") {
+            Task {
+                guard let gif = await showGiphyPicker() else { return }
+                insertAtCursor(gif)
+            }
+        })
+        return actions
     }
 
     // MARK: - Community, flairs, rules

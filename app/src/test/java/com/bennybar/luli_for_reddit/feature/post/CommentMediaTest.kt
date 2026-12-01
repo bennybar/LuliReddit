@@ -51,6 +51,13 @@ class CommentMediaTest {
     }
 
     @Test
+    fun `a media ref with a caption is still found`() {
+        val segs = bodySegments("![img](abc123 \"\")", mapOf("abc123" to "https://i.redd.it/abc123.png"), 3)
+        assertEquals("https://i.redd.it/abc123.png", segs.filterIsInstance<BodySegment.Media>().single().uri.toString())
+        assertTrue(segs.none { it is BodySegment.Text })
+    }
+
+    @Test
     fun `text around a media ref is kept, unknown refs are left alone`() {
         val segs = bodySegments(
             "lol ![gif](giphy|a) and ![img](missing)",
