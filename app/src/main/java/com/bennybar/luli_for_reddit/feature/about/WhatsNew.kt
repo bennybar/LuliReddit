@@ -47,6 +47,15 @@ class Release(val version: String, val date: String, val highlights: List<String
  */
 val CHANGELOG = listOf(
     Release(
+        "2.0.138", "Dec 1, 2026",
+        listOf(
+            "Videos: when Reddit refuses a video's stream, Ilay plays its other copy instead of an error, and the error says what really went wrong (#371)",
+            "Profile pictures in comments: Pictures, Initials or None, which hides the circle completely (#369)",
+            "Home's menu: Dark mode and Hide read posts switches (#370); For You's \"Hide opened posts\" setting is named for what it does",
+            "Custom feeds: removing a community shows Undo",
+        ),
+    ),
+    Release(
         "2.0.137", "Dec 1, 2026",
         listOf(
             "New post: the community's rules while you write (post types, required flair, title and text rules), a searchable community picker, and Reddit's errors in plain words",

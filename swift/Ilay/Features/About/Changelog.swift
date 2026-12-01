@@ -12,6 +12,12 @@ struct Release: Identifiable {
 /// 2.0 (the native app, with Reddit Home). Add the new release at the top
 /// with every release.
 let CHANGELOG = [
+    Release(version: "2.0.138", date: "Dec 1, 2026", highlights: [
+        "Videos: when Reddit refuses a video's stream, the full-screen player plays its plain copy instead of an error, and errors say what really went wrong (#371)",
+        "Profile pictures in comments: Pictures, Initials or None (#369)",
+        "Home's menu: Dark mode and Hide read posts switches (#370)",
+        "Custom feeds: removing a community shows Undo",
+    ]),
     Release(version: "2.0.137", date: "Dec 1, 2026", highlights: [
         "New post: the community's rules while you write, a searchable community picker, Images (one or a gallery with captions), text on every post type, Preview, OC, a full draft per community, and Reddit's errors in plain words",
         "Photos and videos inside a text post, and uploads with the website sign-in",
