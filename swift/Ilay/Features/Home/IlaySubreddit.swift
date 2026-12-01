@@ -11,6 +11,9 @@ private let announcedPref = "ilaySubredditAnnounced"
     return subs.contains { $0.name.caseInsensitiveCompare(ilaySubreddit) == .orderedSame }
 }
 
+/// What r/IlayFR's button does: Join when signed in and not a member, else Open.
+func ilaySubredditAction(signedIn: Bool, member: Bool) -> String { signedIn && !member ? "Join" : "Open" }
+
 /// Joins r/IlayFR (signed out, or already in: opens it), with Open on the snackbar.
 @MainActor func joinIlaySubreddit() async {
     let nav = app.navigator

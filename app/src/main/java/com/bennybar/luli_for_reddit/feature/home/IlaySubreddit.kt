@@ -20,6 +20,12 @@ private const val ANNOUNCED_PREF = "ilaySubredditAnnounced"
 /** Already a member (as far as the loaded subscriptions know). */
 fun inIlaySubreddit(): Boolean = app.repository.loadedSubscriptions?.any { it.name.equals(ILAY_SUBREDDIT, ignoreCase = true) } == true
 
+/** What r/IlayFR's button does: Join when signed in and not a member, else Open. */
+fun ilaySubredditAction(signedIn: Boolean, member: Boolean): String = if (signedIn && !member) "Join" else "Open"
+
+/** [ilaySubredditAction] as things are now. */
+fun ilaySubredditActionNow(): String = ilaySubredditAction(app.session.session?.anonymous == false, inIlaySubreddit())
+
 /** Joins r/IlayFR (signed out, or already in: opens it), with Open on the snackbar. */
 suspend fun joinIlaySubreddit() {
     val nav = app.navigator

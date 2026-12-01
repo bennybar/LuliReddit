@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -18,7 +19,11 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Forum
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Scaffold
@@ -33,6 +38,9 @@ import androidx.compose.ui.unit.sp
 import com.bennybar.luli_for_reddit.BuildConfig
 import com.bennybar.luli_for_reddit.app
 import com.bennybar.luli_for_reddit.feature.feed.BloomTopBar
+import com.bennybar.luli_for_reddit.feature.home.ILAY_SUBREDDIT
+import com.bennybar.luli_for_reddit.feature.home.ilaySubredditActionNow
+import com.bennybar.luli_for_reddit.feature.home.joinIlaySubreddit
 import com.bennybar.luli_for_reddit.feature.markdown.RedditMarkdown
 import com.bennybar.luli_for_reddit.nav.Route
 import com.bennybar.luli_for_reddit.ui.Overlays
@@ -1080,8 +1088,9 @@ suspend fun maybeShowWhatsNew() {
         CHANGELOG.filter { newer(it.version.substringAfterLast(' '), seen) }.take(3)
     }
     if (releases.isEmpty()) return
-    val all = Overlays.show<Boolean> { done ->
-        ModalBottomSheet(onDismissRequest = { done(false) }) {
+    val ilayAction = ilaySubredditActionNow()
+    val choice = Overlays.show<WhatsNewChoice> { done ->
+        ModalBottomSheet(onDismissRequest = { done(WhatsNewChoice.Close) }) {
             Column(
                 Modifier.navigationBarsPadding().verticalScroll(rememberScrollState())
                     .padding(start = 20.dp, end = 20.dp, bottom = 12.dp),
@@ -1089,16 +1098,34 @@ suspend fun maybeShowWhatsNew() {
                 Text("What's new in Ilay $current", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.ExtraBold)
                 Spacer(Modifier.height(12.dp))
                 for (r in releases) ReleaseNotes(r, showVersion = releases.size > 1)
+                // Ilay's subreddit, where its news and help are (#372).
+                Surface(color = MaterialTheme.colorScheme.surfaceContainerLow, shape = RoundedCornerShape(20.dp), modifier = Modifier.padding(top = 4.dp)) {
+                    Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 10.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                        Icon(Icons.Outlined.Forum, null, Modifier.size(22.dp), tint = MaterialTheme.colorScheme.primary)
+                        Spacer(Modifier.width(12.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text("r/$ILAY_SUBREDDIT", fontWeight = FontWeight.SemiBold)
+                            Text("News, help and ideas", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        FilledTonalButton(onClick = { done(WhatsNewChoice.Subreddit) }) { Text(ilayAction) }
+                    }
+                }
                 Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.End) {
-                    TextButton(onClick = { done(true) }) { Text("All changes") }
+                    TextButton(onClick = { done(WhatsNewChoice.All) }) { Text("All changes") }
                     Spacer(Modifier.width(8.dp))
-                    Button(onClick = { done(false) }) { Text("Got it") }
+                    Button(onClick = { done(WhatsNewChoice.Close) }) { Text("Got it") }
                 }
             }
         }
     }
-    if (all == true) app.navigatorOrNull?.push(Route.WhatsNew)
+    when (choice) {
+        WhatsNewChoice.All -> app.navigatorOrNull?.push(Route.WhatsNew)
+        WhatsNewChoice.Subreddit -> joinIlaySubreddit()
+        else -> {}
+    }
 }
+
+private enum class WhatsNewChoice { Close, All, Subreddit }
 
 @Composable
 private fun ReleaseNotes(r: Release, showVersion: Boolean = true) {

@@ -35,25 +35,49 @@ func newer(_ a: String, _ b: String) -> Bool {
         releases = Array(CHANGELOG.prefix(1))
     }
     if releases.isEmpty { return }
-    let all: Bool? = await Overlays.show(detents: [.medium, .large]) { done in
+    let ilayAction = ilaySubredditAction(signedIn: app.session.session?.anonymous == false, member: await inIlaySubreddit())
+    let choice: WhatsNewChoice? = await Overlays.show(detents: [.medium, .large]) { done in
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 12) {
                     Text("What's new in Ilay \(current)").font(.title2.bold())
                     ForEach(releases) { ReleaseNotes(release: $0, showVersion: releases.count > 1) }
+                    // Ilay's subreddit, where its news and help are (#372).
+                    HStack(spacing: 12) {
+                        Image(systemName: "bubble.left.and.bubble.right").foregroundStyle(.tint)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(verbatim: "r/\(ilaySubreddit)").fontWeight(.semibold)
+                            Text("News, help and ideas").font(.footnote).foregroundStyle(.secondary)
+                        }
+                        Spacer()
+                        Button(ilayAction) { done(.subreddit) }
+                            .buttonStyle(.bordered)
+                            .buttonBorderShape(.capsule)
+                    }
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 10)
+                    .background(Color(.secondarySystemGroupedBackground), in: .rect(cornerRadius: 20))
+                    .padding(.top, 4)
+                    .padding(.bottom, 12)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.horizontal, 20)
             }
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("All changes") { done(true) } }
-                ToolbarItem(placement: .confirmationAction) { Button("Got it", role: .confirm) { done(false) } }
+                ToolbarItem(placement: .cancellationAction) { Button("All changes") { done(.all) } }
+                ToolbarItem(placement: .confirmationAction) { Button("Got it", role: .confirm) { done(.close) } }
             }
         }
     }
-    if all == true { app.navigator.push(.whatsNew) }
+    switch choice {
+    case .all: app.navigator.push(.whatsNew)
+    case .subreddit: await joinIlaySubreddit()
+    default: break
+    }
 }
+
+private enum WhatsNewChoice { case close, all, subreddit }
 
 private struct ReleaseNotes: View {
     let release: Release
