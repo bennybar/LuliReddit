@@ -107,6 +107,32 @@ enum MediaUpload {
     }
 }
 
+/// Photos, GIFs and videos inside a text post's body, as the official app has them.
+/// Each is uploaded first (`uploadMediaAsset`) and stands in the body as
+/// `![img](assetId "caption")`; a body with any goes to Reddit as `richtext_json`,
+/// converted from Markdown by Reddit itself (`/api/convert_rte_body_format`), as PRAW
+/// does (`InlineMedia`, `Subreddit._convert_to_fancypants`).
+enum InlineMedia {
+    /// Reddit's element for the file: "gif", "video" or "img".
+    static func kind(mimeType: String) -> String {
+        mimeType == "image/gif" ? "gif" : mimeType.hasPrefix("video/") ? "video" : "img"
+    }
+
+    /// The file's line in the body (a block of its own).
+    static func markdown(kind: String, assetId: String, caption: String = "") -> String {
+        "![\(kind)](\(assetId) \"\(caption.replacingOccurrences(of: "\"", with: "'"))\")"
+    }
+
+    private static let pattern = Re(#"!\[(?:img|gif|video)\]\([A-Za-z0-9_/-]+(?:\s+"[^"]*")?\)"#)
+
+    /// Whether the body has an uploaded file in it (and so must go as richtext).
+    static func contains(_ body: String) -> Bool { pattern.firstMatch(body) != nil }
+
+    static func convertParams(_ markdown: String) -> [(String, String)] {
+        [("output_mode", "rtjson"), ("markdown_text", markdown)]
+    }
+}
+
 private let notFeedName = Re(#"[^a-z0-9_]+"#)
 
 /// Every Reddit endpoint the app uses. Parsing mirrors the Flutter build
@@ -845,10 +871,14 @@ final class RedditRepository: Sendable {
         nsfw: Bool = false,
         spoiler: Bool = false,
         sendReplies: Bool = true,
-        flair: Flair? = nil
+        flair: Flair? = nil,
+        /// A text post's body as Reddit's richtext (photos or videos in it), instead of `text`.
+        richtextJson: String? = nil
     ) async throws -> String {
         var data: Fields = [("api_type", "json"), ("sr", subreddit), ("title", title), ("kind", kind)]
-        if kind == "self" { data.append(("text", text ?? "")) }
+        if kind == "self" {
+            if let richtextJson { data.append(("richtext_json", richtextJson)) } else { data.append(("text", text ?? "")) }
+        }
         if kind == "link" || kind == "image" {
             data.append(("url", url ?? ""))
             if let text, !text.isEmpty { data.append(("text", text)) }
@@ -923,6 +953,22 @@ final class RedditRepository: Sendable {
         // An image lease can come without its asset: the uploaded file's key is its media id.
         let assetId = lease["asset"]["asset_id"].str() ?? MediaUpload.xmlTag(xml, "Key") ?? ""
         return MediaAsset(url: location, assetId: assetId)
+    }
+
+    /// Uploads a photo, GIF or video for a text post's body; returns its line for the body.
+    func uploadInlineMedia(_ bytes: Data, filename: String, mimeType: String) async throws -> String {
+        let asset = try await uploadMediaAsset(bytes, filename: filename, mimeType: mimeType)
+        if asset.assetId.isEmpty { throw AppException("Reddit didn't take the file.") }
+        // Images lease under their real format (see `uploadMediaAsset`): a GIF by its bytes.
+        let type = mimeType.hasPrefix("video/") ? mimeType : MediaUpload.imageMimeType(bytes, fallback: mimeType)
+        return InlineMedia.markdown(kind: InlineMedia.kind(mimeType: type), assetId: asset.assetId)
+    }
+
+    /// A Markdown body (with `InlineMedia` lines) as Reddit's richtext JSON, by Reddit's own converter.
+    func richtextJson(_ markdown: String) async throws -> String {
+        let res = try await client.post("/api/convert_rte_body_format", InlineMedia.convertParams(markdown))
+        guard let output = res["output"], output["document"].arr() != nil else { throw AppException("Reddit couldn't read the post's text.") }
+        return output.encoded()
     }
 
     func uploadImage(_ bytes: Data, filename: String, mimeType: String) async throws -> String {

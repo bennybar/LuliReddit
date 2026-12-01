@@ -22,6 +22,23 @@ func mdWrap(_ text: String, _ selStart: Int, _ selEnd: Int, _ left: String, _ ri
     return MdEdit(text: newText, selStart: inner, selEnd: inner + (selected as NSString).length)
 }
 
+/// Puts `block` at the caret (replacing a selection) as a paragraph of its own: a
+/// blank line before and after it where the text doesn't already have one. The
+/// caret goes after it. An invalid selection (-1) acts at the end of the text.
+func mdInsertBlock(_ text: String, _ selStart: Int, _ selEnd: Int, _ block: String) -> MdEdit {
+    let ns = text as NSString
+    let valid = selStart >= 0 && selEnd >= 0
+    let start = valid ? min(min(selStart, selEnd), ns.length) : ns.length
+    let end = valid ? min(max(selStart, selEnd), ns.length) : ns.length
+    let before = ns.substring(to: start)
+    let after = ns.substring(from: end)
+    let lead = before.isEmpty || before.hasSuffix("\n\n") ? "" : before.hasSuffix("\n") ? "\n" : "\n\n"
+    let trail = after.hasPrefix("\n\n") ? "" : after.hasPrefix("\n") ? "\n" : "\n\n"
+    let inserted = lead + block + trail
+    let caret = start + (inserted as NSString).length
+    return MdEdit(text: before + inserted + after, selStart: caret, selEnd: caret)
+}
+
 /// Prefixes each selected line (or the caret's line) with `prefix`; caret goes to the block's end.
 func mdLinePrefix(_ text: String, _ selStart: Int, _ selEnd: Int, _ prefix: String) -> MdEdit {
     let ns = text as NSString
