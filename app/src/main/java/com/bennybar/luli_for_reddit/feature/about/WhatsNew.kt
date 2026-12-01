@@ -55,6 +55,12 @@ class Release(val version: String, val date: String, val highlights: List<String
  */
 val CHANGELOG = listOf(
     Release(
+        "2.0.139", "Dec 1, 2026",
+        listOf(
+            "What's new now has a button for r/IlayFR, Ilay's own community: news, help and ideas (#372)",
+        ),
+    ),
+    Release(
         "2.0.138", "Dec 1, 2026",
         listOf(
             "Videos: when Reddit refuses a video's stream, Ilay plays its other copy instead of an error, and the error says what really went wrong (#371)",

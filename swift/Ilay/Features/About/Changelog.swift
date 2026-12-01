@@ -12,6 +12,9 @@ struct Release: Identifiable {
 /// 2.0 (the native app, with Reddit Home). Add the new release at the top
 /// with every release.
 let CHANGELOG = [
+    Release(version: "2.0.139", date: "Dec 1, 2026", highlights: [
+        "What's new now has a button for r/IlayFR, Ilay's own community: news, help and ideas (#372)",
+    ]),
     Release(version: "2.0.138", date: "Dec 1, 2026", highlights: [
         "Videos: when Reddit refuses a video's stream, the full-screen player plays its plain copy instead of an error, and errors say what really went wrong (#371)",
         "Profile pictures in comments: Pictures, Initials or None (#369)",
