@@ -624,6 +624,11 @@ struct SettingsCatalog {
                     if off == true { await push.disconnect() }
                 }
             }
+            // Reddit's own notifications (the bell's list), website sign-in only.
+            for kind in InstantPush.RedditKind.allCases {
+                b.toggle("Reddit: \(kind.label)", kind == .upvotes ? "Reddit's own notifications too, checked every 5 minutes (website sign-in)" : nil,
+                         push.redditKinds.contains(kind.rawValue)) { push.setRedditKind(kind, $0) }
+            }
         } else if let error = push.lastError {
             b.info("Instant notifications", "Couldn't connect: \(error)")
         }

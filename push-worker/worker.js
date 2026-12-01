@@ -8,8 +8,12 @@
 // Secrets: APNS_KEY (the .p8's text), APNS_KEY_ID, APNS_TEAM_ID, BUNDLE_ID,
 // PAIR_KEY (what the app sends to register). Binding: KV.
 //
+// With the website sign-in it can also forward Reddit's own notifications (the
+// bell's list: upvotes, trending, awards, community and mod notices), every 5
+// minutes, for the kinds the app turned on (`reddit`).
+//
 // HTTP: POST /register {deviceToken, userAgent, and refreshToken + clientId (API
-// sign-in) or cookie (website sign-in)}, POST /unregister, POST /check (one run
+// sign-in) or cookie (website sign-in), reddit: [kinds]}, POST /unregister, POST /check (one run
 // now), POST /test (a sample notification), GET /status: each with `Authorization: Bearer <PAIR_KEY>`.
 
 export default {
@@ -22,16 +26,17 @@ export default {
       const old = await device(env);
       await env.KV.put('device', JSON.stringify({
         deviceToken: r.deviceToken, refreshToken: r.refreshToken, clientId: r.clientId, cookie: r.cookie,
+        reddit: Array.isArray(r.reddit) ? r.reddit : [],
         userAgent: r.userAgent || 'web:ilay-push:1', sandbox: old?.deviceToken === r.deviceToken ? old.sandbox : undefined,
       }));
       // Another sign-in: its own token, and its unread list primes again (no burst of old items).
       if (old?.refreshToken !== r.refreshToken || account(old?.cookie) !== account(r.cookie)) {
-        await Promise.all([env.KV.delete('token'), env.KV.delete('seen')]);
+        await Promise.all([env.KV.delete('token'), env.KV.delete('seen'), env.KV.delete('rseen')]);
       }
       return Response.json({ ok: true });
     }
     if (request.method === 'POST' && path === '/unregister') {
-      await Promise.all(['device', 'token', 'seen'].map((k) => env.KV.delete(k)));
+      await Promise.all(['device', 'token', 'seen', 'rseen'].map((k) => env.KV.delete(k)));
       return Response.json({ ok: true });
     }
     if (request.method === 'POST' && path === '/test') {
@@ -42,7 +47,7 @@ export default {
       return Response.json({ result: await push(env, dev, sample, Date.now()) });
     }
     if (request.method === 'POST' && path === '/check') {
-      return Response.json({ result: await check(env) });
+      return Response.json({ result: await check(env, Date.now(), true) });
     }
     if (request.method === 'GET' && path === '/status') {
       return Response.json({
@@ -54,7 +59,9 @@ export default {
   },
 
   async scheduled(event, env, ctx) {
-    ctx.waitUntil(check(env));
+    // Reddit's notification list is a big page: every 5 minutes is enough for it.
+    const minute = Math.floor(event.scheduledTime / 60_000);
+    ctx.waitUntil(check(env, event.scheduledTime, minute % 5 === 0));
   },
 };
 
@@ -67,10 +74,14 @@ function account(cookie) {
   return /(?:^|;\s*)reddit_session=([^;]*)/.exec(cookie ?? '')?.[1] ?? null;
 }
 
-export async function check(env, now = Date.now()) {
-  const result = await run(env, now);
+export async function check(env, now = Date.now(), withReddit = false) {
+  let result = await run(env, now);
+  if (withReddit) {
+    const dev = await device(env);
+    if (dev?.cookie && dev.reddit?.length) result = `${result}; reddit: ${await redditNotifications(env, dev, now)}`;
+  }
   // Kept for /status, written only when it changes.
-  const error = /^(nothing new|pushed|not registered)/.test(result) ? null : result;
+  const error = result.split('; ').every((r) => /^(reddit: )?(nothing new|pushed|not registered)/.test(r)) ? null : result;
   if (error !== ((await env.KV.get('lastError')) ?? null)) {
     if (error) await env.KV.put('lastError', error); else await env.KV.delete('lastError');
   }
@@ -179,8 +190,14 @@ export function notification(d) {
   return { aps: { alert, sound: 'default' }, ...info };
 }
 
+// One inbox item's push.
+function push(env, dev, d, now) {
+  // The app's own notification for the same item has this id: no double.
+  return send(env, dev, `inbox_${d.name}`, notification(d), now);
+}
+
 // One push; 'gone' when Apple says the app is no longer there.
-async function push(env, dev, d, now) {
+async function send(env, dev, collapseId, payload, now) {
   const jwtFor = await providerToken(env, now);
   const send = (sandbox) => fetch(`https://${sandbox ? 'api.sandbox.push.apple.com' : 'api.push.apple.com'}/3/device/${dev.deviceToken}`, {
     method: 'POST',
@@ -189,10 +206,9 @@ async function push(env, dev, d, now) {
       'apns-topic': env.BUNDLE_ID,
       'apns-push-type': 'alert',
       'apns-priority': '10',
-      // The app's own notification for the same item has this id: no double.
-      'apns-collapse-id': `inbox_${d.name}`,
+      'apns-collapse-id': collapseId,
     },
-    body: JSON.stringify(notification(d)),
+    body: JSON.stringify(payload),
   });
   // A development build's token works only on the sandbox server: found once, then kept.
   let res = await send(dev.sandbox === true);
@@ -210,6 +226,85 @@ async function push(env, dev, d, now) {
   if (res.ok) return 'ok';
   if (res.status === 410) return 'gone';
   return `apns ${res.status} ${(await reason(res)) ?? ''}`.trim();
+}
+
+// MARK: Reddit's own notifications (website sign-in)
+
+// The kind a notification is, for the app's switches; null for what the inbox
+// already brings (replies, mentions, messages).
+export function kindOf(type) {
+  const t = (type || '').toUpperCase();
+  if (/REPLY|MENTION|MESSAGE|CHAT/.test(t)) return null;
+  if (t.startsWith('MODERATED_') || t.startsWith('MOD_')) return 'mod';
+  if (/AWARD|GILD/.test(t)) return 'awards';
+  if (/UPVOTE/.test(t)) return 'upvotes';
+  if (/TRENDING|VIRAL|POPULAR|HOT_/.test(t)) return 'trending';
+  return 'other';
+}
+
+function decode(s) {
+  return s.replace(/<[^>]*>/g, '').replace(/&#x([0-9a-f]+);/gi, (_, h) => String.fromCodePoint(parseInt(h, 16)))
+    .replace(/&#(\d+);/g, (_, d) => String.fromCodePoint(Number(d))).replace(/&quot;/g, '"').replace(/&apos;|&#39;/g, "'")
+    .replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/\s+/g, ' ').trim();
+}
+
+// The list Reddit's page loads (notifications-inbox-content): one entry per
+// <notification-item>, as Ilay's Reddit notifications tab reads it.
+export function parseNotifications(html) {
+  return html.split('<notification-item').slice(1).map((c) => {
+    const id = /notification-id="([^"]+)"/.exec(c)?.[1];
+    const type = /message-type="([^"]+)"/.exec(c)?.[1] ?? '';
+    const title = decode(/data-testid="title"[^>]*>\s*<span[^>]*>\s*<span[^>]*>([\s\S]*?)<\/span>/.exec(c)?.[1] ?? '');
+    const body = decode(/data-testid="body"[^>]*>\s*<span[^>]*>([\s\S]*?)<\/span>/.exec(c)?.[1] ?? '');
+    const href = /<a\b[^>]*\bhref="([^"]+)"/.exec(c)?.[1] ?? /inaccessibleHref="([^"]+)"/.exec(c)?.[1];
+    const link = href ? new URL(decode(href), 'https://www.reddit.com').toString() : null;
+    return id && title ? { id, type, title, body, link } : null;
+  }).filter(Boolean);
+}
+
+const LIST = 'https://www.reddit.com/svc/shreddit/notifications-inbox-content/20/route';
+
+async function redditList(dev) {
+  const get = (url) => fetch(url, { headers: { cookie: dev.cookie, 'User-Agent': dev.userAgent } });
+  let res = await get(LIST);
+  let html = res.ok ? await res.text() : '';
+  if (!html.includes('<notification-item') && !html.includes('notifications-inbox')) {
+    // The list's address moved: the page names it.
+    const page = await get('https://www.reddit.com/notifications');
+    if (!page.ok) return { error: `notifications ${page.status}` };
+    const src = /<faceplate-partial[^>]*src="([^"]*notifications-inbox-content[^"]*)"/.exec(await page.text())?.[1];
+    if (!src) return { error: 'no list on the notifications page (signed out?)' };
+    res = await get(new URL(src.replace(/&amp;/g, '&'), 'https://www.reddit.com').toString());
+    if (!res.ok) return { error: `notifications list ${res.status}` };
+    html = await res.text();
+  }
+  return { items: parseNotifications(html) };
+}
+
+async function redditNotifications(env, dev, now) {
+  const { items, error } = await redditList(dev);
+  if (error) return error;
+  const stored = await env.KV.get('rseen');
+  const seen = new Set(JSON.parse(stored ?? '[]'));
+  const wanted = new Set(dev.reddit);
+  // The first look only primes; then the newest few new ones, oldest first.
+  const fresh = stored == null ? [] : items.filter((n) => !seen.has(n.id) && wanted.has(kindOf(n.type))).reverse().slice(-5);
+  let failed = false;
+  for (const n of fresh) {
+    const status = await send(env, dev, `rn_${n.id}`, redditPayload(n), now);
+    if (status === 'gone') return 'device gone';
+    if (status !== 'ok') failed = true;
+  }
+  const ids = items.map((n) => n.id);
+  const keep = failed ? ids.filter((id) => seen.has(id)) : ids;
+  const same = stored != null && keep.length === seen.size && keep.every((id) => seen.has(id));
+  if (!same) await env.KV.put('rseen', JSON.stringify(keep));
+  return failed ? 'push failed' : fresh.length ? `pushed ${fresh.length}` : 'nothing new';
+}
+
+export function redditPayload(n) {
+  const alert = n.body ? { title: n.title, body: n.body } : { title: 'Reddit', body: n.title };
+  return { aps: { alert, sound: 'default', 'thread-id': 'reddit' }, 'ilay.inbox.target': 'link', ...(n.link ? { 'ilay.inbox.link': n.link } : {}) };
 }
 
 async function reason(res) {

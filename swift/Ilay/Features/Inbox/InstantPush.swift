@@ -22,12 +22,41 @@ final class InstantPush {
 
     private(set) var config: Config?
     private(set) var lastError: String?
+    /// Reddit's own notifications the Worker forwards too (website sign-in), by kind:
+    /// `RedditKind`'s raw values. Empty: none.
+    private(set) var redditKinds: Set<String> = Set(app.prefs.getStringList(InstantPush.redditKey) ?? [])
     var connected: Bool { config != nil }
 
     @ObservationIgnored private var tokenWaiters: [CheckedContinuation<String?, Never>] = []
     @ObservationIgnored private var deviceToken: String?
     @ObservationIgnored private var loaded = false
     private static let sentKey = "instantPushSent"
+    private static let redditKey = "instantPushReddit"
+
+    /// The kinds of Reddit notifications (the Worker's `kindOf`).
+    enum RedditKind: String, CaseIterable {
+        case upvotes, trending, awards, mod, other
+
+        var label: String {
+            switch self {
+            case .upvotes: "Upvotes"
+            case .trending: "Trending and popular"
+            case .awards: "Awards"
+            case .mod: "Communities you moderate"
+            case .other: "Everything else"
+            }
+        }
+    }
+
+    /// Turns one kind on or off, and tells the Worker.
+    func setRedditKind(_ kind: RedditKind, _ on: Bool) {
+        if on { redditKinds.insert(kind.rawValue) } else { redditKinds.remove(kind.rawValue) }
+        app.prefs.setStringList(Self.redditKey, redditKinds.sorted())
+        Task {
+            guard let config, let token = await pushToken() else { return }
+            _ = await register(config, token: token)
+        }
+    }
 
     /// App start: re-registers when the push token or the sign-in changed since.
     func start() {
@@ -113,7 +142,7 @@ final class InstantPush {
     private func reregisterIfChanged(_ token: String) async {
         await load()
         guard let config else { return }
-        let stamp = Self.stamp(token, await Self.signIn()?.id ?? "")
+        let stamp = Self.stamp(token, (await Self.signIn()?.id ?? "") + redditKinds.sorted().joined())
         if app.prefs.getString(Self.sentKey) == stamp { return }
         _ = await register(config, token: token)
     }
@@ -126,15 +155,16 @@ final class InstantPush {
             lastError = "Sign in to Reddit first"
             return false
         }
-        var body = signIn.fields
+        var body: [String: Any] = signIn.fields
         body["deviceToken"] = token
+        body["reddit"] = redditKinds.sorted()
         do {
-            let (_, status) = try await request(config, "POST", "/register", body: try JSONEncoder().encode(body))
+            let (_, status) = try await request(config, "POST", "/register", body: try JSONSerialization.data(withJSONObject: body))
             guard status == 200 else {
                 lastError = status == 401 ? "The Worker didn't accept the key" : "The Worker answered \(status)"
                 return false
             }
-            app.prefs.setString(Self.sentKey, Self.stamp(token, signIn.id))
+            app.prefs.setString(Self.sentKey, Self.stamp(token, signIn.id + redditKinds.sorted().joined()))
             return true
         } catch {
             lastError = "Couldn't reach the Worker"

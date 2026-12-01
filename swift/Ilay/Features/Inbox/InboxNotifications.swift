@@ -23,6 +23,9 @@ import UserNotifications
     static let targetPost = "post"
     static let targetMessage = "message"
     static let targetApp = "app"
+    // One of Reddit's own notifications, forwarded by the instant-notifications Worker.
+    static let targetLink = "link"
+    static let extraLink = "ilay.inbox.link"
 
     /// The delegate must be set, and the task registered, before launch finishes.
     /// Once, from `IlayApp.init` (registering twice would crash).

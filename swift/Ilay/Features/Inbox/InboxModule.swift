@@ -304,6 +304,13 @@ final class InboxModule: UserScoped {
         // The daily Digest: open it where you are.
         case DigestNotifications.target:
             openFromNotification(.digest, inbox: false)
+        // Reddit's own notification (upvotes, trending…): its post in Ilay, else the browser.
+        case InboxNotifications.targetLink:
+            guard let link = (info[InboxNotifications.extraLink] as? String).flatMap(URL.init(string:)) else {
+                openFromNotification(nil, inbox: true)
+                return
+            }
+            if let route = routeForRedditUrl(link) { openFromNotification(route, inbox: false) } else { c.navigator.openInBrowser(link) }
         case InboxNotifications.targetMessage:
             openFromNotification((info[InboxNotifications.extraMessage] as? String).map { .messageThread(fullname: $0) }, inbox: true)
         default:
