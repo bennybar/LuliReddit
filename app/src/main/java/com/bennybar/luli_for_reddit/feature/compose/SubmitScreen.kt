@@ -1,36 +1,36 @@
 package com.bennybar.luli_for_reddit.feature.compose
 
-import com.bennybar.luli_for_reddit.ui.subredditName
-import com.bennybar.luli_for_reddit.ui.switchThumb
-import com.bennybar.luli_for_reddit.ui.ConnectedChoice
-import androidx.compose.material3.LocalContentColor
-import com.bennybar.luli_for_reddit.ui.Loading
 import android.content.Context
 import android.graphics.Bitmap
 import android.media.MediaMetadataRetriever
 import android.net.Uri
+import android.provider.OpenableColumns
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -39,19 +39,30 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.automirrored.rounded.Notes
 import androidx.compose.material.icons.outlined.CloudDone
 import androidx.compose.material.icons.outlined.GifBox
+import androidx.compose.material.icons.outlined.Rule
+import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.AddPhotoAlternate
 import androidx.compose.material.icons.rounded.ArrowDropDown
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Collections
+import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.ExpandLess
+import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.Forum
-import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.Link
 import androidx.compose.material.icons.rounded.LocalOffer
+import androidx.compose.material.icons.rounded.PhotoLibrary
+import androidx.compose.material.icons.rounded.PlayCircle
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Title
 import androidx.compose.material.icons.rounded.VideoCall
 import androidx.compose.material.icons.rounded.Videocam
+import androidx.compose.material.icons.rounded.Visibility
+import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -59,12 +70,12 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -73,13 +84,12 @@ import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.setValue
-import androidx.compose.material3.Surface
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -89,48 +99,58 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
 import com.bennybar.luli_for_reddit.app
 import com.bennybar.luli_for_reddit.core.AppJson
+import com.bennybar.luli_for_reddit.core.arr
+import com.bennybar.luli_for_reddit.core.compactNumber
 import com.bennybar.luli_for_reddit.core.get
-import com.bennybar.luli_for_reddit.core.int
+import com.bennybar.luli_for_reddit.core.isTrue
 import com.bennybar.luli_for_reddit.core.net.RedditApiException
 import com.bennybar.luli_for_reddit.core.str
+import com.bennybar.luli_for_reddit.data.InlineMedia
+import com.bennybar.luli_for_reddit.data.PostRules
 import com.bennybar.luli_for_reddit.feature.markdown.MarkdownToolbar
+import com.bennybar.luli_for_reddit.feature.markdown.RedditMarkdown
+import com.bennybar.luli_for_reddit.feature.markdown.mdInsertBlock
 import com.bennybar.luli_for_reddit.model.Flair
 import com.bennybar.luli_for_reddit.model.Subreddit
 import com.bennybar.luli_for_reddit.nav.LocalNavigator
 import com.bennybar.luli_for_reddit.nav.Route
+import com.bennybar.luli_for_reddit.ui.ConnectedChoice
+import com.bennybar.luli_for_reddit.ui.Loading
 import com.bennybar.luli_for_reddit.ui.Overlays
+import com.bennybar.luli_for_reddit.ui.subredditName
+import com.bennybar.luli_for_reddit.ui.switchThumb
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import java.io.ByteArrayOutputStream
+import java.io.File
 
-private enum class Kind(val icon: ImageVector, val label: String) {
-    TEXT(Icons.AutoMirrored.Rounded.Notes, "Text"),
-    LINK(Icons.Rounded.Link, "Link"),
-    IMAGE(Icons.Rounded.Image, "Image"),
-    GALLERY(Icons.Rounded.Collections, "Gallery"),
-    VIDEO(Icons.Rounded.Videocam, "Video"),
-}
+private val PostType.icon: ImageVector
+    get() = when (this) {
+        PostType.TEXT -> Icons.AutoMirrored.Rounded.Notes
+        PostType.LINK -> Icons.Rounded.Link
+        PostType.IMAGES -> Icons.Rounded.Collections
+        PostType.VIDEO -> Icons.Rounded.Videocam
+    }
 
-/** A picked file (read only when submitting). */
-private data class Picked(val uri: Uri, val name: String, val mime: String?)
-
-private const val DRAFT_KEY = "compose_post"
-
-private fun picked(context: Context, uri: Uri, fallbackName: String): Picked =
-    Picked(uri, displayName(context, uri)?.ifEmpty { null } ?: fallbackName, context.contentResolver.getType(uri))
+/** Communities you posted in lately, newest first: the picker shows them first. */
+private const val RECENT_SUBS_KEY = "composeRecentSubs"
 
 private suspend fun readBytes(context: Context, uri: Uri): ByteArray = readUriBytes(context, uri)
 
@@ -155,6 +175,29 @@ private suspend fun posterFrame(context: Context, uri: Uri): ByteArray = withCon
     }
 }
 
+/** A picked file's size in bytes, when known. */
+private suspend fun sizeOf(context: Context, uri: Uri): Long? = withContext(Dispatchers.IO) {
+    if (uri.scheme == "file") return@withContext uri.path?.let { File(it).length() }
+    runCatching {
+        context.contentResolver.query(uri, arrayOf(OpenableColumns.SIZE), null, null, null)?.use { c ->
+            if (c.moveToFirst() && !c.isNull(0)) c.getLong(0) else null
+        }
+    }.getOrNull()
+}
+
+/** "1:23" for a video's length, when it can be read. */
+private suspend fun videoLength(context: Context, uri: Uri): String? = withContext(Dispatchers.IO) {
+    runCatching {
+        val r = MediaMetadataRetriever()
+        try {
+            r.setDataSource(context, uri)
+            r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull()
+        } finally {
+            r.release()
+        }
+    }.getOrNull()?.let { ms -> "%d:%02d".format(ms / 60_000, ms / 1000 % 60) }
+}
+
 /**
  * An error for display, as the Flutter build showed it: a Reddit API error
  * reads "HTTP 403 (reason)", followed by Reddit's own message when it sent one.
@@ -172,26 +215,45 @@ internal fun errorText(e: Throwable): String {
     return (e.message ?: e.toString()).removePrefix("Exception: ")
 }
 
-private class Draft(val sr: String, val title: String, val body: String, val url: String, val kind: Kind) {
-    val hasContent get() = sr.isNotBlank() || title.isNotBlank() || body.isNotBlank() || url.isNotBlank()
-}
+/** A post draft as saved: everything on the screen, picked files as their kept copies. */
+private class PostDraft(
+    val sr: String = "",
+    val title: String = "",
+    val body: String = "",
+    val url: String = "",
+    val type: PostType = PostType.TEXT,
+    val flair: Flair? = null,
+    val nsfw: Boolean = false,
+    val spoiler: Boolean = false,
+    val oc: Boolean = false,
+    val sendReplies: Boolean = true,
+    val images: List<Picked> = emptyList(),
+    val video: Picked? = null,
+)
 
-private fun loadDraft(initialSubreddit: String?): Draft {
-    val empty = Draft(initialSubreddit ?: "", "", "", "", Kind.TEXT)
-    val raw = app.drafts.get(DRAFT_KEY) ?: return empty
+private fun parseDraft(raw: String?, opened: String?): PostDraft {
+    val fallback = PostDraft(sr = bareSubreddit(opened.orEmpty()))
+    if (raw == null) return fallback
     return runCatching {
         val m = AppJson.parseToJsonElement(raw)
-        Draft(
-            sr = if (initialSubreddit.isNullOrEmpty()) m["sr"].str() ?: "" else initialSubreddit,
+        PostDraft(
+            sr = m["sr"].str()?.takeIf { it.isNotBlank() } ?: fallback.sr,
             title = m["title"].str() ?: "",
             body = m["body"].str() ?: "",
             url = m["url"].str() ?: "",
-            kind = m["kind"].int()?.let { Kind.entries.getOrNull(it) } ?: Kind.TEXT,
+            type = draftPostType(m),
+            flair = m["flairId"].str()?.takeIf { it.isNotEmpty() }?.let { Flair(it, m["flairText"].str() ?: "") },
+            nsfw = m["nsfw"].isTrue(),
+            spoiler = m["spoiler"].isTrue(),
+            oc = m["oc"].isTrue(),
+            sendReplies = !m["noReplies"].isTrue(),
+            images = m["images"].arr().orEmpty().mapNotNull(Picked::fromJson),
+            video = Picked.fromJson(m["video"]),
         )
-    }.getOrDefault(empty) // ignore a malformed draft
+    }.getOrDefault(fallback) // ignore a malformed draft
 }
 
-/** New post: text / link / image / gallery / video, flair, NSFW/spoiler, drafts. */
+/** New post: text / link / images / video, community rules, flair, tags, preview, drafts per community. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SubmitScreen(subreddit: String?) {
@@ -200,146 +262,295 @@ fun SubmitScreen(subreddit: String?) {
     val scope = rememberCoroutineScope()
     val cs = MaterialTheme.colorScheme
 
-    // Restore the draft (text only; attachments aren't kept).
-    val draft = remember { loadDraft(subreddit) }
+    // The draft for this community (a draft for another one stays with it).
+    val restored = remember { draftToRestore(subreddit) { app.drafts.get(it) } }
+    val draft = remember { parseDraft(restored?.second, subreddit) }
+    var draftKey by remember { mutableStateOf(restored?.first ?: postDraftKey(draft.sr)) }
     var sr by remember { mutableStateOf(draft.sr) }
     var title by remember { mutableStateOf(draft.title) }
     var body by remember { mutableStateOf(TextFieldValue(draft.body, TextRange(draft.body.length))) }
     var url by remember { mutableStateOf(draft.url) }
-    var kind by remember { mutableStateOf(draft.kind) }
-    var image by remember { mutableStateOf<Picked?>(null) }
-    var gallery by remember { mutableStateOf<List<Picked>>(emptyList()) }
-    var video by remember { mutableStateOf<Picked?>(null) }
-    var nsfw by remember { mutableStateOf(false) }
-    var spoiler by remember { mutableStateOf(false) }
-    var sendReplies by remember { mutableStateOf(true) }
+    var type by remember { mutableStateOf(draft.type) }
+    var images by remember { mutableStateOf(draft.images) }
+    var video by remember { mutableStateOf(draft.video) }
+    var videoInfo by remember { mutableStateOf<String?>(null) }
+    var nsfw by remember { mutableStateOf(draft.nsfw) }
+    var spoiler by remember { mutableStateOf(draft.spoiler) }
+    var oc by remember { mutableStateOf(draft.oc) }
+    var sendReplies by remember { mutableStateOf(draft.sendReplies) }
     var busy by remember { mutableStateOf(false) }
+    var busyLabel by remember { mutableStateOf<String?>(null) }
+    var uploadingInline by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
+    var errorField by remember { mutableStateOf<PostField?>(null) }
+    var attempted by remember { mutableStateOf(false) }
     var flairs by remember { mutableStateOf<List<Flair>>(emptyList()) }
-    var flair by remember { mutableStateOf<Flair?>(null) }
+    var flair by remember { mutableStateOf(draft.flair) }
     var flairsFor by remember { mutableStateOf("") }
-    var hasDraft by remember { mutableStateOf(draft.hasContent) }
+    var flairsFailed by remember { mutableStateOf(false) }
+    var rules by remember { mutableStateOf<PostRules?>(null) }
+    var rulesFor by remember { mutableStateOf("") }
+    var rulesOpen by remember { mutableStateOf(false) }
+    var preview by remember { mutableStateOf(false) }
+    var hasDraft by remember { mutableStateOf(restored != null) }
 
-    val hasMedia = image != null || gallery.isNotEmpty() || video != null
     val scroll = rememberScrollState()
     // The error shows at the top of the form, scrolled to: at the end it was often under the keyboard.
     LaunchedEffect(error) { if (error != null) scroll.animateScrollTo(0) }
 
-    fun loadFlairs() {
-        val name = sr.trim().removePrefix("r/")
-        if (name.isEmpty() || name == flairsFor) return
-        flairsFor = name
-        scope.launch {
-            val f = app.repository.getLinkFlairs(name)
-            flairs = f
-            flair = null
+    val name = bareSubreddit(sr)
+    val check = PostDraftCheck(type, title, body.text, url, images.size, video != null, flair != null)
+    // Problems show as you type where there's something to judge; all of them once Post was tapped.
+    val problems = postProblems(check, rules.takeIf { rulesFor.equals(name, true) }).filter { p ->
+        attempted || when (p.field) {
+            PostField.TITLE -> title.isNotBlank()
+            PostField.BODY -> body.text.isNotBlank()
+            PostField.URL -> url.isNotBlank()
+            PostField.TYPE -> true
+            else -> false
         }
     }
+    fun problemFor(field: PostField) = problems.firstOrNull { it.field == field }?.message
+        ?: error.takeIf { errorField == field }
+
+    /** The community's flairs and rules, once per name; a failed load is tried again on the next look. */
+    /**
+     * Another community typed or picked: its flair goes at once, with the old list, so a
+     * post sent before the new list arrives never carries the old community's flair.
+     * (A restored draft's flair is kept: it's for this community.)
+     */
+    fun communityChanged(value: String) {
+        val n = bareSubreddit(value)
+        if (!n.equals(bareSubreddit(sr), true)) {
+            flair = null
+            flairs = emptyList()
+            flairsFor = ""
+            flairsFailed = false
+        }
+        sr = value
+    }
+
+    fun loadCommunity() {
+        val n = bareSubreddit(sr)
+        if (n.isEmpty()) return
+        if (!n.equals(flairsFor, true)) {
+            flairsFor = n
+            flairsFailed = false
+            flairs = emptyList()
+            scope.launch {
+                try {
+                    val f = app.repository.loadLinkFlairs(n)
+                    if (!bareSubreddit(sr).equals(n, true)) return@launch // a later community's answer wins
+                    flairs = f
+                    // A draft's flair takes its template's colours (and keeps its own words).
+                    flair = flair?.let { mine -> f.firstOrNull { it.id == mine.id }?.let { t -> if (t.editable) t.copy(text = mine.text) else t } ?: mine.takeIf { f.isEmpty() } }
+                } catch (_: Exception) {
+                    if (bareSubreddit(sr).equals(n, true)) {
+                        flairsFor = ""
+                        flairsFailed = true
+                    }
+                }
+            }
+        }
+        if (!n.equals(rulesFor, true)) {
+            rulesFor = n
+            rules = null
+            scope.launch {
+                val r = runCatching { app.repository.getPostRules(n) }.getOrNull()
+                if (!bareSubreddit(sr).equals(n, true)) return@launch
+                if (r == null) rulesFor = "" else rules = r
+            }
+        }
+    }
+
+    fun draftJson(): String = buildJsonObject {
+        put("sr", sr); put("title", title); put("body", body.text); put("url", url); put("type", type.name)
+        flair?.let { put("flairId", it.id); put("flairText", it.text) }
+        if (nsfw) put("nsfw", true)
+        if (spoiler) put("spoiler", true)
+        if (oc) put("oc", true)
+        if (!sendReplies) put("noReplies", true)
+        if (images.isNotEmpty()) put("images", buildJsonArray { images.forEach { add(it.toJson()) } })
+        video?.let { put("video", it.toJson()) }
+    }.toString()
 
     fun saveDraft() {
-        app.drafts.save(
-            DRAFT_KEY,
-            buildJsonObject {
-                put("sr", sr); put("title", title); put("body", body.text); put("url", url); put("kind", kind.ordinal)
-            }.toString(),
-            buildJsonObject { put("kind", "post") },
-        )
-        hasDraft = sr.isNotBlank() || title.isNotBlank() || body.text.isNotBlank() || url.isNotBlank()
+        // A community alone isn't a draft (opening New post from a community page).
+        val content = title.isNotBlank() || body.text.isNotBlank() || url.isNotBlank() || images.isNotEmpty() || video != null
+        val key = postDraftKey(sr)
+        if (key != draftKey) {
+            app.drafts.clear(draftKey)
+            draftKey = key
+        }
+        if (content) {
+            app.drafts.save(key, draftJson(), buildJsonObject { put("kind", "post"); put("title", title); put("sub", name) })
+        } else {
+            app.drafts.clear(key)
+        }
+        hasDraft = content
     }
 
-    LaunchedEffect(Unit) { if (sr.isNotBlank()) loadFlairs() }
-
-    val pickImage = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { u ->
-        if (u != null) image = picked(context, u, "image.jpg")
+    LaunchedEffect(Unit) {
+        if (sr.isNotBlank()) loadCommunity()
+        // Kept copies no post draft names any more (posted, deleted, another device's backup).
+        val drafts = app.prefs.keys().filter { it.startsWith("draft_$POST_DRAFT_KEY") }.mapNotNull { app.prefs.getString(it) }
+        ComposeMedia.purge(context, drafts + listOfNotNull(restored?.second))
     }
-    val pickGallery = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(20)) { list ->
-        if (list.isNotEmpty()) gallery = list.mapIndexed { i, u -> picked(context, u, "image$i.jpg") }
+    LaunchedEffect(video) {
+        val v = video ?: return@LaunchedEffect run { videoInfo = null }
+        val size = sizeOf(context, v.uri)
+        videoInfo = listOfNotNull(videoLength(context, v.uri), size?.let { "${it / (1024 * 1024)} MB" }).joinToString(" · ").ifEmpty { null }
+        val limit = minOf(150L * 1024 * 1024, Runtime.getRuntime().maxMemory() / 3)
+        if (size != null && size > limit) {
+            error = "This video is ${size / (1024 * 1024)} MB; the most Ilay can upload is ${limit / (1024 * 1024)} MB. Pick a shorter one."
+            errorField = PostField.MEDIA
+        }
+    }
+
+    fun keepPicked(uris: List<Uri>, fallback: String, then: (List<Picked>) -> Unit) {
+        if (uris.isEmpty()) return
+        scope.launch {
+            busyLabel = "Adding…"
+            val kept = uris.mapIndexed { i, u -> ComposeMedia.keep(context, u, if (uris.size > 1) "${fallback.substringBefore('.')}$i.${fallback.substringAfter('.')}" else fallback) }
+            busyLabel = null
+            then(kept)
+            saveDraft()
+        }
+    }
+    val pickImages = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(20)) { list ->
+        keepPicked(list, "image.jpg") { added -> images = (images + added).take(20) }
     }
     val pickVideo = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { u ->
-        if (u != null) video = picked(context, u, "video.mp4")
-    }
-
-    fun finish(msg: String) {
-        app.drafts.clear(DRAFT_KEY)
-        nav.showSnackbar(msg)
-        nav.pop()
-    }
-
-    fun goToPost(name: String, id: String) {
-        app.drafts.clear(DRAFT_KEY)
-        if (id.isEmpty()) {
-            finish("Posted")
-        } else {
-            nav.pop()
-            nav.push(Route.Post(name, id))
+        keepPicked(listOfNotNull(u), "video.mp4") { added ->
+            video?.let { ComposeMedia.delete(context, it) }
+            video = added.firstOrNull()
         }
+    }
+    // Photos and videos inside a text post: uploaded at once, then a line in the body at the caret.
+    val pickInline = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { u ->
+        if (u == null) return@rememberLauncherForActivityResult
+        uploadingInline = true
+        scope.launch {
+            try {
+                val mime = context.contentResolver.getType(u) ?: mimeForImage(displayName(context, u) ?: "")
+                val fileName = displayName(context, u) ?: if (mime.startsWith("video/")) "video.mp4" else "image.jpg"
+                val line = app.repository.uploadInlineMedia(readBytes(context, u), fileName, mime)
+                val e = mdInsertBlock(body.text, body.selection.start, body.selection.end, line)
+                body = TextFieldValue(e.text, TextRange(e.selStart, e.selEnd))
+                saveDraft()
+            } catch (e: Exception) {
+                error = "Couldn't add the file: ${postErrorText(e)}"
+                errorField = PostField.BODY
+            } finally {
+                uploadingInline = false
+            }
+        }
+    }
+
+    fun clearDraftAndFiles() {
+        app.drafts.clear(draftKey)
+        images.forEach { ComposeMedia.delete(context, it) }
+        video?.let { ComposeMedia.delete(context, it) }
+    }
+
+    fun rememberCommunity(n: String) {
+        val recent = (listOf(n) + (app.prefs.getStringList(RECENT_SUBS_KEY) ?: emptyList()).filterNot { it.equals(n, true) }).take(8)
+        app.prefs.setStringList(RECENT_SUBS_KEY, recent)
+    }
+
+    fun posted(n: String, id: String, note: String? = null) {
+        clearDraftAndFiles()
+        rememberCommunity(n)
+        nav.pop()
+        if (id.isNotEmpty()) nav.push(Route.Post(n, id))
+        nav.showSnackbar(note ?: if (id.isEmpty()) "Posted" else "Posted in r/$n")
     }
 
     fun submit() {
-        val name = sr.trim().removePrefix("r/")
-        val t = title.trim()
-        error = when {
-            name.isEmpty() || t.isEmpty() -> "Subreddit and title are required."
-            redditLength(t) > TITLE_LIMIT -> "The title is too long: the most Reddit takes is $TITLE_LIMIT characters."
-            kind == Kind.TEXT && redditLength(body.text.trim()) > POST_BODY_LIMIT ->
-                "The text is too long: the most Reddit takes is $POST_BODY_LIMIT characters."
-            kind == Kind.LINK && url.isBlank() -> "Enter a URL for a link post."
-            kind == Kind.IMAGE && image == null -> "Pick an image to upload."
-            kind == Kind.GALLERY && gallery.isEmpty() -> "Pick at least one image."
-            kind == Kind.VIDEO && video == null -> "Pick a video to upload."
-            else -> null
+        attempted = true
+        error = null
+        errorField = null
+        if (name.isEmpty()) {
+            error = "Choose a community."
+            errorField = PostField.SUBREDDIT
+            return
         }
-        if (error != null) return
+        val all = postProblems(check, rules.takeIf { rulesFor.equals(name, true) })
+        if (all.isNotEmpty()) {
+            error = if (all.size == 1) all[0].message else "Fix these first:\n" + all.joinToString("\n") { "• ${it.message}" }
+            errorField = all[0].field
+            return
+        }
         busy = true
+        val t = title.trim()
+        val text = body.text.trim()
         val repo = app.repository
+        val started = System.currentTimeMillis()
         scope.launch {
             try {
-                when (kind) {
-                    Kind.TEXT -> goToPost(
-                        name,
-                        repo.submitPost(name, t, "self", text = body.text.trim(), nsfw = nsfw, spoiler = spoiler, sendReplies = sendReplies, flair = flair),
-                    )
-                    Kind.LINK -> goToPost(
-                        name,
-                        repo.submitPost(name, t, "link", url = url.trim(), nsfw = nsfw, spoiler = spoiler, sendReplies = sendReplies, flair = flair),
-                    )
-                    Kind.IMAGE -> {
-                        val img = image!!
-                        val uploaded = repo.uploadImage(readBytes(context, img.uri), img.name, img.mime ?: mimeForImage(img.name))
-                        goToPost(
-                            name,
-                            repo.submitPost(name, t, "image", url = uploaded, nsfw = nsfw, spoiler = spoiler, sendReplies = sendReplies, flair = flair),
-                        )
+                var id: String
+                when (type) {
+                    PostType.TEXT -> {
+                        val rich = if (InlineMedia.contains(text)) repo.richtextJson(text) else null
+                        id = repo.submitPost(name, t, "self", text = text, nsfw = nsfw, spoiler = spoiler, sendReplies = sendReplies, flair = flair, richtextJson = rich)
                     }
-                    Kind.GALLERY -> {
-                        val ids = gallery.map { g ->
+                    PostType.LINK ->
+                        id = repo.submitPost(name, t, "link", text = text, url = url.trim(), nsfw = nsfw, spoiler = spoiler, sendReplies = sendReplies, flair = flair)
+                    PostType.IMAGES -> if (images.size == 1) {
+                        val img = images[0]
+                        busyLabel = "Uploading…"
+                        val uploaded = repo.uploadImage(readBytes(context, img.uri), img.name, img.mime ?: mimeForImage(img.name))
+                        id = repo.submitPost(name, t, "image", text = text, url = uploaded, nsfw = nsfw, spoiler = spoiler, sendReplies = sendReplies, flair = flair)
+                    } else {
+                        val ids = images.mapIndexed { i, g ->
+                            busyLabel = "Uploading ${i + 1} of ${images.size}…"
                             repo.uploadMediaAsset(readBytes(context, g.uri), g.name, g.mime ?: mimeForImage(g.name)).assetId
                         }
-                        repo.submitGalleryPost(name, t, ids, nsfw = nsfw, spoiler = spoiler, sendReplies = sendReplies, flair = flair)
-                        finish("Gallery posted")
+                        busyLabel = null
+                        id = repo.submitGalleryPost(
+                            name, t, ids, text = text, nsfw = nsfw, spoiler = spoiler, sendReplies = sendReplies, flair = flair,
+                            captions = images.map { it.caption.trim() }, links = images.map { it.link.trim() }, originalContent = oc && rules?.ocTag == true,
+                        )
                     }
-                    Kind.VIDEO -> {
+                    PostType.VIDEO -> {
                         val v = video!!
+                        busyLabel = "Uploading video…"
                         val videoBytes = readBytes(context, v.uri)
                         val posterBytes = posterFrame(context, v.uri)
                         val uploaded = repo.uploadMediaAsset(videoBytes, v.name, "video/mp4")
                         val poster = repo.uploadMediaAsset(posterBytes, "poster.jpg", "image/jpeg")
-                        val id = repo.submitVideoPost(
-                            name, t, uploaded.url, poster.url,
+                        id = repo.submitVideoPost(
+                            name, t, uploaded.url, poster.url, text = text,
                             nsfw = nsfw, spoiler = spoiler, sendReplies = sendReplies, flair = flair,
                         )
-                        if (id.isNotEmpty()) goToPost(name, id) else finish("Video posted")
                     }
                 }
+                busyLabel = null
+                // Reddit answers some posts (images, galleries, videos) before they exist: find it among yours.
+                if (id.isEmpty()) {
+                    busyLabel = "Opening your post…"
+                    id = repo.findMyNewPost(name, t, started)?.id.orEmpty()
+                }
+                var note: String? = null
+                if (oc && rules?.ocTag == true && id.isNotEmpty() && !(type == PostType.IMAGES && images.size > 1)) {
+                    if (runCatching { repo.setOriginalContent(name, id) }.isFailure) note = "Posted, but Reddit didn't take the OC tag"
+                }
+                posted(name, id, note)
             } catch (e: Exception) {
                 busy = false
-                error = errorText(e)
+                busyLabel = null
+                val p = submitErrorText(e)
+                error = p?.message ?: errorText(e)
+                errorField = p?.field
+                if (p?.field == PostField.FLAIR && flairs.isNotEmpty()) {
+                    pickLinkFlair(name, flairs, flair)?.let { flair = it.flair; saveDraft() }
+                }
             }
         }
     }
 
     fun leave() {
-        if (!hasMedia) {
+        if (!uploadingInline) {
             nav.pop()
             return
         }
@@ -347,8 +558,8 @@ fun SubmitScreen(subreddit: String?) {
             val ok = Overlays.show<Boolean> { done ->
                 AlertDialog(
                     onDismissRequest = { done(false) },
-                    title = { Text("Discard attachment?") },
-                    text = { Text("Your text is saved as a draft, but the attached image/video is not. Leave anyway?") },
+                    title = { Text("Still uploading") },
+                    text = { Text("A photo or video is still uploading into the post. Leave anyway?") },
                     confirmButton = { Button(onClick = { done(true) }) { Text("Leave") } },
                     dismissButton = { TextButton(onClick = { done(false) }) { Text("Stay") } },
                 )
@@ -356,7 +567,7 @@ fun SubmitScreen(subreddit: String?) {
             if (ok == true) nav.pop()
         }
     }
-    BackHandler(enabled = hasMedia) { leave() }
+    BackHandler(enabled = uploadingInline || preview) { if (preview) preview = false else leave() }
 
     val fieldColors = TextFieldDefaults.colors(
         focusedIndicatorColor = Color.Transparent,
@@ -365,21 +576,38 @@ fun SubmitScreen(subreddit: String?) {
         errorIndicatorColor = Color.Transparent,
     )
     val fieldShape = RoundedCornerShape(18.dp)
+    val r = rules.takeIf { rulesFor.equals(name, true) }
+    // Post types the community takes (the current one stays, so it can be changed away from).
+    val types = PostType.entries.filter { t ->
+        t == type || r == null || when (t) {
+            PostType.TEXT -> r.text
+            PostType.LINK -> r.link
+            PostType.IMAGES -> r.images || r.galleries
+            PostType.VIDEO -> r.videos
+        }
+    }
 
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("New post") },
-                navigationIcon = { IconButton(onClick = ::leave) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back") } },
-                actions = {
-                    if (hasDraft && !busy) {
-                        Row(Modifier.padding(end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Icon(Icons.Outlined.CloudDone, null, Modifier.size(16.dp), tint = cs.onSurfaceVariant)
-                            Spacer(Modifier.width(4.dp))
-                            Text("Draft saved", fontSize = 12.sp, color = cs.onSurfaceVariant)
+                title = {
+                    Column {
+                        Text(if (preview) "Preview" else "New post")
+                        if (hasDraft && !busy && !preview) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Icon(Icons.Outlined.CloudDone, null, Modifier.size(14.dp), tint = cs.onSurfaceVariant)
+                                Spacer(Modifier.width(4.dp))
+                                Text("Draft saved", fontSize = 12.sp, color = cs.onSurfaceVariant)
+                            }
                         }
                     }
-                    Button(onClick = ::submit, enabled = !busy, modifier = Modifier.padding(end = 8.dp)) {
+                },
+                navigationIcon = { IconButton(onClick = { if (preview) preview = false else leave() }) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back") } },
+                actions = {
+                    IconButton(onClick = { preview = !preview }) {
+                        Icon(if (preview) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility, if (preview) "Edit" else "Preview")
+                    }
+                    Button(onClick = ::submit, enabled = !busy && !uploadingInline && busyLabel == null, modifier = Modifier.padding(end = 8.dp)) {
                         if (busy) Loading(Modifier.size(24.dp), color = LocalContentColor.current) else Text("Post")
                     }
                 },
@@ -394,36 +622,67 @@ fun SubmitScreen(subreddit: String?) {
                 .verticalScroll(scroll)
                 .padding(16.dp),
         ) {
+            busyLabel?.let {
+                Text(it, Modifier.fillMaxWidth().padding(bottom = 8.dp), color = cs.onSurfaceVariant, fontSize = 13.sp, textAlign = TextAlign.Center)
+            }
             error?.let {
                 Surface(color = cs.errorContainer, shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth()) {
                     Text(it, Modifier.padding(16.dp), color = cs.onErrorContainer)
                 }
                 Spacer(Modifier.height(12.dp))
             }
+            if (preview) {
+                PostPreview(name, title, flair, nsfw, spoiler, oc && r?.ocTag == true, type, body.text, url, images, video)
+                return@Column
+            }
+            // The community: a picker with search; the field still takes a typed name.
             TextField(
                 value = sr,
-                onValueChange = { sr = it; saveDraft() },
-                modifier = Modifier.fillMaxWidth().onFocusChanged { if (!it.isFocused) loadFlairs() },
-                label = { Text("Subreddit") },
+                onValueChange = { communityChanged(it); saveDraft() },
+                modifier = Modifier.fillMaxWidth().onFocusChanged { if (!it.isFocused) loadCommunity() },
+                label = { Text("Community") },
                 prefix = { Text("r/") },
                 leadingIcon = { Icon(Icons.Rounded.Forum, null) },
                 trailingIcon = {
                     IconButton(onClick = {
                         scope.launch {
                             pickSubreddit()?.let {
-                                sr = it
+                                communityChanged(it)
                                 saveDraft()
-                                loadFlairs()
+                                loadCommunity()
                             }
                         }
-                    }) { Icon(Icons.Rounded.ArrowDropDown, "Choose from your subreddits") }
+                    }) { Icon(Icons.Rounded.Search, "Find a community") }
                 },
+                isError = problemFor(PostField.SUBREDDIT) != null,
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, imeAction = ImeAction.Next),
-                keyboardActions = KeyboardActions(onNext = { loadFlairs(); defaultKeyboardAction(ImeAction.Next) }),
+                keyboardActions = KeyboardActions(onNext = { loadCommunity(); defaultKeyboardAction(ImeAction.Next) }),
                 shape = fieldShape,
                 colors = fieldColors,
             )
+            r?.submitText?.takeIf { it.isNotBlank() }?.let { rulesText ->
+                Spacer(Modifier.height(8.dp))
+                Surface(
+                    onClick = { rulesOpen = !rulesOpen },
+                    shape = fieldShape,
+                    color = cs.secondaryContainer.copy(alpha = 0.5f),
+                    modifier = Modifier.fillMaxWidth().animateContentSize(),
+                ) {
+                    Column(Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(Icons.Outlined.Rule, null, Modifier.size(18.dp), tint = cs.onSecondaryContainer)
+                            Spacer(Modifier.width(8.dp))
+                            Text("Posting rules of r/$name", Modifier.weight(1f), fontWeight = FontWeight.Medium, color = cs.onSecondaryContainer)
+                            Icon(if (rulesOpen) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore, null, tint = cs.onSecondaryContainer)
+                        }
+                        if (rulesOpen) {
+                            Spacer(Modifier.height(6.dp))
+                            RedditMarkdown(rulesText, fontSize = 14.sp)
+                        }
+                    }
+                }
+            }
             Spacer(Modifier.height(12.dp))
             TextField(
                 value = title,
@@ -432,24 +691,29 @@ fun SubmitScreen(subreddit: String?) {
                 label = { Text("Title") },
                 leadingIcon = { Icon(Icons.Rounded.Title, null) },
                 minLines = 1,
-                maxLines = 2,
+                maxLines = 4,
+                isError = problemFor(PostField.TITLE) != null,
+                supportingText = problemFor(PostField.TITLE)?.let { { Text(it) } },
                 // Capital letters to start sentences, like the reply box (a Reddit user's report).
                 keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
                 shape = fieldShape,
                 colors = fieldColors,
             )
-            LengthCounter(title, TITLE_LIMIT)
-            if (flairs.isNotEmpty()) {
+            LengthCounter(title, minOf(TITLE_LIMIT, r?.titleMax ?: TITLE_LIMIT))
+            if (flairs.isNotEmpty() || flairsFailed || r?.flairRequired == true) {
                 Spacer(Modifier.height(12.dp))
                 // One row that opens a searchable picker (#87): a wall of chips was too crowded in big subs.
+                val flairProblem = problemFor(PostField.FLAIR)
                 Surface(
                     onClick = {
-                        scope.launch {
-                            pickLinkFlair(sr.trim().removePrefix("r/"), flairs, flair)?.let { flair = it.flair }
+                        if (flairsFailed) {
+                            loadCommunity()
+                        } else if (flairs.isNotEmpty()) {
+                            scope.launch { pickLinkFlair(name, flairs, flair)?.let { flair = it.flair; saveDraft() } }
                         }
                     },
                     shape = fieldShape,
-                    color = cs.surfaceContainerHighest,
+                    color = if (flairProblem != null) cs.errorContainer else cs.surfaceContainerHighest,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Row(Modifier.heightIn(min = 56.dp).padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -457,36 +721,104 @@ fun SubmitScreen(subreddit: String?) {
                         Spacer(Modifier.width(12.dp))
                         Box(Modifier.weight(1f)) {
                             val f = flair
-                            if (f == null) Text("Add flair (${flairs.size})", color = cs.onSurfaceVariant) else FlairTemplateChip(f)
+                            when {
+                                f != null -> FlairTemplateChip(f)
+                                flairsFailed -> Text("Couldn't load the flairs · Tap to try again", color = cs.onSurfaceVariant)
+                                flairs.isEmpty() -> Text("Loading flairs…", color = cs.onSurfaceVariant)
+                                r?.flairRequired == true -> Text("Add flair (required)", color = if (flairProblem != null) cs.onErrorContainer else cs.onSurfaceVariant)
+                                else -> Text("Add flair (${flairs.size})", color = cs.onSurfaceVariant)
+                            }
                         }
                         Icon(Icons.Rounded.ArrowDropDown, null, tint = cs.onSurfaceVariant)
                     }
                 }
             }
             Spacer(Modifier.height(16.dp))
-            ConnectedChoice(Kind.entries.map { it to it.label }, kind, { kind = it; saveDraft() }, icon = { it.icon }, iconOnly = true)
+            ConnectedChoice(types.map { it to it.label }, type, { type = it; saveDraft() }, icon = { it.icon }, iconOnly = types.size > 3)
+            problemFor(PostField.TYPE)?.let {
+                Text(it, Modifier.padding(top = 6.dp, start = 4.dp), color = cs.error, fontSize = 13.sp)
+            }
             Spacer(Modifier.height(16.dp))
-            when (kind) {
-                Kind.TEXT -> {
+            when (type) {
+                PostType.TEXT -> {}
+                PostType.LINK -> {
                     TextField(
-                        value = body,
-                        onValueChange = { body = it; saveDraft() },
+                        value = url,
+                        onValueChange = { url = it; saveDraft() },
                         modifier = Modifier.fillMaxWidth(),
-                        label = { Text("Body (Markdown, optional)") },
-                        minLines = 5,
-                        maxLines = 12,
-                        keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
+                        label = { Text("Link") },
+                        leadingIcon = { Icon(Icons.Rounded.Link, null) },
+                        singleLine = true,
+                        isError = problemFor(PostField.URL) != null,
+                        supportingText = problemFor(PostField.URL)?.let { { Text(it) } },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, autoCorrectEnabled = false),
                         shape = fieldShape,
                         colors = fieldColors,
                     )
-                    LengthCounter(body.text, POST_BODY_LIMIT)
-                    MarkdownToolbar(body, { body = it; saveDraft() })
+                    Spacer(Modifier.height(12.dp))
+                }
+                PostType.IMAGES -> {
+                    ImageStrip(
+                        images,
+                        onAdd = { pickImages.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
+                        onEdit = { i ->
+                            scope.launch {
+                                when (val a = editPicked(images, i)) {
+                                    null -> {}
+                                    is PickedEdit.Remove -> {
+                                        ComposeMedia.delete(context, images[i])
+                                        images = images.filterIndexed { j, _ -> j != i }
+                                    }
+                                    is PickedEdit.Move -> images = images.moved(i, a.to)
+                                    is PickedEdit.Update -> images = images.mapIndexed { j, p -> if (j == i) a.picked else p }
+                                }
+                                saveDraft()
+                            }
+                        },
+                    )
+                    problemFor(PostField.MEDIA)?.let { Text(it, Modifier.padding(top = 6.dp, start = 4.dp), color = cs.error, fontSize = 13.sp) }
+                    Spacer(Modifier.height(12.dp))
+                }
+                PostType.VIDEO -> {
+                    PickerBox(
+                        label = video?.let { v -> listOfNotNull(v.name, videoInfo).joinToString(" · ") } ?: "Tap to choose a video",
+                        icon = if (video == null) Icons.Rounded.VideoCall else Icons.Rounded.PlayCircle,
+                        preview = video?.uri,
+                    ) { pickVideo.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly)) }
+                    problemFor(PostField.MEDIA)?.let { Text(it, Modifier.padding(top = 6.dp, start = 4.dp), color = cs.error, fontSize = 13.sp) }
+                    Spacer(Modifier.height(12.dp))
+                }
+            }
+            // A body on every kind of post, as the official app has it.
+            TextField(
+                value = body,
+                onValueChange = { body = it; saveDraft() },
+                modifier = Modifier.fillMaxWidth(),
+                label = { Text(if (type == PostType.TEXT) "Body (Markdown, optional)" else "Text (optional)") },
+                minLines = if (type == PostType.TEXT) 6 else 3,
+                isError = problemFor(PostField.BODY) != null,
+                supportingText = problemFor(PostField.BODY)?.let { { Text(it) } },
+                keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
+                shape = fieldShape,
+                colors = fieldColors,
+            )
+            LengthCounter(body.text, minOf(POST_BODY_LIMIT, r?.bodyMax ?: POST_BODY_LIMIT))
+            MarkdownToolbar(body, { body = it; saveDraft() })
+            if (type == PostType.TEXT) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    TextButton(
+                        onClick = { pickInline.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo)) },
+                        enabled = !uploadingInline,
+                    ) {
+                        if (uploadingInline) Loading(Modifier.size(18.dp)) else Icon(Icons.Rounded.AddPhotoAlternate, null, Modifier.size(18.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text(if (uploadingInline) "Uploading…" else "Photo or video")
+                    }
                     TextButton(onClick = {
                         scope.launch {
                             val gif = showGiphyPicker() ?: return@launch
-                            val sep = if (body.text.isEmpty()) "" else "\n"
-                            val t = "${body.text}$sep$gif"
-                            body = TextFieldValue(t, TextRange(t.length))
+                            val e = mdInsertBlock(body.text, body.selection.start, body.selection.end, gif)
+                            body = TextFieldValue(e.text, TextRange(e.selStart, e.selEnd))
                             saveDraft()
                         }
                     }) {
@@ -495,37 +827,20 @@ fun SubmitScreen(subreddit: String?) {
                         Text("GIF")
                     }
                 }
-                Kind.LINK -> TextField(
-                    value = url,
-                    onValueChange = { url = it; saveDraft() },
-                    modifier = Modifier.fillMaxWidth(),
-                    label = { Text("URL") },
-                    leadingIcon = { Icon(Icons.Rounded.Link, null) },
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, autoCorrectEnabled = false),
-                    shape = fieldShape,
-                    colors = fieldColors,
-                )
-                Kind.IMAGE -> PickerBox(
-                    label = image?.name ?: "Tap to choose an image",
-                    icon = Icons.Rounded.AddPhotoAlternate,
-                    preview = image?.uri,
-                ) { pickImage.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
-                Kind.GALLERY -> PickerBox(
-                    label = if (gallery.isEmpty()) "Tap to choose images" else "${gallery.size} image(s) selected",
-                    icon = Icons.Rounded.Collections,
-                    preview = gallery.firstOrNull()?.uri,
-                ) { pickGallery.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
-                Kind.VIDEO -> PickerBox(
-                    label = video?.name ?: "Tap to choose a video",
-                    icon = Icons.Rounded.VideoCall,
-                    preview = null,
-                ) { pickVideo.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly)) }
+                if (InlineMedia.contains(body.text)) {
+                    Text(
+                        "Each ![img](…) or ![video](…) line is a photo or video you added: it shows in the post. Delete the line to remove it.",
+                        Modifier.padding(horizontal = 4.dp),
+                        fontSize = 12.sp,
+                        color = cs.onSurfaceVariant,
+                    )
+                }
             }
             Spacer(Modifier.height(16.dp))
-            SwitchRow("NSFW", nsfw) { nsfw = it }
-            SwitchRow("Spoiler", spoiler) { spoiler = it }
-            SwitchRow("Send me reply notifications", sendReplies) { sendReplies = it }
+            SwitchRow("NSFW", nsfw) { nsfw = it; saveDraft() }
+            SwitchRow("Spoiler", spoiler) { spoiler = it; saveDraft() }
+            if (r?.ocTag == true) SwitchRow("OC (original content)", oc) { oc = it; saveDraft() }
+            SwitchRow("Send me reply notifications", sendReplies) { sendReplies = it; saveDraft() }
         }
     }
 }
@@ -565,48 +880,284 @@ private fun PickerBox(label: String, icon: ImageVector, preview: Uri?, onClick: 
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Icon(icon, null, Modifier.size(40.dp), tint = cs.onSurfaceVariant)
             Spacer(Modifier.height(8.dp))
-            Text(label, Modifier.padding(horizontal = 16.dp), textAlign = TextAlign.Center)
+            Text(label, Modifier.padding(horizontal = 16.dp), textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
     }
 }
 
-/** A sheet of the user's subscriptions; returns the chosen name. */
+/** The pictures of an Images post: thumbnails in order (tap one to caption, move or remove it) and an Add tile. */
+@Composable
+private fun ImageStrip(images: List<Picked>, onAdd: () -> Unit, onEdit: (Int) -> Unit) {
+    val cs = MaterialTheme.colorScheme
+    if (images.isEmpty()) {
+        PickerBox("Tap to choose pictures: one is an image post, more make a gallery", Icons.Rounded.PhotoLibrary, null, onAdd)
+        return
+    }
+    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        itemsIndexed(images, key = { _, p -> p.uri.toString() }) { i, p ->
+            Box(
+                Modifier
+                    .size(112.dp)
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(cs.surfaceContainerHighest)
+                    .clickable { onEdit(i) },
+            ) {
+                AsyncImage(p.uri, p.name, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                Text(
+                    "${i + 1}",
+                    Modifier.align(Alignment.TopStart).padding(6.dp).background(Color.Black.copy(alpha = 0.55f), CircleShape).padding(horizontal = 7.dp, vertical = 1.dp),
+                    color = Color.White,
+                    fontSize = 12.sp,
+                )
+                if (p.caption.isNotBlank() || p.link.isNotBlank()) {
+                    Icon(
+                        Icons.Rounded.Edit, "Has a caption",
+                        Modifier.align(Alignment.BottomEnd).padding(6.dp).size(20.dp).background(Color.Black.copy(alpha = 0.55f), CircleShape).padding(3.dp),
+                        tint = Color.White,
+                    )
+                }
+            }
+        }
+        if (images.size < 20) {
+            item(key = "add") {
+                Box(
+                    Modifier.size(112.dp).clip(RoundedCornerShape(16.dp)).background(cs.surfaceContainerHighest).clickable(onClick = onAdd),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Icon(Icons.Rounded.Add, null, tint = cs.onSurfaceVariant)
+                        Text("Add", fontSize = 13.sp, color = cs.onSurfaceVariant)
+                    }
+                }
+            }
+        }
+    }
+    Text(
+        if (images.size == 1) "One picture: an image post. Add more for a gallery." else "A gallery of ${images.size} pictures · Tap one to caption, move or remove it",
+        Modifier.padding(top = 6.dp, start = 4.dp),
+        fontSize = 12.sp,
+        color = cs.onSurfaceVariant,
+    )
+}
+
+private sealed interface PickedEdit {
+    data object Remove : PickedEdit
+    data class Move(val to: Int) : PickedEdit
+    data class Update(val picked: Picked) : PickedEdit
+}
+
+/** One picture's sheet: caption and link (galleries), move earlier / later, remove. */
+@OptIn(ExperimentalMaterial3Api::class)
+private suspend fun editPicked(images: List<Picked>, index: Int): PickedEdit? = Overlays.show { done ->
+    val p = images[index]
+    var caption by remember { mutableStateOf(p.caption) }
+    var link by remember { mutableStateOf(p.link) }
+    val gallery = images.size > 1
+    fun close() = done(if (caption != p.caption || link != p.link) PickedEdit.Update(p.copy(caption = caption.take(180), link = link)) else null)
+    ModalBottomSheet(onDismissRequest = ::close, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+        Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 16.dp).padding(bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            AsyncImage(p.uri, p.name, Modifier.fillMaxWidth().height(200.dp).clip(RoundedCornerShape(16.dp)), contentScale = ContentScale.Crop)
+            if (gallery) {
+                val shape = RoundedCornerShape(18.dp)
+                val colors = TextFieldDefaults.colors(focusedIndicatorColor = Color.Transparent, unfocusedIndicatorColor = Color.Transparent)
+                TextField(caption, { caption = it }, Modifier.fillMaxWidth(), label = { Text("Caption (optional)") }, singleLine = true, shape = shape, colors = colors)
+                TextField(
+                    link, { link = it }, Modifier.fillMaxWidth(), label = { Text("Link (optional)") }, singleLine = true, shape = shape, colors = colors,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, autoCorrectEnabled = false),
+                )
+            }
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (index > 0) OutlinedButton(onClick = { done(PickedEdit.Move(index - 1)) }) {
+                    Icon(Icons.AutoMirrored.Rounded.ArrowBack, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("Earlier")
+                }
+                if (index < images.lastIndex) OutlinedButton(onClick = { done(PickedEdit.Move(index + 1)) }) {
+                    Text("Later"); Spacer(Modifier.width(6.dp)); Icon(Icons.AutoMirrored.Rounded.ArrowForward, null, Modifier.size(18.dp))
+                }
+                OutlinedButton(onClick = { done(PickedEdit.Remove) }) {
+                    Icon(Icons.Rounded.Close, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("Remove")
+                }
+            }
+            if (gallery) Button(onClick = ::close, Modifier.align(Alignment.End)) { Text("Done") }
+        }
+    }
+}
+
+/** How the post will look: community, title, flair and tags, its media, then the text as Reddit shows Markdown. */
+@Composable
+private fun PostPreview(
+    name: String,
+    title: String,
+    flair: Flair?,
+    nsfw: Boolean,
+    spoiler: Boolean,
+    oc: Boolean,
+    type: PostType,
+    body: String,
+    url: String,
+    images: List<Picked>,
+    video: Picked?,
+) {
+    val cs = MaterialTheme.colorScheme
+    Surface(shape = RoundedCornerShape(28.dp), color = cs.surfaceContainerLow, modifier = Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text(if (name.isEmpty()) "No community yet" else subredditName("r/$name"), fontSize = 13.sp, color = cs.onSurfaceVariant)
+            Text(title.trim().ifEmpty { "(No title)" }, style = MaterialTheme.typography.titleLarge)
+            val tags = listOfNotNull("NSFW".takeIf { nsfw }, "Spoiler".takeIf { spoiler }, "OC".takeIf { oc })
+            if (flair != null || tags.isNotEmpty()) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    flair?.let { FlairTemplateChip(it) }
+                    tags.forEach { t ->
+                        Text(
+                            t,
+                            Modifier.background(if (t == "NSFW") cs.errorContainer else cs.secondaryContainer, RoundedCornerShape(8.dp)).padding(horizontal = 8.dp, vertical = 3.dp),
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = if (t == "NSFW") cs.onErrorContainer else cs.onSecondaryContainer,
+                        )
+                    }
+                }
+            }
+            when (type) {
+                PostType.LINK -> if (url.isNotBlank()) Text(linkHost(url) ?: url.trim(), color = cs.primary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                PostType.IMAGES -> if (images.isNotEmpty()) {
+                    Box {
+                        AsyncImage(images[0].uri, null, Modifier.fillMaxWidth().height(240.dp).clip(RoundedCornerShape(16.dp)), contentScale = ContentScale.Crop)
+                        if (images.size > 1) {
+                            Text(
+                                "1/${images.size}",
+                                Modifier.align(Alignment.TopEnd).padding(8.dp).background(Color.Black.copy(alpha = 0.55f), RoundedCornerShape(12.dp)).padding(horizontal = 8.dp, vertical = 2.dp),
+                                color = Color.White,
+                                fontSize = 12.sp,
+                            )
+                        }
+                    }
+                    images[0].caption.takeIf { it.isNotBlank() && images.size > 1 }?.let { Text(it, fontSize = 13.sp, color = cs.onSurfaceVariant) }
+                }
+                PostType.VIDEO -> if (video != null) {
+                    Box(contentAlignment = Alignment.Center) {
+                        AsyncImage(video.uri, null, Modifier.fillMaxWidth().height(220.dp).clip(RoundedCornerShape(16.dp)), contentScale = ContentScale.Crop)
+                        Icon(Icons.Rounded.PlayCircle, null, Modifier.size(48.dp), tint = Color.White)
+                    }
+                }
+                PostType.TEXT -> {}
+            }
+            if (body.isNotBlank()) {
+                // Added photos and videos show as a label: Reddit serves them only once the post exists.
+                RedditMarkdown(InlineMedia.replace(body.trim()) { kind -> if (kind == "video") "▶ *(video)*" else "🖼 *(${if (kind == "gif") "GIF" else "photo"})*" })
+            }
+        }
+    }
+}
+
+/** The community picker: search all of Reddit, or pick from recent ones and your subscriptions. Returns the name. */
 @OptIn(ExperimentalMaterial3Api::class)
 private suspend fun pickSubreddit(): String? = Overlays.show<String> { done ->
     var subs by remember { mutableStateOf<List<Subreddit>?>(null) }
     var failed by remember { mutableStateOf(false) }
+    var query by remember { mutableStateOf("") }
+    var found by remember { mutableStateOf<List<Subreddit>>(emptyList()) }
+    var searching by remember { mutableStateOf(false) }
+    val recent = remember { app.prefs.getStringList(RECENT_SUBS_KEY) ?: emptyList() }
     LaunchedEffect(Unit) {
         try {
             subs = app.repository.getSubscribedSubreddits()
         } catch (_: Exception) {
             failed = true
+            subs = emptyList()
         }
     }
-    ModalBottomSheet(onDismissRequest = { done(null) }, sheetState = rememberModalBottomSheetState()) {
+    LaunchedEffect(query) {
+        val q = bareSubreddit(query)
+        if (q.length < 2) {
+            found = emptyList()
+            return@LaunchedEffect
+        }
+        delay(350) // typing: one search when it pauses
+        searching = true
+        found = runCatching { app.repository.subredditSuggestions(q) }.getOrDefault(emptyList())
+        searching = false
+    }
+    ModalBottomSheet(onDismissRequest = { done(null) }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+        val cs = MaterialTheme.colorScheme
+        TextField(
+            query,
+            { query = it },
+            Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+            placeholder = { Text("Search communities") },
+            leadingIcon = { Icon(Icons.Rounded.Search, null) },
+            trailingIcon = { if (searching) Loading(Modifier.size(20.dp)) },
+            singleLine = true,
+            shape = RoundedCornerShape(28.dp),
+            colors = TextFieldDefaults.colors(focusedIndicatorColor = Color.Transparent, unfocusedIndicatorColor = Color.Transparent),
+            keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, imeAction = ImeAction.Go),
+            keyboardActions = KeyboardActions(onGo = { bareSubreddit(query).takeIf { it.isNotEmpty() }?.let { done(it) } }),
+        )
+        Spacer(Modifier.height(8.dp))
+        val q = bareSubreddit(query)
         val list = subs
-        when {
-            failed -> Text("Couldn't load your subreddits.", Modifier.padding(24.dp))
-            list == null -> Box(Modifier.fillMaxWidth().padding(32.dp), contentAlignment = Alignment.Center) { Loading() }
-            list.isEmpty() -> Text("You aren't subscribed to any subreddits.", Modifier.padding(24.dp))
-            else -> LazyColumn(Modifier.navigationBarsPadding()) {
-                items(list, key = { it.name }) { s ->
+        val mine = list.orEmpty().filter { q.isEmpty() || it.name.contains(q, ignoreCase = true) }
+        val known = (mine.map { it.name.lowercase() }).toSet()
+        LazyColumn(Modifier.navigationBarsPadding().heightIn(max = 560.dp)) {
+            if (q.isEmpty() && recent.isNotEmpty()) {
+                item(key = "h_recent") { SheetHeader("Recent") }
+                items(recent, key = { "r_$it" }) { r ->
+                    val s = list.orEmpty().firstOrNull { it.name.equals(r, true) }
+                    CommunityRow(s, r) { done(s?.name ?: r) }
+                }
+            }
+            if (found.isNotEmpty()) {
+                item(key = "h_found") { SheetHeader("Communities") }
+                items(found.filterNot { it.name.lowercase() in known }, key = { "f_${it.name}" }) { s -> CommunityRow(s, s.name) { done(s.name) } }
+            }
+            when {
+                list == null -> item(key = "loading") { Box(Modifier.fillMaxWidth().padding(32.dp), contentAlignment = Alignment.Center) { Loading() } }
+                failed && q.isEmpty() -> item(key = "failed") { Text("Couldn't load your communities. Search for one above.", Modifier.padding(24.dp), color = cs.onSurfaceVariant) }
+                mine.isNotEmpty() -> {
+                    item(key = "h_mine") { SheetHeader("Your communities") }
+                    items(mine, key = { "m_${it.name}" }) { s -> CommunityRow(s, s.name) { done(s.name) } }
+                }
+                q.isEmpty() -> item(key = "none") { Text("You haven't joined any communities. Search for one above.", Modifier.padding(24.dp), color = cs.onSurfaceVariant) }
+            }
+            if (q.isNotEmpty() && found.none { it.name.equals(q, true) } && mine.none { it.name.equals(q, true) }) {
+                item(key = "typed") {
                     ListItem(
-                        content = { Text(subredditName(s.namePrefixed)) },
-                        leadingContent = {
-                            if (s.iconUrl != null) {
-                                AsyncImage(s.iconUrl, null, Modifier.size(32.dp).clip(CircleShape), contentScale = ContentScale.Crop)
-                            } else {
-                                Box(
-                                    Modifier.size(32.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primaryContainer),
-                                    contentAlignment = Alignment.Center,
-                                ) { Text(s.name.take(1).uppercase(), color = MaterialTheme.colorScheme.onPrimaryContainer) }
-                            }
-                        },
+                        content = { Text("Use r/$q") },
+                        leadingContent = { Icon(Icons.Rounded.Forum, null) },
                         colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                        modifier = Modifier.clickable { done(s.name) },
+                        modifier = Modifier.clickable { done(q) },
                     )
                 }
             }
         }
     }
+}
+
+@Composable
+private fun SheetHeader(text: String) {
+    Text(
+        text,
+        Modifier.padding(start = 24.dp, top = 12.dp, bottom = 4.dp),
+        style = MaterialTheme.typography.labelLarge,
+        color = MaterialTheme.colorScheme.primary,
+    )
+}
+
+@Composable
+private fun CommunityRow(s: Subreddit?, name: String, onClick: () -> Unit) {
+    val cs = MaterialTheme.colorScheme
+    ListItem(
+        content = { Text(subredditName("r/${s?.name ?: name}")) },
+        supportingContent = s?.subscribers?.takeIf { it > 0 }?.let { n -> { Text("${compactNumber(n)} members", fontSize = 12.sp) } },
+        leadingContent = {
+            if (s?.iconUrl != null) {
+                AsyncImage(s.iconUrl, null, Modifier.size(32.dp).clip(CircleShape), contentScale = ContentScale.Crop)
+            } else {
+                Box(Modifier.size(32.dp).clip(CircleShape).background(cs.primaryContainer), contentAlignment = Alignment.Center) {
+                    Text((s?.name ?: name).take(1).uppercase(), color = cs.onPrimaryContainer)
+                }
+            }
+        },
+        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+        modifier = Modifier.clickable(onClick = onClick),
+    )
 }

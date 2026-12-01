@@ -696,7 +696,17 @@ class RedditRepository(val client: RedditClient) {
         }
 
     private fun throwIfErrors(body: JsonElement?) {
-        apiErrors(body).firstOrNull()?.let { throw Exception(it) }
+        val first = (body["json"]["errors"].arr() ?: emptyList()).firstOrNull() ?: return
+        val list = first.arr()
+        // Reddit's [code, message, field]: the code and field let a composer say what to fix.
+        if (list != null && list.size > 1) {
+            throw RedditFormException(
+                code = (list[0] as? JsonPrimitive)?.content ?: "",
+                message = (list[1] as? JsonPrimitive)?.content ?: list[1].toString(),
+                field = list.getOrNull(2)?.let { (it as? JsonPrimitive)?.content },
+            )
+        }
+        throw Exception(apiErrors(body).first())
     }
 
     /** Replies to [parentFullname] (t3_ post or t1_ comment); returns the new comment at [depth]. */
@@ -824,9 +834,13 @@ class RedditRepository(val client: RedditClient) {
         spoiler: Boolean = false,
         sendReplies: Boolean = true,
         flair: Flair? = null,
+        /** A text post's body as Reddit's richtext (photos or videos in it, [InlineMedia]), instead of [text]. */
+        richtextJson: String? = null,
     ): String {
         val data = linkedMapOf<String, Any?>("api_type" to "json", "sr" to subreddit, "title" to title, "kind" to kind)
-        if (kind == "self") data["text"] = text ?: ""
+        if (kind == "self") {
+            if (richtextJson != null) data["richtext_json"] = richtextJson else data["text"] = text ?: ""
+        }
         if (kind == "link" || kind == "image") {
             data["url"] = url ?: ""
             if (!text.isNullOrEmpty()) data["text"] = text
@@ -920,6 +934,63 @@ class RedditRepository(val client: RedditClient) {
     suspend fun uploadImage(bytes: ByteArray, filename: String, mimeType: String): String =
         uploadMediaAsset(bytes, filename, mimeType).url
 
+    /** Uploads a photo, GIF or video for a text post's body; returns its line for the body ([InlineMedia]). */
+    suspend fun uploadInlineMedia(bytes: ByteArray, filename: String, mimeType: String): String {
+        val asset = uploadMediaAsset(bytes, filename, mimeType)
+        if (asset.assetId.isEmpty()) throw Exception("Reddit didn't take the file.")
+        // Images lease under their real format (see uploadMediaAsset): a GIF by its bytes.
+        val type = if (mimeType.startsWith("video/")) mimeType else MediaUpload.imageMimeType(bytes, mimeType)
+        return InlineMedia.markdown(InlineMedia.kind(type), asset.assetId)
+    }
+
+    /** A Markdown body (with [InlineMedia] lines) as Reddit's richtext JSON, by Reddit's own converter. */
+    suspend fun richtextJson(markdown: String): String {
+        val res = client.post("/api/convert_rte_body_format", InlineMedia.convertParams(markdown))
+        val output = res["output"]
+        if (output == null || output["document"].arr() == null) throw Exception("Reddit couldn't read the post's text.")
+        return output.toString()
+    }
+
+    /**
+     * What [subreddit] takes and asks of a new post: its About (post types, submit
+     * text, OC tag) and its post requirements (title and body rules, required flair).
+     * Either can fail on its own (a private community, one without requirements):
+     * what's missing reads as no rule.
+     */
+    suspend fun getPostRules(subreddit: String): PostRules {
+        val about = runCatching { client.get("/r/$subreddit/about")["data"] }.getOrNull()
+        // ".json": the website session's www host 404s these paths without it (as user_flair_v2).
+        val req = runCatching { client.get("/api/v1/$subreddit/post_requirements.json") }.getOrNull()
+        if (about == null && req == null) throw Exception("Couldn't load r/$subreddit's rules.")
+        return PostRules.parse(about, req)
+    }
+
+    /**
+     * Your post just made in [subreddit] titled [title], for posts Reddit answers
+     * without an id (an image post is made after the answer): your newest posts,
+     * a few tries while it appears. Null when it doesn't show up.
+     */
+    suspend fun findMyNewPost(subreddit: String, title: String, since: Long): Post? {
+        val me = app.session.username.ifEmpty { return null }
+        repeat(4) { attempt ->
+            if (attempt > 0) kotlinx.coroutines.delay(2_000)
+            val found = runCatching { getUserPosts(me, limit = 5, sort = PostSort.NEWEST).items }.getOrNull().orEmpty()
+                .firstOrNull { it.subreddit.equals(subreddit, true) && it.title == title && it.createdUtc >= since - 60_000 }
+            if (found != null) return found
+        }
+        return null
+    }
+
+    /** Marks your post [postId] (id36) in [subreddit] as original content (the community's OC tag). */
+    suspend fun setOriginalContent(subreddit: String, postId: String) {
+        throwIfErrors(
+            client.post(
+                "/api/set_original_content",
+                linkedMapOf("id" to postId, "fullname" to "t3_$postId", "should_set_oc" to "true", "executed" to "false", "r" to subreddit),
+            ),
+        )
+    }
+
     // --- Post actions: hide / report / block / crosspost ---
 
     suspend fun setHidden(fullname: String, hidden: Boolean) {
@@ -1007,9 +1078,16 @@ class RedditRepository(val client: RedditClient) {
 
     /** The post flairs you can pick in [subreddit] (v2: with colours, emoji and editable text; ".json" as for user flair). */
     suspend fun getLinkFlairs(subreddit: String): List<Flair> = try {
-        (client.get("/r/$subreddit/api/link_flair_v2.json").arr() ?: emptyList()).map(Flair::fromJson).filter { it.text.isNotEmpty() }
+        loadLinkFlairs(subreddit)
     } catch (_: Exception) {
         emptyList() // subreddit may have no flairs / no permission
+    }
+
+    /** As [getLinkFlairs], but a failed request throws (the composer retries it). A 403 / 404 is "no flairs". */
+    suspend fun loadLinkFlairs(subreddit: String): List<Flair> = try {
+        (client.get("/r/$subreddit/api/link_flair_v2.json").arr() ?: emptyList()).map(Flair::fromJson).filter { it.text.isNotEmpty() }
+    } catch (e: RedditApiException) {
+        if (e.statusCode == 403 || e.statusCode == 404) emptyList() else throw e
     }
 
     /** Sets the flair of your post [postFullname] in [subreddit] ([flair] null: no flair; its text is yours for an editable one). */
@@ -1029,7 +1107,11 @@ class RedditRepository(val client: RedditClient) {
         spoiler: Boolean = false,
         sendReplies: Boolean = true,
         flair: Flair? = null,
-    ) {
+        /** Per image, in the order of [mediaIds]: its caption and link (empty: none). */
+        captions: List<String> = emptyList(),
+        links: List<String> = emptyList(),
+        originalContent: Boolean = false,
+    ): String {
         val body = buildJsonObject {
             put("sr", subreddit)
             put("submit_type", "subreddit")
@@ -1040,7 +1122,7 @@ class RedditRepository(val client: RedditClient) {
             put("spoiler", spoiler)
             put("nsfw", nsfw)
             put("kind", "self")
-            put("original_content", false)
+            put("original_content", originalContent)
             put("post_to_twitter", false)
             put("sendreplies", sendReplies)
             put("validate_on_submit", true)
@@ -1049,10 +1131,21 @@ class RedditRepository(val client: RedditClient) {
                 put("flair_text", flair.text)
             }
             put("items", buildJsonArray {
-                for (id in mediaIds) addJsonObject { put("caption", ""); put("outbound_url", ""); put("media_id", id) }
+                mediaIds.forEachIndexed { i, id ->
+                    addJsonObject {
+                        put("caption", captions.getOrNull(i).orEmpty())
+                        put("outbound_url", links.getOrNull(i).orEmpty())
+                        put("media_id", id)
+                    }
+                }
             })
         }
-        throwIfErrors(client.postJson("/api/submit_gallery_post.json", body.toString()))
+        val res = client.postJson("/api/submit_gallery_post.json", body.toString())
+        throwIfErrors(res)
+        // The new post: its id, or the link Reddit sends instead ("" when neither).
+        return res["json"]["data"]["id"].str()?.removePrefix("t3_")
+            ?: res["json"]["data"]["url"].str()?.let { Regex("/comments/([a-z0-9]+)").find(it)?.groupValues?.get(1) }
+            ?: ""
     }
 
     /** Submits a video (or video-gif) post from S3 urls returned by [uploadMediaAsset]. */
