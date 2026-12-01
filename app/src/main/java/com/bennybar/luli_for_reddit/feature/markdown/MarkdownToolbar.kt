@@ -62,6 +62,24 @@ fun mdLinePrefix(text: String, selStart: Int, selEnd: Int, prefix: String): MdEd
     return MdEdit(newText, caret, caret)
 }
 
+/**
+ * Puts [block] at the caret (replacing a selection) as a paragraph of its own: a blank
+ * line before and after it where the text doesn't already have one. The caret goes
+ * after it. An invalid selection (-1) acts at the end of the text.
+ */
+fun mdInsertBlock(text: String, selStart: Int, selEnd: Int, block: String): MdEdit {
+    val valid = selStart >= 0 && selEnd >= 0
+    val start = if (valid) minOf(selStart, selEnd).coerceAtMost(text.length) else text.length
+    val end = if (valid) maxOf(selStart, selEnd).coerceAtMost(text.length) else text.length
+    val before = text.substring(0, start)
+    val after = text.substring(end)
+    val lead = if (before.isEmpty() || before.endsWith("\n\n")) "" else if (before.endsWith("\n")) "\n" else "\n\n"
+    val trail = if (after.startsWith("\n\n")) "" else if (after.startsWith("\n")) "\n" else "\n\n"
+    val inserted = lead + block + trail
+    val caret = start + inserted.length
+    return MdEdit(before + inserted + after, caret, caret)
+}
+
 /** Long-press tooltip over an icon button (Flutter's `IconButton(tooltip:)`). */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
