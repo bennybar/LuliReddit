@@ -46,6 +46,22 @@ extension RemoteImage where Placeholder == Color {
     }
 }
 
+/// `url` drawn at once if it's in memory at any size (a picture just on screen, e.g. the
+/// feed card's), else loaded to this slot: a stand-in under an image still loading.
+struct StandInImage: View {
+    let url: URL?
+
+    var body: some View {
+        if let url, let image = ImageLoader.shared.cachedAnySize(url: url) {
+            Image(uiImage: image)
+                .resizable()
+                .aspectRatio(contentMode: .fill)
+        } else {
+            RemoteImage(url: url)
+        }
+    }
+}
+
 private struct LoadedImage<Placeholder: View>: View {
     let url: URL?
     let maxPixelSize: Int

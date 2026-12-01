@@ -139,7 +139,7 @@ private struct GalleryImageView: View {
 
     var body: some View {
         if let placeholder {
-            RemoteImage(url: url) { RemoteImage(url: placeholder) }
+            RemoteImage(url: url) { StandInImage(url: placeholder) }
         } else {
             RemoteImage(url: url)
         }

@@ -88,6 +88,19 @@ final class ImageLoaderTests: XCTestCase {
         XCTAssertEqual(ImageStubProtocol.requests, 1)
     }
 
+    func testAnySizeLookupGivesTheLatestStillDecode() async throws {
+        let loader = loader()
+        XCTAssertNil(loader.cachedAnySize(url: url))
+        let card = await loader.image(url: url, maxPixelSize: 100)
+        XCTAssertTrue(loader.cachedAnySize(url: url) === card)
+        let larger = await loader.image(url: url, maxPixelSize: 200)
+        XCTAssertTrue(loader.cachedAnySize(url: url) === larger)
+        _ = await loader.image(url: url, maxPixelSize: 300, animated: true)
+        XCTAssertTrue(loader.cachedAnySize(url: url) === larger, "an animated decode isn't a stand-in")
+        loader.clearMemory()
+        XCTAssertNil(loader.cachedAnySize(url: url))
+    }
+
     func testDiskCacheServesAnotherSizeAndANewLoader() async throws {
         let first = loader()
         _ = await first.image(url: url, maxPixelSize: 100)

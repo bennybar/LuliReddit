@@ -27,6 +27,8 @@ final class ImageLoader: @unchecked Sendable {
     }
 
     private let memory = NSCache<NSString, UIImage>()
+    /// A URL's latest still decode's `memory` key, whatever its size (see `cachedAnySize`).
+    private let latest = NSCache<NSString, NSString>()
     private let directory: URL
     private let diskLimit: Int64
     private let session: URLSession
@@ -63,6 +65,13 @@ final class ImageLoader: @unchecked Sendable {
         memory.object(forKey: Self.key(url, maxPixelSize, animated) as NSString)
     }
 
+    /// `url` as it's in memory at whichever size it was last decoded: a picture just on
+    /// screen elsewhere (its feed card's), drawn as a stand-in where it's wanted at another size.
+    func cachedAnySize(url: URL) -> UIImage? {
+        guard let key = latest.object(forKey: url.absoluteString as NSString) else { return nil }
+        return memory.object(forKey: key)
+    }
+
     /// `url` decoded to fit `maxPixelSize` on its longest side (0: full size). The
     /// first frame unless `animated`; an animated result has `UIImage.images` set
     /// and needs a `UIImageView` (see `RemoteImage`). nil if it failed or was cancelled.
@@ -79,6 +88,7 @@ final class ImageLoader: @unchecked Sendable {
                 return nil
             }
             memory.setObject(image, forKey: key as NSString, cost: Self.cost(of: image))
+            if !animated { latest.setObject(key as NSString, forKey: url.absoluteString as NSString) }
             return image
         }
     }
@@ -94,12 +104,16 @@ final class ImageLoader: @unchecked Sendable {
     /// Settings → Clear cache. Files in use by a running decode are simply fetched again next time.
     func clearAll() {
         memory.removeAllObjects()
+        latest.removeAllObjects()
         lock.withLock { diskBytes = 0 }
         try? FileManager.default.removeItem(at: directory)
         try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
     }
 
-    func clearMemory() { memory.removeAllObjects() }
+    func clearMemory() {
+        memory.removeAllObjects()
+        latest.removeAllObjects()
+    }
 
     // MARK: - Flights
 

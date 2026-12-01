@@ -393,15 +393,23 @@ private struct PostMediaView: View {
         // Settings › Corner roundness (#283), as in the feed.
         let factor = app.settings.value.cornerRoundness.factor
         let radius = scaleCorner(16, factor)
+        // The picture its card showed (still in memory, at the card's size), drawn while
+        // the post's own loads: no blank and no visible second load. A Home card's is at
+        // another URL than the post's, so it's never the same cache entry.
+        let standIn: URL? = {
+            guard let shown: Post = NavCache.get(p.id) else { return nil }
+            let urls = [shown.previewMedUrl, shown.previewUrl, shown.gallery.first?.url, shown.type == .image || shown.type == .gif ? shown.url : nil]
+            return urls.lazy.compactMap { $0.flatMap(URL.init(string:)) }.first { ImageLoader.shared.cachedAnySize(url: $0) != nil }
+        }()
         if p.type == .selfPost {
             EmptyView()
         } else if p.type == .gallery, !p.gallery.isEmpty {
             // A spoiler / NSFW gallery covers each image, so it still swipes (#165).
             Group {
                 if p.gallery.count > 1 {
-                    GalleryM3Carousel(images: p.gallery, title: p.title, cover: blur ? label : nil, revealKey: p.id, radius: scaleCorner(28, factor))
+                    GalleryM3Carousel(images: p.gallery, title: p.title, cover: blur ? label : nil, revealKey: p.id, placeholder: standIn, radius: scaleCorner(28, factor))
                 } else {
-                    GalleryCarousel(images: p.gallery, title: p.title, radius: radius, cover: blur ? label : nil, revealKey: p.id)
+                    GalleryCarousel(images: p.gallery, title: p.title, radius: radius, cover: blur ? label : nil, revealKey: p.id, placeholder: standIn)
                 }
             }
             .padding(.bottom, 12)
@@ -418,7 +426,7 @@ private struct PostMediaView: View {
                     } label: {
                         ZStack {
                             Color(.secondarySystemFill)
-                            RemoteImage(url: URL(string: preview))
+                            RemoteImage(url: URL(string: preview)) { StandInImage(url: standIn) }
                         }
                         .aspectRatio(aspect, contentMode: .fit)
                         .clipShape(.rect(cornerRadius: radius))
@@ -464,7 +472,7 @@ private struct PostMediaView: View {
                 } label: {
                     ZStack {
                         Color(.secondarySystemFill)
-                        if let url { RemoteImage(url: URL(string: url), animated: p.type == .gif) }
+                        if let url { RemoteImage(url: URL(string: url), animated: p.type == .gif) { StandInImage(url: standIn) } }
                         if p.type == .video {
                             Image(systemName: "play.fill")
                                 .font(.system(size: 30))
