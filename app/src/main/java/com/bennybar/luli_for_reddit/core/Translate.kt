@@ -53,8 +53,50 @@ object Translate {
     /** The phone's language: the first thing posts are translated into. */
     val primary: String get() = norm(Locale.getDefault().language)
 
-    /** [code]'s name in the phone's language ("German"). */
-    fun languageName(code: String): String = Locale.forLanguageTag(code).getDisplayLanguage(Locale.getDefault())
+    /** [code]'s name in the phone's language ("German", "Portuguese (Brazil)"), or the code when unknown. */
+    fun languageName(code: String): String = displayName(code, Locale.getDefault())
+
+    /** [code]'s English name, what the AI is told to translate into. */
+    fun englishName(code: String): String = displayName(code, Locale.ENGLISH)
+
+    private fun displayName(code: String, inLocale: Locale): String {
+        val locale = Locale.forLanguageTag(code)
+        // A typed code with a script or region (pt-BR, zh-Hant) keeps it in the name.
+        val name = if ('-' in code) locale.getDisplayName(inLocale) else locale.getDisplayLanguage(inLocale)
+        return name.takeIf { it.isNotBlank() && !it.equals(code, ignoreCase = true) } ?: code
+    }
+
+    /**
+     * A language code typed in Settings › Second language ("pt-BR", "yue", "zh_hant"),
+     * in its usual form ("pt-BR", "yue", "zh-Hant"): a 2–3 letter language, then an
+     * optional 4-letter script and 2-letter or 3-digit region. Null when it isn't one.
+     */
+    fun normalizeLanguageCode(input: String): String? {
+        val parts = input.trim().replace('_', '-').split('-')
+        if (parts.isEmpty() || parts.size > 3) return null
+        val language = parts[0].takeIf { it.length in 2..3 && it.all { c -> c in 'a'..'z' || c in 'A'..'Z' } }?.lowercase() ?: return null
+        var script: String? = null
+        var region: String? = null
+        for (p in parts.drop(1)) when {
+            p.length == 4 && p.all { c -> c in 'a'..'z' || c in 'A'..'Z' } && script == null && region == null ->
+                script = p.lowercase().replaceFirstChar { it.uppercase() }
+            ((p.length == 2 && p.all { c -> c in 'a'..'z' || c in 'A'..'Z' }) || (p.length == 3 && p.all(Char::isDigit))) && region == null ->
+                region = p.uppercase()
+            else -> return null
+        }
+        return listOfNotNull(norm(language), script, region).joinToString("-")
+    }
+
+    /** Whether the phone itself can translate into [to] from any language (else the translation service does). */
+    suspend fun phoneCanTranslateInto(context: Context, to: String): Boolean = withContext(Dispatchers.IO) {
+        val caps = runCatching {
+            manager(context)?.getOnDeviceTranslationCapabilities(TranslationSpec.DATA_FORMAT_TEXT, TranslationSpec.DATA_FORMAT_TEXT)
+        }.getOrNull() ?: return@withContext false
+        caps.any { norm(it.targetSpec.locale.language) == to && it.state != TranslationCapability.STATE_NOT_AVAILABLE }
+    }
+
+    /** Whether a translation service is set up for what the phone can't translate. */
+    suspend fun serviceReady(): Boolean = fallbackReady()
 
     /**
      * The languages text in [from] can be translated into here: the phone's
@@ -118,21 +160,47 @@ object Translate {
      */
     suspend fun translate(context: Context, texts: List<String>, from: String, to: String): List<String>? {
         if (texts.isEmpty()) return emptyList()
-        if (deviceState(context, from, to) != null) {
+        // Already translated (Settings › Translation › translation cache): shown at once, and
+        // the service isn't asked (or paid) again. Kept per service: each translates its own way.
+        val onDevice = deviceState(context, from, to) != null
+        val service = if (onDevice) DEVICE else app.settings.value.translateService
+        val cached = withContext(Dispatchers.IO) { texts.map { cache.get(service, to, it) } }
+        val missing = texts.indices.filter { cached[it] == null }
+        if (missing.isEmpty()) return cached.map { it!! }
+        val (by, fresh) = translateNow(context, missing.map { texts[it] }, from, to, onDevice) ?: return null
+        val out = cached.toMutableList()
+        withContext(Dispatchers.IO) {
+            missing.forEachIndexed { j, i ->
+                out[i] = fresh[j]
+                // Text left as it was may be a failure (the phone keeps what it couldn't do): not kept.
+                if (fresh[j] != texts[i]) cache.put(by, to, texts[i], fresh[j])
+            }
+        }
+        return out.map { it!! }
+    }
+
+    /** [texts] translated, with who did it: the phone, else the translation service. */
+    private suspend fun translateNow(context: Context, texts: List<String>, from: String, to: String, onDevice: Boolean): Pair<String, List<String>>? {
+        if (onDevice) {
             // Gives up after a minute: a service that can't run its model (the emulator's) never answers.
-            withTimeoutOrNull(60_000) { onPhone(context, texts, from, to) }?.let { return it }
+            withTimeoutOrNull(60_000) { onPhone(context, texts, from, to) }?.let { return DEVICE to it }
         }
         if (!fallbackReady()) return null
         val s = app.settings.value
-        return when (s.translateService) {
+        return s.translateService to when (s.translateService) {
             "azure" -> azure(texts, from, to, app.secureStore.azureTranslatorKey()!!, s.azureRegion)
             "deepl" -> deepl(texts, to, app.secureStore.deeplKey()!!)
             else -> {
                 val base = if (s.aiUseCustomUrl) s.aiBaseUrl else "https://api.openai.com"
-                AiService.translate(base, app.secureStore.openaiKey()!!, s.aiModel, texts, Locale.forLanguageTag(to).getDisplayLanguage(Locale.ENGLISH))
+                AiService.translate(base, app.secureStore.openaiKey()!!, s.aiModel, texts, englishName(to))
             }
         }
     }
+
+    private const val DEVICE = "device"
+
+    /** Translations already made (see [translate]). */
+    val cache by lazy { TranslationCache(java.io.File(app.context.cacheDir, "translations")) }
 
     private suspend fun onPhone(context: Context, texts: List<String>, from: String, to: String): List<String>? {
         val tm = manager(context) ?: return null

@@ -26,11 +26,50 @@ enum Translate {
         return norm(Locale(identifier: first).language.languageCode?.identifier ?? "en")
     }
 
-    /// [code]'s name in the phone's language ("German").
+    /// [code]'s name in the phone's language ("German", "Portuguese (Brazil)"), or the code when unknown.
     static func languageName(_ code: String) -> String {
-        let locale = Locale(identifier: Locale.preferredLanguages.first ?? "en")
-        return locale.localizedString(forLanguageCode: code) ?? code
+        displayName(code, in: Locale(identifier: Locale.preferredLanguages.first ?? "en"))
     }
+
+    /// [code]'s English name, what the AI is told to translate into.
+    static func englishName(_ code: String) -> String { displayName(code, in: Locale(identifier: "en")) }
+
+    private static func displayName(_ code: String, in locale: Locale) -> String {
+        // A typed code with a script or region (pt-BR, zh-Hant) keeps it in the name.
+        let name = code.contains("-") ? locale.localizedString(forIdentifier: code) : locale.localizedString(forLanguageCode: code)
+        guard let name, !name.isBlank, name.lowercased() != code.lowercased() else { return code }
+        return name
+    }
+
+    /// A language code typed in Settings › Second language ("pt-BR", "yue", "zh_hant"), in
+    /// its usual form ("pt-BR", "yue", "zh-Hant"): a 2–3 letter language, then an optional
+    /// 4-letter script and 2-letter or 3-digit region. Nil when it isn't one.
+    static func normalizeLanguageCode(_ input: String) -> String? {
+        let parts = input.trimmed.replacingOccurrences(of: "_", with: "-").components(separatedBy: "-")
+        func letters(_ p: String) -> Bool { p.unicodeScalars.allSatisfy { ("a"..."z").contains($0) || ("A"..."Z").contains($0) } }
+        guard parts.count <= 3, let first = parts.first, (2...3).contains(first.count), letters(first) else { return nil }
+        var script: String?
+        var region: String?
+        for p in parts.dropFirst() {
+            if p.count == 4, letters(p), script == nil, region == nil {
+                script = p.prefix(1).uppercased() + p.dropFirst().lowercased()
+            } else if region == nil, (p.count == 2 && letters(p)) || (p.count == 3 && p.allSatisfy(\.isASCII) && p.allSatisfy(\.isNumber)) {
+                region = p.uppercased()
+            } else {
+                return nil
+            }
+        }
+        return ([norm(first.lowercased())] + [script, region].compactMap { $0 }).joined(separator: "-")
+    }
+
+    /// Whether the phone itself can translate into [to] (else the translation service does).
+    static func phoneCanTranslateInto(_ to: String) async -> Bool {
+        let target = Locale.Language(identifier: to)
+        return await LanguageAvailability().supportedLanguages.contains { $0.minimalIdentifier == target.minimalIdentifier }
+    }
+
+    /// Whether a translation service is set up for what the phone can't translate.
+    @MainActor static func serviceReady() async -> Bool { await fallbackReady() }
 
     /// The languages text in [from] can be translated into here: the phone's
     /// and the second language, minus [from], each when the phone or the
@@ -79,18 +118,40 @@ enum Translate {
     @MainActor
     static func translate(_ texts: [String], from: String, to: String) async throws -> [String]? {
         if texts.isEmpty { return [] }
-        if await canTranslateOnPhone(from: from, to: to), let out = await onPhone(texts, from: from, to: to) { return out }
+        // Already translated (Settings › Translation › translation cache): shown at once, and
+        // the service isn't asked (or paid) again. Kept per service: each translates its own way.
+        let cache = TranslationCache.shared
+        let phone = await canTranslateOnPhone(from: from, to: to)
+        let service = phone ? device : app.settings.value.translateService
+        let cached = texts.map { cache.get(service, to, $0) }
+        let missing = texts.indices.filter { cached[$0] == nil }
+        if missing.isEmpty { return cached.map { $0! } }
+        guard let (by, fresh) = try await translateNow(missing.map { texts[$0] }, from: from, to: to, phone: phone) else { return nil }
+        var out = cached
+        for (j, i) in missing.enumerated() {
+            out[i] = fresh[j]
+            // Text left as it was may be a failure: not kept.
+            if fresh[j] != texts[i] { cache.put(by, to, texts[i], fresh[j]) }
+        }
+        return out.map { $0! }
+    }
+
+    private static let device = "device"
+
+    /// [texts] translated, with who did it: the phone, else the translation service.
+    @MainActor
+    private static func translateNow(_ texts: [String], from: String, to: String, phone: Bool) async throws -> (String, [String])? {
+        if phone, let out = await onPhone(texts, from: from, to: to) { return (device, out) }
         if await !fallbackReady() { return nil }
         let s = app.settings.value
         if s.translateService == "azure" {
-            return try await azure(texts, from: from, to: to, key: await app.secureStore.azureTranslatorKey()!, region: s.azureRegion)
+            return (s.translateService, try await azure(texts, from: from, to: to, key: await app.secureStore.azureTranslatorKey()!, region: s.azureRegion))
         }
         if s.translateService == "deepl" {
-            return try await deepl(texts, to: to, key: await app.secureStore.deeplKey()!)
+            return (s.translateService, try await deepl(texts, to: to, key: await app.secureStore.deeplKey()!))
         }
         let base = s.aiUseCustomUrl ? s.aiBaseUrl : "https://api.openai.com"
-        let english = Locale(identifier: "en").localizedString(forLanguageCode: to) ?? to
-        return try await AiService.translate(baseUrl: base, apiKey: await app.secureStore.openaiKey()!, model: s.aiModel, texts: texts, language: english)
+        return (s.translateService, try await AiService.translate(baseUrl: base, apiKey: await app.secureStore.openaiKey()!, model: s.aiModel, texts: texts, language: englishName(to)))
     }
 
     /// [texts] translated in order, or nil. A language not downloaded yet goes
