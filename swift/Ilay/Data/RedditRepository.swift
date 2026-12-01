@@ -1155,11 +1155,11 @@ final class RedditRepository: Sendable {
         try throwIfErrors(try await client.post("/api/multi\(multipath)", [("model", model.encoded()), ("multipath", multipath), ("api_type", "json")]))
     }
 
-    func deleteMultireddit(_ multipath: String) async throws { try await client.delete("/api/multi\(multipath)") }
+    func deleteMultireddit(_ multipath: String) async throws { try await client.delete("/api/multi\(multiPath(multipath))") }
 
     /// Renames / re-describes a custom feed, or makes it public or private (its communities stay).
     func updateMultireddit(_ multi: Multireddit, displayName: String, description: String, visibility: String) async throws {
-        let multipath = multi.path.trimmingEnd("/")
+        let multipath = multiPath(multi.path)
         let model: JsonElement = [
             "display_name": .string(displayName),
             "description_md": .string(description),
@@ -1177,13 +1177,14 @@ final class RedditRepository: Sendable {
         ]))
     }
 
+    /// Adds `subreddit` to a custom feed, in the form Reddit documents (#368).
     func addSubredditToMulti(_ multipath: String, subreddit: String) async throws {
-        let body: JsonElement = ["name": .string(subreddit)]
-        try await client.put("/api/multi\(multipath)/r/\(subreddit)", body.encoded())
+        let request = addToMultiRequest(multipath, subreddit: subreddit)
+        try throwIfErrors(try await client.putForm(request.path, request.form))
     }
 
     func removeSubredditFromMulti(_ multipath: String, subreddit: String) async throws {
-        try await client.delete("/api/multi\(multipath)/r/\(subreddit)")
+        try await client.delete("/api/multi\(multiPath(multipath))/r/\(multiSubreddit(subreddit))")
     }
 
     /// One private-message conversation (root + replies) by any
@@ -1192,4 +1193,20 @@ final class RedditRepository: Sendable {
         let json = try await client.get("/message/messages/\(id.removePrefix("t4_"))")
         return json["data"]["children"].arr()?.first.map { InboxItem.fromChild($0) }
     }
+}
+
+/// A custom feed's path as the multi API takes it, "/user/x/m/name": Reddit's own
+/// `path` ends in "/", and passed as it was, adding to a feed from its Manage screen
+/// went to ".../m/name//r/sub" and failed (#368).
+func multiPath(_ path: String) -> String { "/" + path.trimming("/") }
+
+/// A community's bare name for the multi API ("r/Android" → "Android").
+func multiSubreddit(_ name: String) -> String { name.removePrefix("r/").trimmed }
+
+/// PUT /api/multi/{multipath}/r/{srname}: its path and documented form (model = {"name": srname}).
+func addToMultiRequest(_ multipath: String, subreddit: String) -> (path: String, form: Fields) {
+    let path = multiPath(multipath)
+    let sr = multiSubreddit(subreddit)
+    let model: JsonElement = ["name": .string(sr)]
+    return ("/api/multi\(path)/r/\(sr)", [("model", model.encoded()), ("multipath", path), ("srname", sr), ("api_type", "json")])
 }

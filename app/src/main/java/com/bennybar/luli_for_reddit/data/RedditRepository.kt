@@ -1228,11 +1228,11 @@ class RedditRepository(val client: RedditClient) {
         )
     }
 
-    suspend fun deleteMultireddit(multipath: String) { client.delete("/api/multi$multipath") }
+    suspend fun deleteMultireddit(multipath: String) { client.delete("/api/multi${multiPath(multipath)}") }
 
     /** Renames / re-describes a custom feed, or makes it public or private (its communities stay). */
     suspend fun updateMultireddit(multi: Multireddit, displayName: String, description: String, visibility: String) {
-        val multipath = multi.path.trimEnd('/')
+        val multipath = multiPath(multi.path)
         val model = buildJsonObject {
             put("display_name", displayName)
             put("description_md", description)
@@ -1253,12 +1253,14 @@ class RedditRepository(val client: RedditClient) {
         )
     }
 
+    /** Adds [subreddit] to a custom feed, in the form Reddit documents (#368). */
     suspend fun addSubredditToMulti(multipath: String, subreddit: String) {
-        client.put("/api/multi$multipath/r/$subreddit", buildJsonObject { put("name", subreddit) }.toString())
+        val (path, form) = addToMultiRequest(multipath, subreddit)
+        throwIfErrors(client.putForm(path, form))
     }
 
     suspend fun removeSubredditFromMulti(multipath: String, subreddit: String) {
-        client.delete("/api/multi$multipath/r/$subreddit")
+        client.delete("/api/multi${multiPath(multipath)}/r/${subreddit.removePrefix("r/").trim()}")
     }
 
     /**
@@ -1281,6 +1283,25 @@ class RedditRepository(val client: RedditClient) {
             return data
         }
     }
+}
+
+/**
+ * A custom feed's path as the multi API takes it, "/user/x/m/name": Reddit's own
+ * `path` ends in "/", and passed as it was, adding to a feed from its Manage screen
+ * went to ".../m/name//r/sub" and failed (#368).
+ */
+internal fun multiPath(path: String): String = "/" + path.trim('/')
+
+/** PUT /api/multi/{multipath}/r/{srname}: its path and documented form (model = {"name": srname}). */
+internal fun addToMultiRequest(multipath: String, subreddit: String): Pair<String, Map<String, Any?>> {
+    val path = multiPath(multipath)
+    val sr = subreddit.removePrefix("r/").trim()
+    return "/api/multi$path/r/$sr" to mapOf(
+        "model" to buildJsonObject { put("name", sr) }.toString(),
+        "multipath" to path,
+        "srname" to sr,
+        "api_type" to "json",
+    )
 }
 
 /** [RedditRepository.getUserIcons]' answer: lowercased name → picture; none for a user without one. */
