@@ -2,24 +2,40 @@
 
 A fast, modern Reddit client for Android, built natively with Kotlin and
 Jetpack Compose in a Material 3 Expressive design. You bring your own Reddit API credentials. The app talks
-directly to Reddit; the only other data it sends is anonymous usage analytics
-(app launches, version, OS, which feed you use, whether Reddit Home loaded, and
-a rough count of posts opened per visit — no personal data, ad IDs, subreddits
-or posts). Turn it off in Settings → About → Send anonymous usage stats.
+directly to Reddit; the only other data it sends is anonymous usage stats and
+crash reports, to Ilay's own server (app launches, version, OS, country, which
+feed you use, and a rough count of posts opened per visit — no account names,
+ad IDs, subreddits or posts). Turn it off in Settings → About → Send anonymous
+usage stats.
 
 ## Features
 
-- Browse the frontpage, subreddits, multireddits, and users
+- Browse the frontpage, subreddits, custom feeds, and users, with
+  Favorites a tap away from the title
 - A personalized **For You** feed built entirely on-device, with explainable
   "why you're seeing this" labels and per-post tuning
+- **Digest**: the posts that stood out in the last 24 hours in your favourite
+  communities, in one short list, with an optional daily notification. Picked by
+  how unusual a post is for its own community — no AI needed
 - Full participation: vote, comment, reply, submit text/link/image/gallery/video
-  posts, edit, and delete — with image/video attachments (and clipboard paste)
-  in replies and messages
-- Inbox and private messages, with optional background notifications (polling
-  only — no Firebase/push services), plus swipe to mark read/unread or delete
-- Saved, upvoted, and locally-stored history
-- Moderation actions on subreddits you moderate
-- Three feed layouts, swipe-to-vote, NSFW blur, AMOLED and dynamic-color themes
+  posts, edit, and delete — with
+  image/video attachments (and clipboard paste) in replies and messages
+- Inbox with Replies, Mentions and chat-style Messages, optional background
+  notifications (polling only — no Firebase/push services), and swipe to mark
+  read/unread or delete
+- Full-screen media: pictures grow out of the feed into the viewer, galleries,
+  videos and GIFs, and **Browse media** to swipe through a feed's photos and
+  videos
+- Swipe actions on posts and comments (vote, save, reply, hide, mark read —
+  your choice), collapsible threads, and in-thread search
+- Translation of posts and comments (including DeepL or an AI service with
+  your own key), and optional AI thread summaries with your own OpenAI-compatible
+  key
+- Themes: Material You or any colour you pick, palette styles, separate dark-mode
+  colours, AMOLED black, several fonts, post layouts and corner roundness
+- Saved, upvoted, history, read later, drafts, and post reminders
+- Content filters, multiple accounts, backup and restore, and moderation actions
+  on subreddits you moderate
 - Offline cache, rate-limit awareness, and an in-app updater
 
 ## Screenshots
