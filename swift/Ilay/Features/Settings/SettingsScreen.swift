@@ -528,7 +528,7 @@ struct SettingsCatalog {
                 : "Vote, Reply and the rest show when you tap a comment; the score stays by its time",
             s.commentButtonsOnTap, set: ctrl.setCommentButtonsOnTap
         )
-        b.toggle("Profile pictures in comments", "With the website sign-in: one more request per thread brings its commenters' pictures", s.commentAvatars, set: ctrl.setCommentAvatars)
+        b.toggle("Profile pictures in comments", "Commenters' profile pictures beside their names. Off: just their initial. A few more Reddit requests per thread", s.commentAvatars, set: ctrl.setCommentAvatars)
         // Glow (and on the thread's post too), the edge line it replaced, or nothing (#141).
         b.picker(
             "Mark what you voted on", value: !s.voteEdge ? 0 : s.voteGlow ? 1 : 2,

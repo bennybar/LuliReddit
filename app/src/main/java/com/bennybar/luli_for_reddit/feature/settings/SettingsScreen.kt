@@ -996,7 +996,7 @@ fun SettingsList(
         )
         switch(
             "Profile pictures in comments",
-            "With the website sign-in: one more request per thread brings its commenters' pictures",
+            "Commenters' profile pictures beside their names. Off: just their initial. A few more Reddit requests per thread",
             Icons.Rounded.AccountCircle, s.commentAvatars, ctrl::setCommentAvatars,
         )
         // Glow (and on the thread's post too), the edge line it replaced, or nothing (#141).
