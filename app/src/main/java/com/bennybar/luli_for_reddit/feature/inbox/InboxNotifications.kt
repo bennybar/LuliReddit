@@ -77,6 +77,30 @@ object InboxNotifications {
     /** The notification id for an inbox item. */
     fun notificationId(fullname: String) = fullname.hashCode() and 0x7fffffff
 
+    /** Takes down the notifications of [fullnames]: read in Ilay, or found read when the inbox loaded (#366). */
+    fun clear(context: Context, fullnames: Collection<String>) {
+        if (fullnames.isEmpty()) return
+        val nm = NotificationManagerCompat.from(context)
+        fullnames.forEach { nm.cancel(notificationId(it)) }
+    }
+
+    /**
+     * Takes down every inbox notification but [unread]'s (all of them when it's
+     * empty): read since, in Ilay or elsewhere (#366).
+     */
+    fun clearAllBut(context: Context, unread: Collection<String>) {
+        val nm = context.getSystemService(NotificationManager::class.java) ?: return
+        val active = runCatching { nm.activeNotifications }.getOrNull() ?: return
+        val ids = idsToClear(active.filter { it.notification.channelId == CHANNEL_ID && it.tag == null }.map { it.id }, unread)
+        ids.forEach { nm.cancel(it) }
+    }
+
+    /** Of the shown inbox notifications [activeIds], those not for an item in [unread]. */
+    fun idsToClear(activeIds: List<Int>, unread: Collection<String>): List<Int> {
+        val keep = unread.mapTo(HashSet()) { notificationId(it) }
+        return activeIds.filter { it !in keep }
+    }
+
     /** What tapping [item]'s notification opens. */
     internal fun openIntent(context: Context, item: UnreadItem): Intent =
         Intent(context, IlayActivity::class.java).apply {

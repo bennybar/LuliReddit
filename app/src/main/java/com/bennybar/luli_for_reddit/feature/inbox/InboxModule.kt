@@ -121,6 +121,8 @@ class InboxModule(private val c: AppContainer) : UserScoped {
                 if (gen != generation) return@launch
                 flow.value = InboxTabState(listing.items, listing.after, loading = false)
                 loadedAt[where] = System.currentTimeMillis()
+                // Read meanwhile (elsewhere too): their notifications go (#366).
+                InboxNotifications.clear(c.context, readIn(listing.items))
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -180,6 +182,8 @@ class InboxModule(private val c: AppContainer) : UserScoped {
 
     /** Optimistically marks one item read locally, on the server and on Reddit's notification list. */
     fun markRead(fullname: String) {
+        // Its notification goes even when the item reads as read already (#366).
+        InboxNotifications.clear(c.context, listOf(fullname))
         // Already read: nothing to send (a repeated swipe used to fire again and
         // again, hitting Reddit's rate limit).
         if (isNew(fullname) == false) return
@@ -200,6 +204,7 @@ class InboxModule(private val c: AppContainer) : UserScoped {
      */
     fun markReadMany(fullnames: List<String>) {
         if (fullnames.isEmpty()) return
+        InboxNotifications.clear(c.context, fullnames)
         val ids = fullnames.toSet()
         for (flow in tabs.values) {
             flow.update { s ->
@@ -260,6 +265,7 @@ class InboxModule(private val c: AppContainer) : UserScoped {
             flow.value = before
             throw e
         }
+        InboxNotifications.clearAllBut(c.context, emptyList())
         c.redditNotifications.markAllReadOnReddit()
         refreshLoadedTabs()
     }
@@ -396,6 +402,10 @@ class InboxModule(private val c: AppContainer) : UserScoped {
             return@withLock emptyList()
         }
         if (gen != generation || runCatching { c.secureStore.username() }.getOrNull().orEmpty() != user) return@withLock emptyList()
+        // Shown before and no longer unread: read since, here or elsewhere (#366).
+        // Only when this is the whole unread list (under one page): an older unread
+        // item past it would otherwise lose its notification.
+        if (items.size < 25) InboxNotifications.clearAllBut(c.context, items.map { it.fullname })
         val fresh = items.filter { it.fullname !in seen }
         val shown = if (notify && primed) {
             fresh.filter { item ->
@@ -520,3 +530,7 @@ internal data class UnreadItem(
     /** The post a reply or mention is on: the notification's top line (#178). */
     val context: String? = null,
 )
+
+/** The read items in an inbox listing, conversations' replies included: their notifications can go (#366). */
+internal fun readIn(items: List<InboxItem>): List<String> =
+    items.flatMap { item -> listOf(item) + item.replies }.filter { !it.isNew }.map { it.fullname }
