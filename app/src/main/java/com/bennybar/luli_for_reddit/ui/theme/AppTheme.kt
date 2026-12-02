@@ -392,3 +392,14 @@ fun ScaledText(kind: TextKind, content: @Composable () -> Unit) {
     val d = LocalDensity.current
     CompositionLocalProvider(LocalDensity provides Density(d.density, d.fontScale * scale), content = content)
 }
+
+/**
+ * A post title's weight with Settings › Appearance › Post titles (#378): [own] (the
+ * style's: bold on cards, regular on the Calm post page), or Bold or Regular in every
+ * place alike. Bold keeps a style's own bold, at least semibold.
+ */
+fun postTitleWeight(choice: Int, own: FontWeight): FontWeight = when (choice) {
+    1 -> if (own >= FontWeight.SemiBold) own else FontWeight.SemiBold
+    2 -> FontWeight.Normal
+    else -> own
+}

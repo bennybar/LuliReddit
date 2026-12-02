@@ -748,6 +748,7 @@ private struct CardTitle: View {
         ReadDimmed(row: row) {
             Text(row.post.title)
                 .font(font)
+                .titleWeight(row.config.postTitleWeight)
                 .foregroundStyle(.primary)
                 .lineLimit(lines)
                 .multilineTextAlignment(.leading)

@@ -131,6 +131,7 @@ import androidx.compose.material.icons.rounded.TouchApp
 import androidx.compose.material.icons.automirrored.rounded.VolumeOff
 import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.FontDownload
+import androidx.compose.material.icons.rounded.FormatBold
 import androidx.compose.material.icons.rounded.FormatSize
 import androidx.compose.material.icons.rounded.Gavel
 import androidx.compose.material.icons.rounded.Gif
@@ -378,6 +379,8 @@ fun SettingsList(
     val query = barSearch?.query ?: ownQuery
     // Appearance's group whose Preview sheet is open ("d:sub-…"), if any.
     var previewGroup by remember { mutableStateOf<String?>(null) }
+    // Which mode Appearance's accent card sets with "Different colours in dark mode" (#356).
+    val editingDarkColours = remember { mutableStateOf<Boolean?>(null) }
 
     // Secure-storage state, re-read after edits and account changes.
     var secureVersion by remember { mutableIntStateOf(0) }
@@ -773,12 +776,31 @@ fun SettingsList(
         // Light / dark, AMOLED, wallpaper colours, the accent and the palette style (#114):
         // the Theme & colours page's controls.
         add(Entry("d:sub-colour", null) { previewable("d:sub-colour", "Colour") })
-        add(Entry("x:themeColors", "Theme & colours ${themeSummary(s)} dark light AMOLED black accent color colour wallpaper dynamic palette style hex mode different colours in dark mode separate dark theme monochrome") {
-            ThemeColorsContent(showPreview = false)
+        add(Entry("x:themeColors", "Theme & colours ${themeSummary(s)} dark light AMOLED black mode different colours in dark mode separate dark theme") {
+            ThemeModeControls()
+        })
+        // The accent and palette in a card of their own (#375): with "Different colours in
+        // dark mode" it starts with the Light mode / Dark mode switch they belong to.
+        divider("colour-accent")
+        add(Entry("x:themeAccent", "Accent colour color wallpaper dynamic palette style hex monochrome light mode dark mode") {
+            ThemeAccentControls(editingDarkColours)
         })
         add(Entry("d:sub-text", null) { previewable("d:sub-text", "Text") })
         add(Entry("t:App font", "App font ${s.appFont.label} ${AppFont.entries.joinToString(" ") { it.label }}") {
             InlineChoice("App font", Icons.Rounded.FontDownload, AppFont.entries.map { Choice(it, it.label) }, s.appFont, subtitle = s.appFont.description, onSelect = ctrl::setAppFont)
+        })
+        // One weight for post titles on cards and the post page (#378), or each style's own.
+        add(Entry("t:Post titles", "Post titles title weight bold regular font weight post page header") {
+            InlineChoice(
+                "Post titles", Icons.Rounded.FormatBold,
+                listOf(Choice(0, "Style's own"), Choice(1, "Bold"), Choice(2, "Regular")), s.postTitleWeight,
+                subtitle = when (s.postTitleWeight) {
+                    1 -> "Bold on cards and the post page alike"
+                    2 -> "Regular on cards and the post page alike"
+                    else -> "As each style draws them: bold on cards; Calm's post page in regular"
+                },
+                onSelect = ctrl::setPostTitleWeight,
+            )
         })
         tile("Font size", "${(s.textScale * 100).roundToInt()}% of normal", Icons.Rounded.FormatSize)
         add(Entry("fontSlider", null) {

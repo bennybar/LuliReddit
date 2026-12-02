@@ -640,6 +640,7 @@ private struct PostTitleText: View {
         Text(verbatim: title)
             // Settings › Post page title (#342), on top of Post titles.
             .font(.system(size: titleSize * app.settings.value.postPageTitleTextScale))
+            .titleWeight(app.settings.value.postTitleWeight)
             .tracking(-0.24)
             .fixedSize(horizontal: false, vertical: true)
             .textSize(app: app.settings.value.textScale, kind: app.settings.value.titleTextScale)

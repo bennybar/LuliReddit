@@ -30,6 +30,8 @@ struct FeedRowConfig: Equatable {
     var scale: CGFloat
     /// Lines of a post's text (#186): Settings' choice; 0, the layout's own.
     var postTextLines = 0
+    /// Settings › Post titles (#378): 0 the layout's own weight, 1 bold, 2 regular.
+    var postTitleWeight = 0
 
     /// Default and Mini are plain rows with hairlines; the others are cards on a grouped page.
     var isCarded: Bool { display != .large && display != .mini }
@@ -77,7 +79,8 @@ struct FeedRowConfig: Equatable {
             postTextScale: s.postTextScale,
             width: width ?? screen?.bounds.width ?? 402,
             scale: screen?.scale ?? 3,
-            postTextLines: s.postTextLines
+            postTextLines: s.postTextLines,
+            postTitleWeight: s.postTitleWeight
         )
     }
 }
@@ -411,5 +414,22 @@ struct VisibilityDwell {
             if now - start >= minDuration, fired.insert(id).inserted { seen.append(id) }
         }
         return seen
+    }
+}
+
+/// A post title's weight with Settings › Post titles (#378): nil keeps the style's own
+/// (bold on cards, regular on the post page); else one weight for every place alike.
+func postTitleWeight(_ choice: Int) -> Font.Weight? {
+    switch choice {
+    case 1: .semibold
+    case 2: .regular
+    default: nil
+    }
+}
+
+extension View {
+    /// Settings › Post titles (#378) over the font's own weight; the style's own unless set.
+    @ViewBuilder func titleWeight(_ choice: Int) -> some View {
+        if let weight = postTitleWeight(choice) { fontWeight(weight) } else { self }
     }
 }
