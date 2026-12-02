@@ -46,6 +46,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.automirrored.rounded.VolumeOff
 import androidx.compose.material.icons.automirrored.rounded.VolumeUp
+import androidx.compose.material.icons.rounded.FastForward
+import androidx.compose.material.icons.rounded.FastRewind
 import androidx.compose.material.icons.rounded.Forward10
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
@@ -358,8 +360,19 @@ internal fun VideoViewer(route: MediaViewer.Video, progress: () -> Float = { 1f 
             }
         } else {
             // Tapping the video only toggles the overlay — it never changes play state.
-            // Pinch zooms, one finger pans while zoomed, a double tap zooms in or back out.
+            // Pinch zooms, one finger pans while zoomed. A double tap on the left or right
+            // third seeks 10 s back or forward (#379); in the middle it zooms in or back out.
             var zoom by remember { mutableFloatStateOf(1f) }
+            var flash by remember { mutableStateOf<SeekFlash?>(null) }
+            fun seekIn(zone: TapZone) {
+                flash = nextSeek(flash, zone, System.currentTimeMillis())
+                seekBy(if (zone == TapZone.Back) -SEEK_STEP_SECONDS else SEEK_STEP_SECONDS)
+            }
+            LaunchedEffect(flash) {
+                val shown = flash ?: return@LaunchedEffect
+                delay(SEEK_CHAIN_MS + 250)
+                if (flash == shown) flash = null
+            }
             var pan by remember { mutableStateOf(Offset.Zero) }
             // Zoomed in, it fades on close instead of shrinking back.
             LaunchedEffect(zoom > 1f) { growth?.zoomed = zoom > 1f }
@@ -376,12 +389,21 @@ internal fun VideoViewer(route: MediaViewer.Video, progress: () -> Float = { 1f 
                     )
                     .pointerInput(Unit) {
                         detectTapGestures(
-                            onTap = {
-                                controls = !controls
-                                if (controls) hideTick++
+                            onTap = { at ->
+                                // Another tap right after a seek, on its side, seeks again.
+                                val zone = tapZone(at.x, size.width.toFloat())
+                                if (zoom <= 1f && continuesSeek(flash, zone, System.currentTimeMillis())) {
+                                    seekIn(zone)
+                                } else {
+                                    controls = !controls
+                                    if (controls) hideTick++
+                                }
                             },
                             onDoubleTap = { at ->
-                                if (zoom > 1f) {
+                                val zone = tapZone(at.x, size.width.toFloat())
+                                if (zoom <= 1f && zone != TapZone.Middle) {
+                                    seekIn(zone)
+                                } else if (zoom > 1f) {
                                     zoom = 1f
                                     pan = Offset.Zero
                                 } else {
@@ -434,6 +456,21 @@ internal fun VideoViewer(route: MediaViewer.Video, progress: () -> Float = { 1f 
                 )
             }
             if (!ready) Loading(Modifier.align(Alignment.Center).graphicsLayer { alpha = if (progress() >= 1f) 1f else 0f }, color = Color.White)
+            // "−10 s" / "+10 s" on the side that was double-tapped.
+            flash?.let { f ->
+                val back = f.zone == TapZone.Back
+                Column(
+                    Modifier
+                        .align(if (back) Alignment.CenterStart else Alignment.CenterEnd)
+                        .padding(horizontal = 32.dp)
+                        .background(Color.Black.copy(alpha = 0.45f), CircleShape)
+                        .padding(18.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Icon(if (back) Icons.Rounded.FastRewind else Icons.Rounded.FastForward, null, tint = Color.White)
+                    Text(if (back) "−${f.seconds} s" else "+${f.seconds} s", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                }
+            }
         }
 
         // Playback controls overlay (tap the video to show/hide).
