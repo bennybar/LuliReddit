@@ -174,6 +174,11 @@ struct SubredditScreen: View {
                             }
                         }
                         Button("Share", systemImage: "square.and.arrow.up") { nav.share("https://reddit.com/r/\(name)") }
+                        // Settings and the quick switches without leaving the community (#380).
+                        Section {
+                            Button("Settings", systemImage: "gearshape") { nav.push(.settings) }
+                            QuickSwitches()
+                        }
                     }
                 }
             }

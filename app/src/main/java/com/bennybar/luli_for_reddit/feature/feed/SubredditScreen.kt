@@ -155,6 +155,7 @@ import com.bennybar.luli_for_reddit.settings.SubredditSort
 import com.bennybar.luli_for_reddit.model.Subreddit
 import com.bennybar.luli_for_reddit.nav.LocalNavigator
 import com.bennybar.luli_for_reddit.nav.Route
+import androidx.compose.material.icons.outlined.Settings
 import com.bennybar.luli_for_reddit.ui.Overlays
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -244,7 +245,10 @@ fun SubredditScreen(name: String) {
                 if (anonymous || name.lowercase() in setOf("all", "popular")) null
                 else MenuAction(Icons.AutoMirrored.Rounded.PlaylistAdd, "Add to a custom feed") { scope.launch { showAddToCustomFeed(name) } },
                 MenuAction(Icons.Outlined.Share, "Share") { nav.share("https://reddit.com/r/$name") },
+                // Settings without leaving the community (#380).
+                MenuAction(Icons.Outlined.Settings, "Settings") { nav.push(Route.Settings) },
             ),
+            quickSwitches = true,
         )
     }
     Scaffold(

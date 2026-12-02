@@ -1,7 +1,8 @@
 package com.bennybar.luli_for_reddit.feature.home
 
 import com.bennybar.luli_for_reddit.settings.ThemeMode
-import androidx.compose.foundation.isSystemInDarkTheme
+import com.bennybar.luli_for_reddit.feature.feed.PanelSwitch
+import com.bennybar.luli_for_reddit.feature.feed.showingDark
 import androidx.compose.runtime.mutableStateOf
 import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.key
@@ -24,7 +25,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import com.bennybar.luli_for_reddit.ui.SearchIcon
 import androidx.compose.material.icons.outlined.VideoLibrary
 import com.bennybar.luli_for_reddit.feature.feed.openMediaBrowser
-import com.bennybar.luli_for_reddit.ui.switchThumb
 import com.bennybar.luli_for_reddit.feature.feed.rememberFabScroll
 import com.bennybar.luli_for_reddit.feature.feed.FeedFab
 import com.bennybar.luli_for_reddit.settings.HomeFab
@@ -50,10 +50,8 @@ import kotlinx.coroutines.launch
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.layout.offset
 import androidx.compose.material.icons.outlined.PostAdd
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Surface
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.background
@@ -497,11 +495,7 @@ private fun ToolbarPanel(
     // The panel's rows: Your profile needs an account, and two half-width buttons
     // next to each other share a row (New post / Settings, Your profile / Settings).
     val signedIn = app.session.session?.anonymous == false
-    val dark = when (settings.themeMode) {
-        ThemeMode.SYSTEM -> isSystemInDarkTheme()
-        ThemeMode.LIGHT -> false
-        ThemeMode.DARK -> true
-    }
+    val dark = showingDark(settings.themeMode)
     val rows = mutableListOf<MutableList<TopBarMenuItem>>()
     for (e in settings.topBarMenu(if (compact) TopBarMode.FULL else TopBarMode.EXPANDABLE)) {
         if (!e.shown || (e.item == TopBarMenuItem.PROFILE && !signedIn) || (e.item == TopBarMenuItem.BROWSE_MEDIA && onBrowseMedia == null)) continue
@@ -603,37 +597,16 @@ private fun ToolbarPanel(
                         } }
                     }
                     TopBarMenuItem.AUTOPLAY ->
-                        PanelSwitch(row[0], settings.autoplayMedia, shape(0)) { app.settings.setAutoplayMedia(it) }
+                        PanelSwitch(row[0].icon, row[0].label, settings.autoplayMedia, shape(0)) { app.settings.setAutoplayMedia(it) }
                     // Light or dark, from what's showing now (System flips to the other one) (#370).
                     TopBarMenuItem.DARK_MODE ->
-                        PanelSwitch(row[0], dark, shape(0)) { app.settings.setThemeMode(if (it) ThemeMode.DARK else ThemeMode.LIGHT) }
+                        PanelSwitch(row[0].icon, row[0].label, dark, shape(0)) { app.settings.setThemeMode(if (it) ThemeMode.DARK else ThemeMode.LIGHT) }
                     TopBarMenuItem.HIDE_READ ->
-                        PanelSwitch(row[0], settings.hideReadPosts, shape(0)) { app.settings.setHideReadPosts(it) }
+                        PanelSwitch(row[0].icon, row[0].label, settings.hideReadPosts, shape(0)) { app.settings.setHideReadPosts(it) }
                     else -> {}
                 }
             }
         }
-    }
-}
-
-/** One of the panel's on/off rows: its icon, label and a switch; the whole row toggles. */
-@Composable
-private fun PanelSwitch(item: TopBarMenuItem, on: Boolean, shape: androidx.compose.ui.graphics.Shape, onChange: (Boolean) -> Unit) {
-    val cs = MaterialTheme.colorScheme
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .clip(shape)
-            .background(cs.surfaceContainerHigh)
-            .toggleable(value = on, role = Role.Switch, onValueChange = onChange)
-            .padding(horizontal = 16.dp)
-            .height(60.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Icon(item.icon, null, tint = cs.onSurfaceVariant)
-        Spacer(Modifier.width(14.dp))
-        Text(item.label, Modifier.weight(1f), fontSize = 16.sp)
-        Switch(thumbContent = switchThumb(on), checked = on, onCheckedChange = null)
     }
 }
 
