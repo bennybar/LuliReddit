@@ -31,6 +31,7 @@ import com.bennybar.luli_for_reddit.ui.SearchIcon
 import androidx.compose.material.icons.outlined.PostAdd
 import androidx.compose.material.icons.rounded.FilterList
 import androidx.compose.material.icons.rounded.Tag
+import androidx.compose.material.icons.rounded.GroupAdd
 import androidx.compose.material.icons.rounded.Wallpaper
 import androidx.compose.material.icons.rounded.Contrast
 import androidx.compose.material.icons.rounded.DarkMode
@@ -1044,6 +1045,10 @@ fun SettingsList(
                 pickOption(COMMENT_SORTS.map { PickOption(it.first, it.second) }, s.defaultCommentSort)
                     ?.let(ctrl::setDefaultCommentSort)
             },
+        )
+        switch(
+            "Join button on posts", "The + / ✓ at the top of a post: + joins its community, ✓ leaves it",
+            Icons.Rounded.GroupAdd, s.postJoinButton, ctrl::setPostJoinButton,
         )
         switch(
             "Tap a comment to collapse it",

@@ -1478,9 +1478,10 @@ private fun CalmPostHeader(
                     }
                 }
             }
-            if (signedIn && joined != null) {
+            if (signedIn && joined != null && settings.postJoinButton) {
                 Spacer(Modifier.width(8.dp))
-                // + to join, ✓ to leave, as on the community page (#277, #306).
+                // + to join, ✓ to leave, as on the community page (#277, #306); hidden with
+                // Settings › Posts & comments › Join button on posts (#383).
                 val label = subredditName(p.subredditPrefixed.ifEmpty { "r/${p.subreddit}" })
                 FilledTonalIconToggleButton(
                     checked = joined,
@@ -1489,6 +1490,18 @@ private fun CalmPostHeader(
                         app.scope.launch {
                             try {
                                 app.repository.setSubscribed(p.subreddit, next)
+                                // One tap leaves, so leaving can be undone (#383).
+                                if (!next) nav.showSnackbar("Left $label", actionLabel = "Undo") {
+                                    joinedOverride = true
+                                    app.scope.launch {
+                                        try {
+                                            app.repository.setSubscribed(p.subreddit, true)
+                                        } catch (e: Exception) {
+                                            joinedOverride = false
+                                            nav.showActionError("join", e)
+                                        }
+                                    }
+                                }
                             } catch (e: Exception) {
                                 joinedOverride = !next
                                 nav.showActionError(if (next) "join" else "leave", e)

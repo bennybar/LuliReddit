@@ -527,6 +527,7 @@ struct SettingsCatalog {
             "Default comment sort", value: s.defaultCommentSort,
             options: COMMENT_SORTS.map { PickOption(value: $0.id, label: $0.label) }, set: ctrl.setDefaultCommentSort
         )
+        b.toggle("Join button on posts", "The + / ✓ at the top of a post: + joins its community, ✓ leaves it", s.postJoinButton, set: ctrl.setPostJoinButton)
         b.picker("Thread buttons position", value: s.threadFabPosition, options: ThreadFabPosition.allCases.map { PickOption(value: $0, label: $0.label) }, set: ctrl.setThreadFabPosition)
         b.toggle("Next comment button", "Jump to the next top-level comment in threads (long-press: the previous one)", s.threadJumpNext, set: ctrl.setThreadJumpNext)
         b.toggle("Hide thread buttons while scrolling", "They step aside while your finger scrolls a thread and come back when it stops", s.threadButtonsHideOnScroll, set: ctrl.setThreadButtonsHideOnScroll)

@@ -225,8 +225,9 @@ struct PostHeaderView: View {
 
     @ViewBuilder private var joinButton: some View {
         let joined = model.joinedOverride ?? model.about?.userIsSubscriber
-        if !app.session.username.isEmpty, let joined {
-            // + to join, ✓ to leave, as on the community page (#277, #306).
+        if !app.session.username.isEmpty, let joined, app.settings.value.postJoinButton {
+            // + to join, ✓ to leave, as on the community page (#277, #306); hidden with
+            // Settings › Posts & comments › Join button on posts (#383).
             let label = subredditName(post.subredditPrefixed.nilIfEmpty ?? "r/\(post.subreddit)")
             Button {
                 let next = !joined
@@ -234,6 +235,20 @@ struct PostHeaderView: View {
                 Task {
                     do {
                         try await app.repository.setSubscribed(post.subreddit, subscribe: next)
+                        // One tap leaves, so leaving can be undone (#383).
+                        if !next {
+                            nav.showSnackbar("Left \(label)", actionLabel: "Undo") {
+                                model.joinedOverride = true
+                                Task {
+                                    do {
+                                        try await app.repository.setSubscribed(post.subreddit, subscribe: true)
+                                    } catch {
+                                        model.joinedOverride = false
+                                        nav.showActionError("join", error)
+                                    }
+                                }
+                            }
+                        }
                     } catch {
                         model.joinedOverride = !next
                         nav.showActionError(next ? "join" : "leave", error)
