@@ -891,8 +891,9 @@ class RedditRepository(val client: RedditClient) {
         throwIfErrors(client.post("/api/comment", mapOf("api_type" to "json", "thing_id" to parentFullname, "text" to text)))
     }
 
+    /** On the API host: with the website sign-in, www's /api/compose answers 401. */
     suspend fun composeMessage(to: String, subject: String, text: String) {
-        throwIfErrors(client.post("/api/compose", mapOf("api_type" to "json", "to" to to, "subject" to subject, "text" to text)))
+        throwIfErrors(client.postApi("/api/compose", mapOf("api_type" to "json", "to" to to, "subject" to subject, "text" to text)))
     }
 
     /**

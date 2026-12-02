@@ -925,8 +925,9 @@ final class RedditRepository: Sendable {
         try throwIfErrors(try await client.post("/api/comment", [("api_type", "json"), ("thing_id", parentFullname), ("text", text)]))
     }
 
+    /// On the API host: with the website sign-in, www's /api/compose answers 401.
     func composeMessage(to: String, subject: String, text: String) async throws {
-        try throwIfErrors(try await client.post("/api/compose", [("api_type", "json"), ("to", to), ("subject", subject), ("text", text)]))
+        try throwIfErrors(try await client.postApi("/api/compose", [("api_type", "json"), ("to", to), ("subject", subject), ("text", text)]))
     }
 
     /// Uploads media to Reddit's media store: lease from Reddit, then S3 POST.
