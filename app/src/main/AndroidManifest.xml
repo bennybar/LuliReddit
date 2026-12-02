@@ -22,6 +22,7 @@
 
         <activity
             android:name=".IlayActivity"
+            android:label="@string/launcher_name"
             android:theme="@style/Theme.Ilay.Starting"
             android:exported="true"
             android:launchMode="singleTop"
