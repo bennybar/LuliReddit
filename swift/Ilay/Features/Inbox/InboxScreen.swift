@@ -332,24 +332,37 @@ private struct InboxList: View {
     }
 }
 
-/// A GIF or a picture someone replied with, as the inbox shows it instead of its link (#313).
+/// A GIF, picture or video someone replied with, as the inbox (#313) and a collapsed
+/// comment (#377) show it instead of its link.
 enum InboxMedia: String {
-    case gif = "GIF", image = "Image"
+    case gif = "GIF", image = "Image", video = "Video"
     var label: String { rawValue }
+
+    /// The small symbol shown with `label`.
+    var symbol: String {
+        switch self {
+        case .gif: "play.square"
+        case .image: "photo"
+        case .video: "video"
+        }
+    }
 }
 
-/// An inbox item's one-line preview: Reddit's media markdown (`![gif](giphy|…)`, `![img](…)`)
-/// and bare GIF or picture links read "GIF" / "Image" instead of the raw link (#313).
-/// `media` is set when that's all the reply is, so the row shows the icon with the word.
+/// An inbox item's or a collapsed comment's one-line preview: Reddit's media markdown
+/// (`![gif](giphy|…)`, `![img](…)`, `![video](…)`, with or without a caption) and bare
+/// GIF, picture or video links read "GIF" / "Image" / "Video" instead of the raw link
+/// (#313, #377). `media` is set when that's all the text is, so the row shows the icon
+/// with the word.
 struct InboxSnippet: Equatable {
     let text: String
     let media: InboxMedia?
 
-    private static let markdownMedia = try! NSRegularExpression(pattern: #"!\[(gif|img)\]\(([^)\s]*)\)"#, options: .caseInsensitive)
+    private static let markdownMedia = try! NSRegularExpression(pattern: #"!\[(gif|img|video)\]\(([^)\s]*)(?:\s+"[^"]*")?\)"#, options: .caseInsensitive)
     private static let gifLink = try! NSRegularExpression(
         pattern: #"https?://(?:[a-z0-9]+\.)?giphy\.com/\S+|https?://(?:i|preview)\.redd\.it/\S+\.gif\S*|https?://i\.imgur\.com/\S+\.gifv?\b\S*"#,
         options: .caseInsensitive
     )
+    private static let videoLink = try! NSRegularExpression(pattern: #"https?://v\.redd\.it/\S+"#, options: .caseInsensitive)
     private static let imageLink = try! NSRegularExpression(
         pattern: #"https?://(?:i|preview)\.redd\.it/\S+|https?://i\.imgur\.com/\S+\.(?:png|jpe?g|webp)\b\S*"#,
         options: .caseInsensitive
@@ -358,14 +371,18 @@ struct InboxSnippet: Equatable {
     init(_ body: String) {
         var found: [InboxMedia] = []
         var text = Self.replace(Self.markdownMedia, in: body) { groups in
-            let gif = groups[1].lowercased() == "gif"
+            let m: InboxMedia = switch groups[1].lowercased() {
+            case "gif": .gif
+            case "video": .video
+            default: .image
+            }
             // `![img](emote|…)` is a community emoji inside text, not a picture.
-            if !gif && groups[2].hasPrefix("emote|") { return "" }
-            let m: InboxMedia = gif ? .gif : .image
+            if m == .image && groups[2].hasPrefix("emote|") { return "" }
             found.append(m)
             return m.label
         }
         text = Self.replace(Self.gifLink, in: text) { _ in found.append(.gif); return InboxMedia.gif.label }
+        text = Self.replace(Self.videoLink, in: text) { _ in found.append(.video); return InboxMedia.video.label }
         text = Self.replace(Self.imageLink, in: text) { _ in found.append(.image); return InboxMedia.image.label }
         text = text.replacingOccurrences(of: "\n", with: " ")
             .replacingOccurrences(of: " {2,}", with: " ", options: .regularExpression)
@@ -453,7 +470,7 @@ private struct InboxRow: View {
                 let snippet = InboxSnippet(item.body)
                 if let media = snippet.media {
                     // A reply that's only a GIF or a picture: its icon and the word, not the link (#313).
-                    Label(media.label, systemImage: media == .gif ? "play.square" : "photo")
+                    Label(media.label, systemImage: media.symbol)
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
                 } else {

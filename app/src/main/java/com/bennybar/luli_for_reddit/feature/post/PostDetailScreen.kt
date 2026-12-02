@@ -8,6 +8,8 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.material.icons.rounded.Add
+import com.bennybar.luli_for_reddit.feature.inbox.InboxSnippet
+import com.bennybar.luli_for_reddit.feature.inbox.icon
 import com.bennybar.luli_for_reddit.feature.feed.JOIN
 import com.bennybar.luli_for_reddit.feature.feed.PosterBadge
 import androidx.compose.foundation.layout.offset
@@ -2438,15 +2440,26 @@ private fun CalmCommentRow(
                 }
             }
             if (collapsed) {
-                Text(
-                    comment.body.replace('\n', ' '),
-                    Modifier.padding(top = 4.dp),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    fontSize = 13.sp,
-                    color = cs.onSurfaceVariant,
-                    fontStyle = FontStyle.Italic,
-                )
+                // Pictures, GIFs and videos read as their icon and word, not their link (#377), as in the Inbox.
+                val snippet = remember(comment.body) { InboxSnippet.of(comment.body) }
+                val media = snippet.media
+                if (media != null) {
+                    Row(Modifier.padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Icon(media.icon, null, Modifier.size(16.dp), tint = cs.onSurfaceVariant)
+                        Spacer(Modifier.width(6.dp))
+                        Text(media.label, fontSize = 13.sp, color = cs.onSurfaceVariant, fontStyle = FontStyle.Italic)
+                    }
+                } else {
+                    Text(
+                        snippet.text,
+                        Modifier.padding(top = 4.dp),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        fontSize = 13.sp,
+                        color = cs.onSurfaceVariant,
+                        fontStyle = FontStyle.Italic,
+                    )
+                }
                 return@Column
             }
             Column(

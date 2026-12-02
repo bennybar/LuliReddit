@@ -839,6 +839,24 @@ fun SettingsList(
         add(Entry("t:Comment corner roundness", "Comment corner roundness ${s.commentCornerRoundness.label} round medium small square corners comments") {
             InlineChoice("Comment corner roundness", null, CornerRoundness.entries.map { Choice(it, it.label) }, s.commentCornerRoundness, onSelect = ctrl::setCommentCornerRoundness)
         })
+        // Pictures, the initial, or nothing beside commenters' names (#364, #369):
+        // with Comments, a looks setting, so its sample thread shows it (#373).
+        add(Entry("t:Profile pictures in comments", "Profile pictures in comments avatar initials none hide commenters") {
+            val current = if (s.commentAvatarsHidden) 2 else if (s.commentAvatars) 0 else 1
+            InlineChoice(
+                "Profile pictures in comments", null,
+                listOf(Choice(0, "Pictures"), Choice(1, "Initials"), Choice(2, "None")), current,
+                subtitle = when (current) {
+                    0 -> "Commenters' profile pictures beside their names. A few more Reddit requests per thread"
+                    1 -> "The commenter's initial in a coloured circle instead of their picture"
+                    else -> "Nothing beside commenters' names; the name moves left"
+                },
+                onSelect = { v ->
+                    ctrl.setCommentAvatarsHidden(v == 2)
+                    if (v != 2) ctrl.setCommentAvatars(v == 0)
+                },
+            )
+        })
         // …and theirs the floating chips.
         add(Entry("d:sub-chips", null) { previewable("d:sub-chips", "Floating filter chips") })
         switch(
@@ -995,23 +1013,6 @@ fun SettingsList(
             else "Vote, Reply and the rest show when you tap a comment; the score stays by its time",
             Icons.Rounded.TouchApp, s.commentButtonsOnTap, ctrl::setCommentButtonsOnTap,
         )
-        // Pictures, the initial, or nothing beside commenters' names (#364, #369).
-        add(Entry("t:Profile pictures in comments", "Profile pictures in comments avatar initials none hide commenters") {
-            val current = if (s.commentAvatarsHidden) 2 else if (s.commentAvatars) 0 else 1
-            InlineChoice(
-                "Profile pictures in comments", null,
-                listOf(Choice(0, "Pictures"), Choice(1, "Initials"), Choice(2, "None")), current,
-                subtitle = when (current) {
-                    0 -> "Commenters' profile pictures beside their names. A few more Reddit requests per thread"
-                    1 -> "The commenter's initial in a coloured circle instead of their picture"
-                    else -> "Nothing beside commenters' names; the name moves left"
-                },
-                onSelect = { v ->
-                    ctrl.setCommentAvatarsHidden(v == 2)
-                    if (v != 2) ctrl.setCommentAvatars(v == 0)
-                },
-            )
-        })
         // Glow (and on the thread's post too), the edge line it replaced, or nothing (#141).
         val voteMarks = listOf(
             PickOption(1, "Glow", subtitle = "A soft glow in the vote's color, on the post too"),
