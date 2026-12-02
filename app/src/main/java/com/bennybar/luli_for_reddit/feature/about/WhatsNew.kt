@@ -55,6 +55,13 @@ class Release(val version: String, val date: String, val highlights: List<String
  */
 val CHANGELOG = listOf(
     Release(
+        "2.0.143", "Dec 2, 2026",
+        listOf(
+            "Post page: leaving a community with the ✓ button can be undone, and Settings › Posts & comments › Join button on posts hides it (#383)",
+            "Recent apps shows \"Ilay\", like the home screen (#382)",
+        ),
+    ),
+    Release(
         "2.0.142", "Dec 2, 2026",
         listOf(
             "Messages: the bubble's tail on the first message of a run, and a new reply bar: one rounded field with Attach inside and a round Send beside it (#358)",
