@@ -1,5 +1,8 @@
 package com.bennybar.luli_for_reddit.feature.post
 
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.foundation.Image
+import com.bennybar.luli_for_reddit.feature.media.CommentVideoStills
 import androidx.compose.material3.FilledTonalIconToggleButton
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.scaleIn
@@ -2864,8 +2867,26 @@ private fun CommentMedia(body: String, extra: List<android.net.Uri>, nav: AppNav
                 contentAlignment = Alignment.Center,
             ) {
                 if (video) {
-                    Box(Modifier.fillMaxWidth().height(120.dp).background(cs.surfaceContainerHighest))
-                    Icon(Icons.Rounded.PlayCircleFilled, "Play", Modifier.size(48.dp), tint = cs.onSurface.copy(alpha = 0.8f))
+                    // A Reddit-hosted video shows its first frame, in its own shape (#385).
+                    val redditId = uri.takeIf { it.host?.lowercase() == "v.redd.it" }?.pathSegments?.firstOrNull()
+                    val still by produceState(redditId?.let { CommentVideoStills.cached(it) }, redditId) {
+                        if (value == null && redditId != null) value = CommentVideoStills.load(redditId)
+                    }
+                    val frame = still?.frame
+                    if (frame != null) {
+                        BoxWithConstraints(Modifier.fillMaxWidth()) {
+                            val h = (maxWidth / still!!.aspect.coerceIn(0.3f, 3f)).coerceAtMost(260.dp)
+                            Image(
+                                frame.asImageBitmap(), null,
+                                Modifier.fillMaxWidth().height(h).background(Color.Black),
+                                contentScale = ContentScale.Fit,
+                            )
+                        }
+                        Icon(Icons.Rounded.PlayCircleFilled, "Play", Modifier.size(48.dp), tint = Color.White.copy(alpha = 0.9f))
+                    } else {
+                        Box(Modifier.fillMaxWidth().height(120.dp).background(cs.surfaceContainerHighest))
+                        Icon(Icons.Rounded.PlayCircleFilled, "Play", Modifier.size(48.dp), tint = cs.onSurface.copy(alpha = 0.8f))
+                    }
                 } else {
                     var failed by remember(uri) { mutableStateOf(false) }
                     var loaded by remember(uri) { mutableStateOf(false) }

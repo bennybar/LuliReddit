@@ -584,20 +584,21 @@ struct FlairChip: View {
 /// is what makes a thread feel jumpy.
 struct CommentMediaView: View {
     let uri: URL
+    @State private var still: VideoStill?
+    @State private var width: CGFloat = 300
+
+    init(uri: URL) {
+        self.uri = uri
+        let id = uri.host?.lowercased() == "v.redd.it" ? uri.pathComponents.dropFirst().first : nil
+        _still = State(initialValue: id.flatMap { CommentVideoStills.cached($0) })
+    }
 
     var body: some View {
         Button {
             app.navigator.openLink(uri.absoluteString)
         } label: {
             if isVideoUrl(uri) {
-                Color(.tertiarySystemFill)
-                    .frame(height: 120)
-                    .overlay {
-                        Image(systemName: "play.circle.fill")
-                            .font(.system(size: 44))
-                            .foregroundStyle(.secondary)
-                    }
-                    .accessibilityLabel("Play")
+                video
             } else {
                 image
                     .overlay(alignment: .topTrailing) {
@@ -616,6 +617,43 @@ struct CommentMediaView: View {
         .buttonStyle(.plain)
         .clipShape(.rect(cornerRadius: 12))
         .zoomSource()
+    }
+
+    /// A Reddit-hosted video shows its first frame, in its own shape (#385); others, or
+    /// until the frame is in, a grey slot with a play button.
+    @ViewBuilder private var video: some View {
+        if let frame = still?.frame, let aspect = still?.aspect {
+            Image(uiImage: frame)
+                .resizable()
+                .scaledToFit()
+                .frame(maxWidth: .infinity)
+                .frame(height: min(260, width / min(max(aspect, 0.3), 3)))
+                .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
+                .background(.black)
+                .overlay {
+                    Image(systemName: "play.circle.fill")
+                        .font(.system(size: 44))
+                        .foregroundStyle(.white.opacity(0.9))
+                }
+                .accessibilityLabel("Play")
+        } else {
+            Color(.tertiarySystemFill)
+                .frame(height: 120)
+                .overlay {
+                    Image(systemName: "play.circle.fill")
+                        .font(.system(size: 44))
+                        .foregroundStyle(.secondary)
+                }
+                .accessibilityLabel("Play")
+                .task(id: uri) {
+                    guard let id = redditVideoId else { return }
+                    still = await CommentVideoStills.load(id)
+                }
+        }
+    }
+
+    private var redditVideoId: String? {
+        uri.host?.lowercased() == "v.redd.it" ? uri.pathComponents.dropFirst().first : nil
     }
 
     /// Reddit's preview links carry their size; other images get a fixed slot.
