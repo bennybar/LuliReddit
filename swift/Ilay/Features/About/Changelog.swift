@@ -12,6 +12,12 @@ struct Release: Identifiable {
 /// 2.0 (the native app, with Reddit Home). Add the new release at the top
 /// with every release.
 let CHANGELOG = [
+    Release(version: "2.0.140", date: "Dec 2, 2026", highlights: [
+        "Videos: double-tap the left or right side to skip 10 seconds back or forward (#379)",
+        "Appearance › Post title weight: bold or regular titles in feeds and on the post page alike (#378)",
+        "Collapsed comments with a picture, GIF or video show its icon and label instead of the link (#377)",
+        "Appearance: the accent pickers have their own group (#375); Profile pictures in comments moved to Appearance › Comments (#373)",
+    ]),
     Release(version: "2.0.139", date: "Dec 1, 2026", highlights: [
         "What's new now has a button for r/IlayFR, Ilay's own community: news, help and ideas (#372)",
     ]),

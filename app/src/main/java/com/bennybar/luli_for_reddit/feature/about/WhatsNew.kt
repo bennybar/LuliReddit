@@ -55,6 +55,17 @@ class Release(val version: String, val date: String, val highlights: List<String
  */
 val CHANGELOG = listOf(
     Release(
+        "2.0.140", "Dec 2, 2026",
+        listOf(
+            "Videos: double-tap the left or right side to skip 10 seconds back or forward; keep tapping to skip more (#379)",
+            "Appearance › Post title weight: bold or regular titles in feeds and on the post page alike (#378)",
+            "Collapsed comments with a picture, GIF or video show its icon and label instead of the link (#377)",
+            "Buttons and chips show their press animation on a normal tap too (#376)",
+            "Appearance: the accent and palette settings have their own card, under the Light/Dark mode switch (#375)",
+            "Profile pictures in comments moved to Appearance › Comments (#373)",
+        ),
+    ),
+    Release(
         "2.0.139", "Dec 1, 2026",
         listOf(
             "What's new now has a button for r/IlayFR, Ilay's own community: news, help and ideas (#372)",
