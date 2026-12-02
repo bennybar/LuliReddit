@@ -121,7 +121,7 @@ func chatEntries(_ threads: [InboxItem], me: String, dividers: Bool) -> [ChatEnt
 }
 
 /// Where the message at `i` sits in a run of messages from the same person (#358): the first
-/// shows their name, the last gets the bubble's tail; a date line or the "new" line ends a run.
+/// shows their name and gets the bubble's tail; a date line or the "new" line ends a run.
 struct BubbleRun: Equatable {
     let first: Bool
     let last: Bool

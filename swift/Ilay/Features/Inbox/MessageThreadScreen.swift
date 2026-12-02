@@ -185,31 +185,34 @@ private struct MessageThread: View {
                 AttachmentPreview(media: m) { media = nil }
             }
             LengthCounter(text: reply, limit: TextLimit.comment)
+            // One pill with Attach inside it and a round Send beside it, like WhatsApp (#358).
             HStack(alignment: .bottom, spacing: 8) {
-                Menu {
-                    Button("Attach image", systemImage: "photo") { pickingImage = true }
-                    Button("Attach video", systemImage: "video") { pickingVideo = true }
-                    // The system Paste button: no "Allow Paste?" prompt, and only
-                    // enabled when the clipboard holds an image.
-                    PasteButton(payloadType: PastedImage.self) { pasted in
-                        guard let first = pasted.first else { return }
-                        Task { @MainActor in media = first.media }
+                HStack(alignment: .bottom, spacing: 4) {
+                    MediaTextEditor(
+                        text: $reply, selection: $selection, placeholder: "Message", maxLines: 5,
+                        onMedia: { media = $0 }
+                    )
+                    .padding(.vertical, 8)
+                    Menu {
+                        Button("Attach image", systemImage: "photo") { pickingImage = true }
+                        Button("Attach video", systemImage: "video") { pickingVideo = true }
+                        // The system Paste button: no "Allow Paste?" prompt, and only
+                        // enabled when the clipboard holds an image.
+                        PasteButton(payloadType: PastedImage.self) { pasted in
+                            guard let first = pasted.first else { return }
+                            Task { @MainActor in media = first.media }
+                        }
+                    } label: {
+                        Image(systemName: "paperclip").frame(width: 32, height: 36)
                     }
-                } label: {
-                    Image(systemName: "plus").frame(width: 28, height: 28)
+                    .foregroundStyle(.secondary)
+                    .disabled(sending || attaching)
+                    .accessibilityLabel("Attach")
                 }
-                .buttonStyle(.glass)
-                .buttonBorderShape(.circle)
-                .disabled(sending || attaching)
-                .accessibilityLabel("Attach")
-
-                MediaTextEditor(
-                    text: $reply, selection: $selection, placeholder: "Reply…", maxLines: 5,
-                    onMedia: { media = $0 }
-                )
-                .padding(.horizontal, 12)
-                .padding(.vertical, 8)
-                .glassEffect(.regular, in: .rect(cornerRadius: 20))
+                .padding(.leading, 16)
+                .padding(.trailing, 8)
+                // Round ends on one line; it keeps the corners as it grows.
+                .glassEffect(.regular, in: .rect(cornerRadius: 22))
 
                 Button(action: send) {
                     if sending {
@@ -292,7 +295,7 @@ private struct MessageThread: View {
 }
 
 /// A chat bubble (#358). A run of messages from one person reads as a group: close together,
-/// the corners on their side tightened between bubbles, and a small tail on the run's last.
+/// the corners on their side tightened between bubbles, and a small tail on the run's first.
 /// Their name shows once, at the top of a run (never on your own); the time sits inside, bottom-trailing.
 private struct MessageBubble: View {
     let message: InboxItem
@@ -302,8 +305,9 @@ private struct MessageBubble: View {
 
     var body: some View {
         let big: CGFloat = 18
-        let sideTop: CGFloat = run.first ? big : 6
-        let sideBottom: CGFloat = run.last ? 4 : 6
+        // The tail is on the run's first bubble, at the top, like WhatsApp (#358).
+        let sideTop: CGFloat = run.first ? 4 : 6
+        let sideBottom: CGFloat = run.last ? big : 6
         // Leading/trailing follow the layout direction, so the tail stays on the sender's side in RTL too.
         let shape = mine
             ? UnevenRoundedRectangle(topLeadingRadius: big, bottomLeadingRadius: big, bottomTrailingRadius: sideBottom, topTrailingRadius: sideTop)

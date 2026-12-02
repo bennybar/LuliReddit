@@ -18,6 +18,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
@@ -45,11 +46,11 @@ internal fun BloomTextField(
     enabled: Boolean = true,
     /** From keyboardMediaReceiver: also take GIFs / stickers from the keyboard. */
     mediaReceiver: Modifier? = null,
+    shape: Shape = RoundedCornerShape(18.dp),
 ) {
     val cs = MaterialTheme.colorScheme
     val interaction = remember { MutableInteractionSource() }
     val focused by interaction.collectIsFocusedAsState()
-    val shape = RoundedCornerShape(18.dp)
     val fieldModifier = modifier.fillMaxWidth().then(if (focused) Modifier.border(2.dp, cs.primary, shape) else Modifier)
     val keyboardOptions = if (plain) {
         KeyboardOptions(autoCorrectEnabled = false, capitalization = KeyboardCapitalization.None)

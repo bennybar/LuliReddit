@@ -102,7 +102,7 @@ internal fun chatEntries(threads: List<InboxItem>, me: String, dividers: Boolean
 
 /**
  * Where the message at [i] sits in a run of messages from the same person (#358): the first
- * shows their name, the last gets the bubble's tail; a date line or the "new" line ends a run.
+ * shows their name and gets the bubble's tail; a date line or the "new" line ends a run.
  */
 internal data class BubbleRun(val first: Boolean, val last: Boolean)
 

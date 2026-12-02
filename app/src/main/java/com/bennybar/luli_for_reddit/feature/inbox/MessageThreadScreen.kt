@@ -27,7 +27,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.Send
-import androidx.compose.material.icons.outlined.AddPhotoAlternate
+import androidx.compose.material.icons.rounded.AttachFile
 import androidx.compose.material.icons.outlined.Image
 import androidx.compose.material.icons.outlined.Videocam
 import androidx.compose.material.icons.rounded.ContentPaste
@@ -386,16 +386,20 @@ private fun Thread(threads: List<InboxItem>, conversation: Boolean) {
                 }
             }
             LengthCounter(reply.text, COMMENT_LIMIT)
-            // The field grows to five lines; the buttons stay with its last line.
+            // One pill with Attach inside it and a round Send beside it, like WhatsApp (#358).
+            // The field grows to five lines; Send stays with its last line.
             Row(verticalAlignment = Alignment.Bottom) {
-                IconButton(onClick = ::showAttachMenu, enabled = !sending && !attaching) {
-                    Icon(Icons.Outlined.AddPhotoAlternate, "Attach")
-                }
                 BloomTextField(
                     value = reply,
                     onValueChange = ::setReply,
                     modifier = Modifier.weight(1f),
-                    placeholder = "Reply…",
+                    placeholder = "Message",
+                    shape = RoundedCornerShape(28.dp),
+                    trailingIcon = {
+                        IconButton(onClick = ::showAttachMenu, enabled = !sending && !attaching) {
+                            Icon(Icons.Rounded.AttachFile, "Attach")
+                        }
+                    },
                     singleLine = false,
                     minLines = 1,
                     maxLines = 5,
@@ -404,7 +408,11 @@ private fun Thread(threads: List<InboxItem>, conversation: Boolean) {
                 Spacer(Modifier.size(8.dp))
                 // Send only once there's something to send (#358).
                 val hasContent = reply.text.isNotBlank() || media != null
-                FilledIconButton(onClick = ::send, enabled = hasContent && !sending && !attaching && redditLength(reply.text.trim()) <= COMMENT_LIMIT) {
+                FilledIconButton(
+                    onClick = ::send,
+                    enabled = hasContent && !sending && !attaching && redditLength(reply.text.trim()) <= COMMENT_LIMIT,
+                    modifier = Modifier.padding(bottom = 4.dp).size(48.dp),
+                ) {
                     if (sending) Loading(Modifier.size(24.dp), color = LocalContentColor.current)
                     else Icon(Icons.AutoMirrored.Rounded.Send, "Send")
                 }
@@ -434,7 +442,7 @@ private fun dayLabel(at: Long): String {
 
 /**
  * A chat bubble (#358). A run of messages from one person reads as a group: close together,
- * the corners on their side tightened between bubbles, and a small tail on the run's last.
+ * the corners on their side tightened between bubbles, and a small tail on the run's first.
  * Their name shows once, at the top of a run (never on your own); the time sits inside, bottom-end.
  */
 @Composable
@@ -443,8 +451,9 @@ private fun MessageBubble(m: InboxItem, me: String, maxBubble: androidx.compose.
     val cs = MaterialTheme.colorScheme
     val mine = isMine(m, me)
     val big = 18.dp
-    val sideTop = if (run.first) big else 6.dp
-    val sideBottom = if (run.last) 4.dp else 6.dp
+    // The tail is on the run's first bubble, at the top, like WhatsApp (#358).
+    val sideTop = if (run.first) 4.dp else 6.dp
+    val sideBottom = if (run.last) big else 6.dp
     // Start/end follow the layout direction, so the tail stays on the sender's side in RTL too.
     val shape = if (mine) {
         RoundedCornerShape(topStart = big, topEnd = sideTop, bottomEnd = sideBottom, bottomStart = big)
