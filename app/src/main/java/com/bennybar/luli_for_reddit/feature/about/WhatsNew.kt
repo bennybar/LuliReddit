@@ -55,6 +55,14 @@ class Release(val version: String, val date: String, val highlights: List<String
  */
 val CHANGELOG = listOf(
     Release(
+        "2.0.142", "Dec 2, 2026",
+        listOf(
+            "Messages: the bubble's tail on the first message of a run, and a new reply bar: one rounded field with Attach inside and a round Send beside it (#358)",
+            "Appearance: each colour setting is a row of its own, like the rest of Settings (#375)",
+            "Fixed: sending a new message failed with \"HTTP 401\" when signed in through the Reddit website",
+        ),
+    ),
+    Release(
         "2.0.141", "Dec 2, 2026",
         listOf(
             "Communities' ⋯ menu: Settings, and Hide read posts and Dark mode switches, as in Home's menu (#380)",

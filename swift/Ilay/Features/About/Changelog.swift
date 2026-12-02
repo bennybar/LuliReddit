@@ -12,6 +12,10 @@ struct Release: Identifiable {
 /// 2.0 (the native app, with Reddit Home). Add the new release at the top
 /// with every release.
 let CHANGELOG = [
+    Release(version: "2.0.142", date: "Dec 2, 2026", highlights: [
+        "Messages: the bubble's tail on the first message of a run, and a new reply bar: one rounded field with Attach inside and a round Send beside it (#358)",
+        "Fixed: sending a new message failed with \"HTTP 401\" when signed in through the Reddit website",
+    ]),
     Release(version: "2.0.141", date: "Dec 2, 2026", highlights: [
         "Communities' ⋯ menu: Settings, and Hide read posts and Dark mode switches, as in Home's menu (#380)",
     ]),
