@@ -157,6 +157,15 @@ import SwiftUI
         hideTick += 1
     }
 
+    /// The "−10 s" / "+10 s" after a double tap on a side (#379).
+    var seekFlash: SeekFlash?
+
+    /// A double tap (or a tap right after one) on the left or right third: 10 s back or forward.
+    func seekIn(_ zone: TapZone) {
+        seekFlash = nextSeek(seekFlash, zone, now: Date())
+        seekBy(Double(zone == .back ? -seekStepSeconds : seekStepSeconds))
+    }
+
     func seekBy(_ seconds: Double) {
         let max = duration > 0 ? duration : Double.greatestFiniteMagnitude
         seek(to: Swift.min(Swift.max(player.currentTime().seconds.finiteOrZero + seconds, 0), max))
@@ -235,6 +244,29 @@ struct VideoViewer: View {
     private var link: String { model.externalUrl ?? model.url }
     private var controls: Bool { state.showControls && abs(state.drag) < 8 }
 
+    /// "−10 s" / "+10 s" on the side that was double-tapped, gone shortly after the last tap.
+    private func seekFlashView(_ flash: SeekFlash) -> some View {
+        let back = flash.zone == .back
+        return HStack {
+            if !back { Spacer() }
+            VStack(spacing: 4) {
+                Image(systemName: back ? "backward.fill" : "forward.fill")
+                Text(back ? "−\(flash.seconds) s" : "+\(flash.seconds) s").font(.footnote.weight(.semibold)).monospacedDigit()
+            }
+            .foregroundStyle(.white)
+            .padding(18)
+            .background(.black.opacity(0.45), in: .circle)
+            .padding(.horizontal, 32)
+            if back { Spacer() }
+        }
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+        .task(id: flash) {
+            try? await Task.sleep(for: .seconds(seekChain + 0.25))
+            if !Task.isCancelled, model.seekFlash == flash { model.seekFlash = nil }
+        }
+    }
+
     /// What restarts the auto-hide.
     private struct HideKey: Hashable {
         let controls, playing: Bool
@@ -248,10 +280,12 @@ struct VideoViewer: View {
                 errorView
             } else {
                 // Tapping the video only toggles the overlay: it never changes play state.
-                VideoSurface(player: model.player, state: state, onShowControls: { model.hideTick += 1 })
+                VideoSurface(player: model.player, state: state, onShowControls: { model.hideTick += 1 },
+                             seekFlash: { model.seekFlash }, onSeek: { model.seekIn($0) })
                     .opacity(model.ready ? 1 : 0)
                     .ignoresSafeArea()
                 if !model.ready { ProgressView().tint(.white).controlSize(.large) }
+                if let flash = model.seekFlash { seekFlashView(flash) }
             }
 
             // Playback controls overlay (tap the video to show/hide).
@@ -395,11 +429,16 @@ private struct VideoSurface: UIViewRepresentable {
     let player: AVPlayer
     let state: DismissState
     let onShowControls: () -> Void
+    let seekFlash: () -> SeekFlash?
+    let onSeek: (TapZone) -> Void
 
-    /// Pinch zooms, one finger pans while zoomed, a double tap zooms in or back out.
+    /// Pinch zooms, one finger pans while zoomed. A double tap on the left or right third
+    /// seeks 10 s back or forward (#379); in the middle it zooms in or back out.
     final class Surface: DismissableContentView {
         let playerLayer = AVPlayerLayer()
         var onShowControls: () -> Void = {}
+        var seekFlash: () -> SeekFlash? = { nil }
+        var onSeek: (TapZone) -> Void = { _ in }
         private let zoomView = UIView()
         private let pinch = UIPinchGestureRecognizer()
         private let zoomPan = UIPanGestureRecognizer()
@@ -437,6 +476,12 @@ private struct VideoSurface: UIViewRepresentable {
         }
 
         override func tappedContent() {
+            // Another tap right after a seek, on its side, seeks again.
+            let zone = TapZone(x: singleTap.location(in: self).x, width: bounds.width)
+            if scale <= 1, continuesSeek(seekFlash(), zone, now: Date()) {
+                onSeek(zone)
+                return
+            }
             super.tappedContent()
             if state.showControls { onShowControls() }
         }
@@ -464,6 +509,11 @@ private struct VideoSurface: UIViewRepresentable {
         }
 
         @objc private func doubleTapped(_ g: UITapGestureRecognizer) {
+            let zone = TapZone(x: g.location(in: self).x, width: bounds.width)
+            if scale <= 1, zone != .middle {
+                onSeek(zone)
+                return
+            }
             if scale > 1 {
                 scale = 1
                 offset = .zero
@@ -491,6 +541,8 @@ private struct VideoSurface: UIViewRepresentable {
         view.playerLayer.player = player
         view.playerLayer.videoGravity = .resizeAspect
         view.onShowControls = onShowControls
+        view.seekFlash = seekFlash
+        view.onSeek = onSeek
         return view
     }
 
