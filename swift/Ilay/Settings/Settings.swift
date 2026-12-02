@@ -309,6 +309,7 @@ struct Settings: Equatable, Sendable {
     var defaultCommentSort = "confidence" // reddit comment sort id
     var postDisplay: PostDisplay = .calm
     var postTextLines = 0 // a post's text in feeds, in lines (#186); 0: the layout's own (2–3)
+    var postTitleWeight = 0 // post titles on cards and the post page (#378): 0 the style's own, 1 bold, 2 regular
     var commentStyle: CommentStyle = .same
     var swipeActions = true
     var floatingChips = true // Home: filter chips float under the top bar past the list's own

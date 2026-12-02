@@ -49,6 +49,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -115,37 +116,26 @@ fun ThemeColorsScreen() {
 }
 
 /**
- * The page's controls, also the setup's Look step, and Settings › Appearance's colour
- * part, where [showPreview] is off: the page's own sample post is pinned above it.
+ * The page's controls, also the setup's Look step. Settings › Appearance shows the
+ * same two parts in two cards instead ([ThemeModeControls], then [ThemeAccentControls]),
+ * with its own sample post pinned above them, so [showPreview] is off there.
  */
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun ThemeColorsContent(showPreview: Boolean = true) {
+    val editingDark = remember { mutableStateOf<Boolean?>(null) }
+    Column {
+        if (showPreview) Box(Modifier.padding(horizontal = 16.dp)) { ThemePreview() }
+        ThemeModeControls()
+        ThemeAccentControls(editingDark)
+    }
+}
+
+/** Light or dark, AMOLED black, and whether dark mode has colours of its own (#356). */
+@Composable
+fun ThemeModeControls() {
     val s by app.settings.state.collectAsStateWithLifecycle()
     val ctrl = app.settings
-    val cs = MaterialTheme.colorScheme
-    val dark = isAppInDarkTheme(s)
-    val scope = rememberCoroutineScope()
-    val context = LocalContext.current
-    // The wallpaper's main colour, for the style previews when its colours are on.
-    val wallpaper = remember {
-        runCatching { WallpaperManager.getInstance(context).getWallpaperColors(WallpaperManager.FLAG_SYSTEM)?.primaryColor?.toArgb() }.getOrNull()
-    }
-    // "Different colours in dark mode" (#356): which mode's colours the controls below pick,
-    // shown in that mode's own swatches. Starts on the mode the app is in now.
-    var editingDark by remember { mutableStateOf(dark) }
-    val darkSet = s.separateDarkColors && editingDark
-    val choice = s.colorChoice(darkSet)
-    val swatchDark = if (s.separateDarkColors) editingDark else dark
-    val setDynamic: (Boolean) -> Unit = if (darkSet) ctrl::setDarkUseDynamicColor else ctrl::setUseDynamicColor
-    val setSeed: (Long) -> Unit = if (darkSet) ctrl::setDarkSeedColor else ctrl::setSeedColor
-    val setCustom: (Long) -> Unit = if (darkSet) ctrl::setDarkCustomSeedColor else ctrl::setCustomSeedColor
-    val setStyle: (PaletteStyle) -> Unit = if (darkSet) ctrl::setDarkPaletteStyle else ctrl::setPaletteStyle
-    val seed = if (choice.useDynamicColor && wallpaper != null) wallpaper.toLong() and 0xFFFFFFFFL else choice.seedColor
-
     Column(Modifier.padding(horizontal = 16.dp)) {
-        if (showPreview) ThemePreview()
-
         Heading("Mode")
         SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
             val modes = listOf(ThemeMode.SYSTEM to "System", ThemeMode.LIGHT to "Light", ThemeMode.DARK to "Dark")
@@ -165,20 +155,55 @@ fun ThemeColorsContent(showPreview: Boolean = true) {
             s.separateDarkColors,
             onChange = ctrl::setSeparateDarkColors,
         )
+    }
+}
+
+/**
+ * The accent and the palette style; with "Different colours in dark mode", first the
+ * Light mode / Dark mode switch they're for (#375: in a card of their own in Settings,
+ * so they read as belonging to that switch). [editingDark]: which mode they set, null
+ * until picked (the mode the app is in now); kept by the caller so both parts agree.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun ThemeAccentControls(editingDark: MutableState<Boolean?>) {
+    val s by app.settings.state.collectAsStateWithLifecycle()
+    val ctrl = app.settings
+    val cs = MaterialTheme.colorScheme
+    val dark = isAppInDarkTheme(s)
+    val scope = rememberCoroutineScope()
+    val context = LocalContext.current
+    // The wallpaper's main colour, for the style previews when its colours are on.
+    val wallpaper = remember {
+        runCatching { WallpaperManager.getInstance(context).getWallpaperColors(WallpaperManager.FLAG_SYSTEM)?.primaryColor?.toArgb() }.getOrNull()
+    }
+    // "Different colours in dark mode" (#356): which mode's colours the controls below pick,
+    // shown in that mode's own swatches. Starts on the mode the app is in now.
+    val editing = editingDark.value ?: dark
+    val darkSet = s.separateDarkColors && editing
+    val choice = s.colorChoice(darkSet)
+    val swatchDark = if (s.separateDarkColors) editing else dark
+    val setDynamic: (Boolean) -> Unit = if (darkSet) ctrl::setDarkUseDynamicColor else ctrl::setUseDynamicColor
+    val setSeed: (Long) -> Unit = if (darkSet) ctrl::setDarkSeedColor else ctrl::setSeedColor
+    val setCustom: (Long) -> Unit = if (darkSet) ctrl::setDarkCustomSeedColor else ctrl::setCustomSeedColor
+    val setStyle: (PaletteStyle) -> Unit = if (darkSet) ctrl::setDarkPaletteStyle else ctrl::setPaletteStyle
+    val seed = if (choice.useDynamicColor && wallpaper != null) wallpaper.toLong() and 0xFFFFFFFFL else choice.seedColor
+
+    Column(Modifier.padding(horizontal = 16.dp)) {
         if (s.separateDarkColors) {
             // Which mode the accent and palette below are for.
-            SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(top = 8.dp)) {
+            SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(top = 16.dp)) {
                 listOf(false to "Light mode", true to "Dark mode").forEachIndexed { i, (isDark, label) ->
                     SegmentedButton(
-                        selected = editingDark == isDark,
-                        onClick = { editingDark = isDark },
+                        selected = editing == isDark,
+                        onClick = { editingDark.value = isDark },
                         shape = SegmentedButtonDefaults.itemShape(i, 2),
                     ) { Text(label) }
                 }
             }
         }
 
-        Heading(if (!s.separateDarkColors) "Accent colour" else if (editingDark) "Dark mode accent" else "Light mode accent")
+        Heading(if (!s.separateDarkColors) "Accent colour" else if (editing) "Dark mode accent" else "Light mode accent")
         SwitchTile("Wallpaper colours", "Take the colours from your wallpaper", Icons.Rounded.Wallpaper, choice.useDynamicColor, onChange = setDynamic)
         if (!choice.useDynamicColor) {
             FlowRow(
@@ -208,7 +233,7 @@ fun ThemeColorsContent(showPreview: Boolean = true) {
             HexField(choice.seedColor) { setCustom(it) }
         }
 
-        Heading(if (!s.separateDarkColors) "Palette style" else if (editingDark) "Dark mode palette style" else "Light mode palette style")
+        Heading(if (!s.separateDarkColors) "Palette style" else if (editing) "Dark mode palette style" else "Light mode palette style")
         Text(
             "How the colour spreads through the app, as in Android's own wallpaper styles.",
             style = MaterialTheme.typography.bodySmall,

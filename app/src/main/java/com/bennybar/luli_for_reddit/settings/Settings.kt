@@ -286,6 +286,7 @@ data class Settings(
     val defaultCommentSort: String = "confidence", // reddit comment sort id
     val postDisplay: PostDisplay = PostDisplay.CALM,
     val postTextLines: Int = 0, // a post's text in feeds, in lines (#186); 0: the layout's own (2–3)
+    val postTitleWeight: Int = 0, // post titles on cards and the post page (#378): 0 the style's own, 1 bold, 2 regular
     val commentStyle: CommentStyle = CommentStyle.SAME,
     val swipeActions: Boolean = true,
     val floatingChips: Boolean = true, // feeds: filter chips float under the top bar past the list's own

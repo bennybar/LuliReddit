@@ -79,6 +79,7 @@ class SettingsStore(private val p: Prefs) {
             defaultCommentSort = p.getString("defaultCommentSort") ?: d.defaultCommentSort,
             postDisplay = idx(PostDisplay.entries.toTypedArray(), "postDisplay", d.postDisplay),
             postTextLines = p.getInt("postTextLines") ?: d.postTextLines,
+            postTitleWeight = (p.getInt("postTitleWeight") ?: d.postTitleWeight).takeIf { it in 0..2 } ?: 0,
             commentStyle = idx(CommentStyle.entries.toTypedArray(), "commentStyle", d.commentStyle),
             swipeActions = b("swipeActions", d.swipeActions),
             floatingChips = b("floatingChips", d.floatingChips),
@@ -236,6 +237,7 @@ class SettingsStore(private val p: Prefs) {
     fun setDefaultCommentSort(v: String) { p.setString("defaultCommentSort", v); set { it.copy(defaultCommentSort = v) } }
     fun setPostDisplay(v: PostDisplay) { p.setInt("postDisplay", v.ordinal); set { it.copy(postDisplay = v) } }
     fun setPostTextLines(v: Int) { p.setInt("postTextLines", v); set { it.copy(postTextLines = v) } }
+    fun setPostTitleWeight(v: Int) { p.setInt("postTitleWeight", v); set { it.copy(postTitleWeight = v) } }
     fun setCommentStyle(v: CommentStyle) { p.setInt("commentStyle", v.ordinal); set { it.copy(commentStyle = v) } }
     fun setSwipeActions(v: Boolean) { p.setBool("swipeActions", v); set { it.copy(swipeActions = v) } }
     fun setFloatingChips(v: Boolean) { p.setBool("floatingChips", v); set { it.copy(floatingChips = v) } }

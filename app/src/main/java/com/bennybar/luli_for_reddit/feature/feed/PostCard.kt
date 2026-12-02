@@ -161,6 +161,7 @@ import com.bennybar.luli_for_reddit.nav.AppNavigator
 import com.bennybar.luli_for_reddit.nav.LocalNavigator
 import com.bennybar.luli_for_reddit.settings.PostDisplay
 import com.bennybar.luli_for_reddit.settings.Settings
+import com.bennybar.luli_for_reddit.ui.theme.postTitleWeight
 import com.bennybar.luli_for_reddit.settings.SwipeAction
 import com.bennybar.luli_for_reddit.state.PostOverride
 import com.bennybar.luli_for_reddit.state.PostOverrides
@@ -518,7 +519,7 @@ private fun LargeCard(p: Post, a: PostActions, s: Settings, dim: Modifier, glow:
             ScaledText(TextKind.TITLE) { Text(
                 p.title,
                 Modifier.readDim(),
-                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold, lineHeight = TitleLineHeight),
+                style = MaterialTheme.typography.titleMedium.copy(fontWeight = postTitleWeight(s.postTitleWeight, FontWeight.Bold), lineHeight = TitleLineHeight),
             ) }
             ArrivingFlair(p, s) {
                 Spacer(Modifier.height(8.dp))
@@ -559,7 +560,7 @@ private fun CardsCard(p: Post, a: PostActions, s: Settings, dim: Modifier, glow:
             ScaledText(TextKind.TITLE) { Text(
                 p.title,
                 Modifier.readDim(),
-                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold, lineHeight = TitleLineHeight),
+                style = MaterialTheme.typography.titleMedium.copy(fontWeight = postTitleWeight(s.postTitleWeight, FontWeight.Bold), lineHeight = TitleLineHeight),
             ) }
             ArrivingFlair(p, s) {
                 Spacer(Modifier.height(8.dp))
@@ -600,7 +601,7 @@ private fun MiniCard(p: Post, a: PostActions, s: Settings, dim: Modifier, glow: 
                         Modifier.readDim(),
                         maxLines = 3,
                         overflow = TextOverflow.Ellipsis,
-                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold, lineHeight = TitleLineHeight),
+                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = postTitleWeight(s.postTitleWeight, FontWeight.Bold), lineHeight = TitleLineHeight),
                     ) }
                     ArrivingFlair(p, s) {
                         Spacer(Modifier.height(6.dp))
@@ -1359,7 +1360,7 @@ private fun CalmBody(p: Post, a: PostActions, s: Settings, mediaShape: androidx.
         p.title,
         Modifier.padding(top = 10.dp).readDim(),
         fontSize = 18.sp,
-        fontWeight = FontWeight.SemiBold,
+        fontWeight = postTitleWeight(s.postTitleWeight, FontWeight.SemiBold),
         lineHeight = 1.3.em,
         letterSpacing = (-0.1).sp,
         color = cs.onSurface,
@@ -1928,7 +1929,7 @@ private fun CompactTitle(p: Post, weight: FontWeight) {
         p.title,
         Modifier.readDim(),
         fontSize = 15.5.sp,
-        fontWeight = weight,
+        fontWeight = postTitleWeight(app.settings.value.postTitleWeight, weight),
         lineHeight = 1.35.em,
         color = MaterialTheme.colorScheme.onSurface,
     ) }

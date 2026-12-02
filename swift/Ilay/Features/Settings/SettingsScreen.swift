@@ -449,24 +449,33 @@ struct SettingsCatalog {
     private func appearance(_ b: RowBuilder) {
         b.section("Appearance")
         b.choice("Theme", value: s.themeMode, options: ThemeMode.allCases.map { PickOption(value: $0, label: themeLabel($0)) }, set: ctrl.setThemeMode)
-        b.custom("accent", title: "Accent color", search: "Accent color") {
-            AccentPicker(title: s.separateDarkColors ? "Light mode accent" : "Accent color", selected: s.seedColor, set: ctrl.setSeedColor)
-        }
         // #356: dark mode can have an accent of its own.
         b.toggle(
             "Different accent in dark mode",
             "Pick dark mode's accent on its own",
             s.separateDarkColors, set: ctrl.setSeparateDarkColors
         )
+        // The accents in a group of their own (#375), so with the switch above on, the
+        // light and dark ones read as a pair rather than more theme rows.
+        b.divider()
+        b.custom("accent", title: "Accent color", search: "Accent color") {
+            AccentPicker(title: s.separateDarkColors ? "Light mode accent" : "Accent color", selected: s.seedColor, set: ctrl.setSeedColor)
+        }
         if s.separateDarkColors {
             b.custom("darkAccent", title: "Dark mode accent", search: "Dark mode accent color separate different colours") {
                 AccentPicker(title: "Dark mode accent", selected: s.darkSeedColor, set: ctrl.setDarkSeedColor)
             }
         }
+        b.divider()
         b.custom("appIcon", title: "App icon", search: "App icon home screen colour") { AppIconRow(current: AppIcon.parse(s.appIcon)) }
         b.custom("fontSize", title: "Font size", search: "Font size text \(Int((s.textScale * 100).rounded()))% of normal") {
             FontSizeRow(scale: s.textScale)
         }
+        // #378: one weight for post titles on cards and the post page, or each style's own.
+        b.choice("Post title weight", s.postTitleWeight == 0 ? "Bold on cards, regular on the post page" : "The same on cards and the post page",
+                 value: s.postTitleWeight,
+                 options: [PickOption(value: 0, label: "Style's own"), PickOption(value: 1, label: "Bold"), PickOption(value: 2, label: "Regular")],
+                 set: ctrl.setPostTitleWeight)
         // #234: titles, post text and comments each on top of the app's size.
         b.custom("titleTextScale", title: "Post titles", search: "Post titles text size font bigger smaller") {
             TextScaleRow(label: "Post titles", scale: s.titleTextScale, set: ctrl.setTitleTextScale)
