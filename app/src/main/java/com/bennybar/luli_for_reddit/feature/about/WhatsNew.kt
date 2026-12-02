@@ -55,6 +55,12 @@ class Release(val version: String, val date: String, val highlights: List<String
  */
 val CHANGELOG = listOf(
     Release(
+        "2.0.141", "Dec 2, 2026",
+        listOf(
+            "Communities' ⋯ menu: Settings, and Hide read posts and Dark mode switches, as in Home's menu (#380)",
+        ),
+    ),
+    Release(
         "2.0.140", "Dec 2, 2026",
         listOf(
             "Videos: double-tap the left or right side to skip 10 seconds back or forward; keep tapping to skip more (#379)",
