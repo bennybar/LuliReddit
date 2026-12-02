@@ -66,8 +66,6 @@ import androidx.compose.material.icons.automirrored.rounded.Login
 import androidx.compose.material.icons.automirrored.rounded.Reply
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.Forum
-import androidx.compose.material.icons.outlined.GifBox
-import androidx.compose.material.icons.outlined.Image
 import androidx.compose.material.icons.outlined.MailOutline
 import androidx.compose.material.icons.outlined.AccountCircle
 import androidx.compose.material.icons.outlined.MarkEmailRead
@@ -651,7 +649,7 @@ private fun InboxRow(item: InboxItem, icons: Map<String, String>, me: String, on
             if (media != null) {
                 // A reply that's only a GIF or a picture: its icon and the word, not the link (#313).
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(if (media == InboxMedia.GIF) Icons.Outlined.GifBox else Icons.Outlined.Image, null, Modifier.size(18.dp), tint = cs.onSurfaceVariant)
+                    Icon(media.icon, null, Modifier.size(18.dp), tint = cs.onSurfaceVariant)
                     Spacer(Modifier.width(6.dp))
                     Text(media.label, fontSize = 14.sp, color = cs.onSurfaceVariant)
                 }

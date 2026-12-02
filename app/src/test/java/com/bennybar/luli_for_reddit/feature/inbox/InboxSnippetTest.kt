@@ -37,4 +37,17 @@ class InboxSnippetTest {
         assertEquals("Thanks! See https://example.com/page", plain.text)
         assertEquals(null, plain.media)
     }
+
+    // #377: a collapsed comment's preview, as the screenshot showed it.
+    @Test
+    fun collapsedCommentsReadMediaNotLinks() {
+        val link = InboxSnippet.of("https://preview.redd.it/8nowcqy9gu4i1.jpeg?width=1080&format=pjpg&auto=webp&s=abc")
+        assertEquals(InboxMedia.IMAGE, link.media)
+        assertEquals("Image", link.text)
+        assertEquals(InboxMedia.IMAGE, InboxSnippet.of("![img](434g12u4xw4i1 \"\")").media)
+        assertEquals(InboxMedia.IMAGE, InboxSnippet.of("![img](434g12u4xw4i1 \"A caption\")").media)
+        assertEquals(InboxMedia.VIDEO, InboxSnippet.of("![video](abc123)").media)
+        assertEquals(InboxMedia.VIDEO, InboxSnippet.of("https://v.redd.it/abc123").media)
+        assertEquals("Look Image so cool", InboxSnippet.of("Look\n![img](x1 \"\")\nso cool").text)
+    }
 }

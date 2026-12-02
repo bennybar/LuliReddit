@@ -109,6 +109,8 @@ private let settingsMoves: [String: (section: String, group: Int)] = [
     "Font size": ("Appearance", 2), "Post titles": ("Appearance", 2), "Post text": ("Appearance", 2), "Reset text sizes": ("Appearance", 2),
     // With Comments, so its Preview (a sample thread) shows it (#349).
     "Comments": ("Appearance", 3), "Comment corner roundness": ("Appearance", 3),
+    // A looks setting, so with Comments too (#373).
+    "Profile pictures in comments": ("Appearance", 3),
     "App icon": ("Appearance", 4), "Floating filter chips": ("Appearance", 4),
     "u/ before your name in the side bar": ("Appearance", 4),
     // Navigation: the tabs and side bar, then the top bar.

@@ -224,6 +224,18 @@ final class InboxSnippetTests: XCTestCase {
         XCTAssertEqual(plain.text, "Thanks! See https://example.com/page")
         XCTAssertNil(plain.media)
     }
+
+    // #377: a collapsed comment's preview, as the screenshot showed it.
+    func testCollapsedCommentsReadMediaNotLinks() {
+        let link = InboxSnippet("https://preview.redd.it/8nowcqy9gu4i1.jpeg?width=1080&format=pjpg&auto=webp&s=abc")
+        XCTAssertEqual(link.media, .image)
+        XCTAssertEqual(link.text, "Image")
+        XCTAssertEqual(InboxSnippet("![img](434g12u4xw4i1 \"\")").media, .image)
+        XCTAssertEqual(InboxSnippet("![img](434g12u4xw4i1 \"A caption\")").media, .image)
+        XCTAssertEqual(InboxSnippet("![video](abc123)").media, .video)
+        XCTAssertEqual(InboxSnippet("https://v.redd.it/abc123").media, .video)
+        XCTAssertEqual(InboxSnippet("Look\n![img](x1 \"\")\nso cool").text, "Look Image so cool")
+    }
 }
 
 /// Reddit sends inbox `link_title`s HTML-escaped, sometimes twice.

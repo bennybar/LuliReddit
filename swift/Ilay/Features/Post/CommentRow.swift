@@ -153,10 +153,17 @@ struct CommentRowView: View {
         VStack(alignment: .leading, spacing: 4) {
             header
             if row.collapsed {
-                Text(verbatim: c.body.replacingOccurrences(of: "\n", with: " "))
-                    .font(.footnote.italic())
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
+                // Pictures, GIFs and videos read as their icon and word, not their link (#377), as in the Inbox.
+                let snippet = InboxSnippet(c.body)
+                Group {
+                    if let media = snippet.media {
+                        Label(media.label, systemImage: media.symbol)
+                    } else {
+                        Text(verbatim: snippet.text).lineLimit(1)
+                    }
+                }
+                .font(.footnote.italic())
+                .foregroundStyle(.secondary)
             } else {
                 body(of: c)
                     .contentShape(.rect)
