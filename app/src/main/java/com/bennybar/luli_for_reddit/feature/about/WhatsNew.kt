@@ -55,6 +55,12 @@ class Release(val version: String, val date: String, val highlights: List<String
  */
 val CHANGELOG = listOf(
     Release(
+        "2.0.144", "Dec 2, 2026",
+        listOf(
+            "Comments: a video shows a preview of its first frame, in its own shape, instead of an empty box (#385)",
+        ),
+    ),
+    Release(
         "2.0.143", "Dec 2, 2026",
         listOf(
             "Post page: leaving a community with the ✓ button can be undone, and Settings › Posts & comments › Join button on posts hides it (#383)",
