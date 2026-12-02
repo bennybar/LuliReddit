@@ -31,6 +31,9 @@ import com.bennybar.luli_for_reddit.ui.SearchIcon
 import androidx.compose.material.icons.outlined.PostAdd
 import androidx.compose.material.icons.rounded.FilterList
 import androidx.compose.material.icons.rounded.Tag
+import androidx.compose.material.icons.rounded.Wallpaper
+import androidx.compose.material.icons.rounded.Contrast
+import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.Sell
 import androidx.compose.material.icons.rounded.Explore
 import androidx.compose.material.icons.rounded.AlternateEmail
@@ -774,16 +777,39 @@ fun SettingsList(
             )
         })
         // Light / dark, AMOLED, wallpaper colours, the accent and the palette style (#114):
-        // the Theme & colours page's controls.
+        // the Theme & colours page's controls, each a row of its own like the rest (#375).
         add(Entry("d:sub-colour", null) { previewable("d:sub-colour", "Colour") })
-        add(Entry("x:themeColors", "Theme & colours ${themeSummary(s)} dark light AMOLED black mode different colours in dark mode separate dark theme") {
-            ThemeModeControls()
+        add(Entry("t:Mode", "Theme & colours ${themeSummary(s)} mode dark light system") {
+            InlineChoice(
+                "Mode", null,
+                listOf(Choice(ThemeMode.SYSTEM, "System"), Choice(ThemeMode.LIGHT, "Light"), Choice(ThemeMode.DARK, "Dark")),
+                s.themeMode, onSelect = ctrl::setThemeMode,
+            )
         })
-        // The accent and palette in a card of their own (#375): with "Different colours in
-        // dark mode" it starts with the Light mode / Dark mode switch they belong to.
-        divider("colour-accent")
-        add(Entry("x:themeAccent", "Accent colour color wallpaper dynamic palette style hex monochrome light mode dark mode") {
-            ThemeAccentControls(editingDarkColours)
+        switch("AMOLED black", AMOLED_SUBTITLE, Icons.Rounded.DarkMode, s.amoled, ctrl::setAmoled)
+        switch("Different colours in dark mode", SEPARATE_DARK_SUBTITLE, Icons.Rounded.Contrast, s.separateDarkColors, ctrl::setSeparateDarkColors)
+        val colourTarget = colourTarget(editingDarkColours)
+        // With "Different colours in dark mode", the rows after it set the mode picked here.
+        if (s.separateDarkColors) add(Entry("t:Colours for", "Colours for light mode dark mode") {
+            InlineChoice(
+                "Colours for", null,
+                listOf(Choice(false, "Light mode"), Choice(true, "Dark mode")), colourTarget.editing,
+                subtitle = "The rows below set this mode's colours", onSelect = { editingDarkColours.value = it },
+            )
+        })
+        switch("Wallpaper colours", WALLPAPER_SUBTITLE, Icons.Rounded.Wallpaper, colourTarget.choice.useDynamicColor, colourTarget.setDynamic)
+        if (!colourTarget.choice.useDynamicColor) add(Entry("x:themeAccent", "Accent colour color custom hex") {
+            Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp)) {
+                Text(colourTarget.accentHeading, style = MaterialTheme.typography.bodyLarge)
+                Spacer(Modifier.height(10.dp))
+                ThemeAccentSwatches(editingDarkColours)
+            }
+        })
+        add(Entry("x:themePalette", "Palette style tonal spot vibrant expressive fruit salad rainbow neutral monochrome") {
+            Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 12.dp)) {
+                Text(colourTarget.paletteHeading, style = MaterialTheme.typography.bodyLarge)
+                ThemePaletteRow(editingDarkColours)
+            }
         })
         add(Entry("d:sub-text", null) { previewable("d:sub-text", "Text") })
         add(Entry("t:App font", "App font ${s.appFont.label} ${AppFont.entries.joinToString(" ") { it.label }}") {
