@@ -573,8 +573,9 @@ fun PostDetailScreen(subreddit: String, postId: String, focusCommentId: String?)
                         Button(onClick = vm::refresh) { Text("Retry") }
                     }
                 }
-                // Paint the post we already have (from the feed) while comments load.
-                else -> LazyColumn(Modifier.fillMaxSize()) {
+                // Paint the post we already have (from the feed) while comments load. The thread's
+                // list state: reading down the post meanwhile isn't thrown back to the top (#388).
+                else -> LazyColumn(Modifier.fillMaxSize(), state = listState) {
                     if (initialPost != null) item(key = "header") { PostHeader(initialPost, fresh = false) }
                     item(key = "loading") {
                         Box(Modifier.fillMaxWidth().padding(40.dp), contentAlignment = Alignment.Center) { Loading() }
