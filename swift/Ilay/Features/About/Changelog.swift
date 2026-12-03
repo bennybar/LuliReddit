@@ -12,6 +12,9 @@ struct Release: Identifiable {
 /// 2.0 (the native app, with Reddit Home). Add the new release at the top
 /// with every release.
 let CHANGELOG = [
+    Release(version: "2.0.146", date: "Dec 3, 2026", highlights: [
+        "Mini cards: Settings › Appearance › Thumbnail on the left puts the picture before the title, with smaller buttons (#389)",
+    ]),
     Release(version: "2.0.144", date: "Dec 2, 2026", highlights: [
         "Comments: a video shows a preview of its first frame, in its own shape, instead of an empty box (#385)",
     ]),

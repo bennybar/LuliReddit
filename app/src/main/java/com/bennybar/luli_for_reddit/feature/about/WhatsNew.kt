@@ -55,6 +55,12 @@ class Release(val version: String, val date: String, val highlights: List<String
  */
 val CHANGELOG = listOf(
     Release(
+        "2.0.146", "Dec 3, 2026",
+        listOf(
+            "Mini cards: Settings › Appearance › Thumbnail on the left puts the picture before the title, with smaller buttons (#389)",
+        ),
+    ),
+    Release(
         "2.0.145", "Dec 3, 2026",
         listOf(
             "Post page: reading down a post while its comments load no longer jumps back to the top when they arrive (#388)",
