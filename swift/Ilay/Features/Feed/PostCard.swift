@@ -94,33 +94,22 @@ private struct MiniCard: View {
     let a: PostActions
 
     var body: some View {
+        // Settings › Thumbnail on the left (#389): the picture leads, the buttons slim down.
+        let left = row.config.miniThumbLeft
         VStack(alignment: .leading, spacing: 0) {
             CardHeader(row: row, a: a)
             HStack(alignment: .top, spacing: 12) {
+                if left { thumb }
                 VStack(alignment: .leading, spacing: 0) {
                     CardTitle(row: row, font: .subheadline.weight(.semibold), lines: 3)
                     TextBelowTitle(row: row)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
-                if case let .thumbnail(url, pixels, symbol, play) = row.media {
-                    // The thumbnail opens the media full screen, as tapping media does on the
-                    // other layouts (a link opens the link); the rest of the card opens the
-                    // post (#104). Blurred (NSFW/spoiler) ones keep opening the post, so a
-                    // tap never shows them uncovered.
-                    if row.blur {
-                        Thumbnail(url: url, pixels: pixels, symbol: symbol, play: play, radius: row.config.corner(12))
-                    } else {
-                        Button(action: a.openMedia) {
-                            Thumbnail(url: url, pixels: pixels, symbol: symbol, play: play, radius: row.config.corner(12)).zoomSource()
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityLabel("Open media")
-                    }
-                }
+                if !left { thumb }
             }
             .padding(.top, 8)
             .padding(.trailing, 8)
-            ActionsRow(row: row, a: a).padding(.top, 2)
+            ActionsRow(row: row, a: a, slim: left).padding(.top, 2)
         }
         .padding(.leading, row.config.contentInset)
         .padding(.trailing, 6)
@@ -128,6 +117,24 @@ private struct MiniCard: View {
         .padding(.bottom, 2)
         .background { CardVoteGlow(post: row.post, radius: 0, fadeTop: true) }
         .overlay { ReadVeil(row: row) }
+    }
+
+    @ViewBuilder private var thumb: some View {
+        if case let .thumbnail(url, pixels, symbol, play) = row.media {
+            // The thumbnail opens the media full screen, as tapping media does on the
+            // other layouts (a link opens the link); the rest of the card opens the
+            // post (#104). Blurred (NSFW/spoiler) ones keep opening the post, so a
+            // tap never shows them uncovered.
+            if row.blur {
+                Thumbnail(url: url, pixels: pixels, symbol: symbol, play: play, radius: row.config.corner(12))
+            } else {
+                Button(action: a.openMedia) {
+                    Thumbnail(url: url, pixels: pixels, symbol: symbol, play: play, radius: row.config.corner(12)).zoomSource()
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Open media")
+            }
+        }
     }
 }
 
@@ -1091,12 +1098,14 @@ private struct MediaPill: View {
 struct VoteCluster: View {
     let post: Post
     let a: PostActions
+    var slim = false
 
     @Environment(\.colorScheme) private var scheme
 
-    init(post: Post, a: PostActions) {
+    init(post: Post, a: PostActions, slim: Bool = false) {
         self.post = post
         self.a = a
+        self.slim = slim
     }
 
     var body: some View {
@@ -1105,13 +1114,13 @@ struct VoteCluster: View {
         let up = o.likes == true
         let down = o.likes == false
         HStack(spacing: 0) {
-            SymbolButton(on: up, onSymbol: "arrowshape.up.fill", offSymbol: "arrowshape.up", onColor: votes.up, label: "Upvote", bounces: false) { a.vote(1) }
+            SymbolButton(on: up, onSymbol: "arrowshape.up.fill", offSymbol: "arrowshape.up", onColor: votes.up, label: "Upvote", bounces: false, slim: slim) { a.vote(1) }
             Text(compactNumber(o.score))
-                .font(.subheadline.weight(.semibold).monospacedDigit())
+                .font((slim ? Font.footnote : .subheadline).weight(.semibold).monospacedDigit())
                 .foregroundStyle(up ? votes.up : down ? votes.down : .secondary)
                 .lineLimit(1)
                 .fixedSize()
-            SymbolButton(on: down, onSymbol: "arrowshape.down.fill", offSymbol: "arrowshape.down", onColor: votes.down, label: "Downvote", bounces: false) { a.vote(-1) }
+            SymbolButton(on: down, onSymbol: "arrowshape.down.fill", offSymbol: "arrowshape.down", onColor: votes.down, label: "Downvote", bounces: false, slim: slim) { a.vote(-1) }
         }
     }
 }
@@ -1127,6 +1136,8 @@ private struct SymbolButton: View {
     let label: String
     /// Votes don't pop (#141).
     var bounces = true
+    /// Mini cards' slimmer row (#389).
+    var slim = false
     let action: () -> Void
 
     @State private var taps = 0
@@ -1137,10 +1148,10 @@ private struct SymbolButton: View {
             action()
         } label: {
             Image(systemName: on ? onSymbol : offSymbol)
-                .font(.system(size: 17, weight: .regular))
+                .font(.system(size: slim ? 14 : 17, weight: .regular))
                 .foregroundStyle(on ? onColor.map(AnyShapeStyle.init) ?? AnyShapeStyle(.tint) : AnyShapeStyle(.secondary))
                 .symbolEffect(.bounce, value: bounces ? taps : 0)
-                .frame(width: 40, height: 36)
+                .frame(width: slim ? 32 : 40, height: slim ? 30 : 36)
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -1153,17 +1164,18 @@ private struct SymbolButton: View {
 private struct CommentsButton: View {
     let post: Post
     let a: PostActions
+    var slim = false
 
     var body: some View {
         Button(action: a.openDetail) {
-            HStack(spacing: 5) {
+            HStack(spacing: slim ? 4 : 5) {
                 Image(systemName: "bubble.right")
                 Text(compactNumber(app.postOverrides.effective(post).numComments)).monospacedDigit().lineLimit(1).fixedSize()
             }
-            .font(.subheadline)
+            .font(slim ? .footnote : .subheadline)
             .foregroundStyle(.secondary)
-            .frame(height: 36)
-            .padding(.horizontal, 8)
+            .frame(height: slim ? 30 : 36)
+            .padding(.horizontal, slim ? 6 : 8)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -1174,18 +1186,21 @@ private struct CommentsButton: View {
 private struct ActionsRow: View {
     let row: PostRow
     let a: PostActions
+    /// Mini cards with the thumbnail on the left (#389): smaller buttons.
+    var slim = false
 
     var body: some View {
         HStack(spacing: 0) {
-            VoteCluster(post: row.post, a: a).padding(.leading, -10)
-            CommentsButton(post: row.post, a: a)
+            VoteCluster(post: row.post, a: a, slim: slim).padding(.leading, slim ? -6 : -10)
+            CommentsButton(post: row.post, a: a, slim: slim)
             Spacer(minLength: 0)
-            ReadToggle(post: row.post, a: a)
-            SaveButton(post: row.post, a: a)
+            ReadToggle(post: row.post, a: a, slim: slim)
+            SaveButton(post: row.post, a: a, slim: slim)
             Button(action: a.more) {
                 Image(systemName: "ellipsis")
+                    .font(slim ? .footnote : .body)
                     .foregroundStyle(.secondary)
-                    .frame(width: 40, height: 36)
+                    .frame(width: slim ? 32 : 40, height: slim ? 30 : 36)
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
@@ -1199,10 +1214,11 @@ private struct ActionsRow: View {
 private struct ReadToggle: View {
     let post: Post
     let a: PostActions
+    var slim = false
 
     var body: some View {
         let seen = app.history.contains(post.id)
-        SymbolButton(on: seen, onSymbol: "checkmark.circle.fill", offSymbol: "checkmark.circle", label: seen ? "Mark as unread" : "Mark as read") {
+        SymbolButton(on: seen, onSymbol: "checkmark.circle.fill", offSymbol: "checkmark.circle", label: seen ? "Mark as unread" : "Mark as read", slim: slim) {
             a.toggleRead(seen: seen)
         }
     }
@@ -1211,11 +1227,12 @@ private struct ReadToggle: View {
 private struct SaveButton: View {
     let post: Post
     let a: PostActions
+    var slim = false
 
     var body: some View {
         let saved = app.postOverrides.effective(post).saved
         // No pop: it looked out of place (#244).
-        SymbolButton(on: saved, onSymbol: "bookmark.fill", offSymbol: "bookmark", label: saved ? "Unsave" : "Save", bounces: false) {
+        SymbolButton(on: saved, onSymbol: "bookmark.fill", offSymbol: "bookmark", label: saved ? "Unsave" : "Save", bounces: false, slim: slim) {
             a.toggleSave()
         }
     }

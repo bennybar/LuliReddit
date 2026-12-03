@@ -186,6 +186,10 @@ struct SettingsCatalog {
         b.section("Feed")
         // Picked on Appearance's page, under its preview (these three move there).
         b.choice("Post display", value: s.postDisplay, options: PostDisplay.allCases.map { PickOption(value: $0, label: $0.label, icon: $0.icon) }, set: ctrl.setPostDisplay)
+        // Mini cards only (#389): the thumbnail leads, and the buttons slim down, as in Sync.
+        if s.postDisplay == .mini {
+            b.toggle("Thumbnail on the left", "Mini cards: the picture before the title, and smaller buttons", s.miniThumbLeft, set: ctrl.setMiniThumbLeft)
+        }
         // How round posts' cards and media are (#283).
         b.choice("Corner roundness", value: s.cornerRoundness,
                  options: CornerRoundness.allCases.map { PickOption(value: $0, label: $0.label) },

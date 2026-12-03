@@ -135,6 +135,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.unit.TextUnit
 import coil3.compose.SubcomposeAsyncImage
 import coil3.compose.AsyncImage
 import com.bennybar.luli_for_reddit.app
@@ -594,7 +595,13 @@ private fun MiniCard(p: Post, a: PostActions, s: Settings, dim: Modifier, glow: 
         Column(Modifier.padding(start = 14.dp, top = 12.dp, end = 6.dp, bottom = 4.dp)) {
             Header(p, a, s)
             Spacer(Modifier.height(8.dp))
+            // Settings › Thumbnail on the left (#389): the picture leads, the buttons slim down.
+            val left = s.miniThumbLeft && p.type != PostType.SELF
             Row {
+                if (left) {
+                    Thumb(p, a, s, 72.dp)
+                    Spacer(Modifier.width(12.dp))
+                }
                 Column(Modifier.weight(1f)) {
                     ScaledText(TextKind.TITLE) { Text(
                         p.title,
@@ -610,12 +617,12 @@ private fun MiniCard(p: Post, a: PostActions, s: Settings, dim: Modifier, glow: 
                     CrosspostLine(p)
                     ReminderLine(p)
                 }
-                if (p.type != PostType.SELF) {
+                if (p.type != PostType.SELF && !s.miniThumbLeft) {
                     Spacer(Modifier.width(12.dp))
                     Thumb(p, a, s, 88.dp)
                 }
             }
-            ActionsRow(p, a)
+            if (s.miniThumbLeft) SlimActionsRow(p, a) else ActionsRow(p, a)
         }
     }
 }
@@ -1099,6 +1106,35 @@ private fun ActionsRow(p: Post, a: PostActions) {
     }
 }
 
+/** Mini cards with the thumbnail on the left (#389): [ActionsRow] in smaller buttons. */
+@Composable
+private fun SlimActionsRow(p: Post, a: PostActions) {
+    val cs = MaterialTheme.colorScheme
+    val live = rememberCalmLive(p)
+    val seen by rememberSeen(p.id)
+    Row(Modifier.padding(top = 6.dp, bottom = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+        VotePill(live.score, live.likes, onUp = { a.vote(1) }, onDown = { a.vote(-1) }, slim = true)
+        Spacer(Modifier.width(6.dp))
+        CountChip(Icons.Outlined.ModeComment, compactNumber(live.numComments), onClick = a::openDetail, slim = true)
+        Spacer(Modifier.weight(1f))
+        CalmGhost(
+            if (seen) Icons.Rounded.CheckCircle else Icons.Rounded.CheckCircleOutline,
+            if (seen) "Mark as unread" else "Mark as read",
+            if (seen) cs.primary else cs.onSurfaceVariant,
+            { a.toggleRead(seen) },
+            size = 34.dp, iconSize = 18.dp,
+        )
+        CalmGhost(
+            if (live.saved) Icons.Rounded.Bookmark else Icons.Rounded.BookmarkBorder,
+            if (live.saved) "Unsave" else "Save",
+            if (live.saved) cs.primary else cs.onSurfaceVariant,
+            a::toggleSave,
+            size = 34.dp, iconSize = 18.dp,
+        )
+        CalmGhost(Icons.Rounded.MoreVert, "More", cs.onSurfaceVariant, a::more, size = 34.dp, iconSize = 18.dp)
+    }
+}
+
 /**
  * "Read" toggle shown on every post card (left of Save). Marks the post as
  * read/unread in local history; read posts get a filled, accent check.
@@ -1118,7 +1154,7 @@ private fun ReadToggle(p: Post, a: PostActions) {
 
 /** Bloom "split" votes: a soft pill holding up / count / down. */
 @Composable
-fun VotePill(score: Int, likes: Boolean?, onUp: () -> Unit, onDown: () -> Unit, modifier: Modifier = Modifier) {
+fun VotePill(score: Int, likes: Boolean?, onUp: () -> Unit, onDown: () -> Unit, modifier: Modifier = Modifier, slim: Boolean = false) {
     val cs = MaterialTheme.colorScheme
     val votes = LocalVoteColors.current
     val up = likes == true
@@ -1130,27 +1166,27 @@ fun VotePill(score: Int, likes: Boolean?, onUp: () -> Unit, onDown: () -> Unit, 
         modifier.background(cs.surfaceContainerHigh, pressMorphShape(press, 20.dp)),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        MiniButton(Icons.Rounded.ArrowUpward, if (up) votes.up else cs.onSurfaceVariant, "Upvote", onUp, on = up, interaction = press)
-        Text(compactNumber(score), fontWeight = FontWeight.Bold, color = countColor)
-        MiniButton(Icons.Rounded.ArrowDownward, if (down) votes.down else cs.onSurfaceVariant, "Downvote", onDown, on = down, interaction = press)
+        MiniButton(Icons.Rounded.ArrowUpward, if (up) votes.up else cs.onSurfaceVariant, "Upvote", onUp, on = up, interaction = press, slim = slim)
+        Text(compactNumber(score), fontWeight = FontWeight.Bold, color = countColor, fontSize = if (slim) 13.sp else TextUnit.Unspecified)
+        MiniButton(Icons.Rounded.ArrowDownward, if (down) votes.down else cs.onSurfaceVariant, "Downvote", onDown, on = down, interaction = press, slim = slim)
     }
 }
 
 @Composable
-private fun MiniButton(icon: ImageVector, tint: Color, label: String, onClick: () -> Unit, on: Boolean = false, interaction: MutableInteractionSource) {
+private fun MiniButton(icon: ImageVector, tint: Color, label: String, onClick: () -> Unit, on: Boolean = false, interaction: MutableInteractionSource, slim: Boolean = false) {
     // Flutter's VisualDensity.compact IconButton: a 40dp target, 20dp icon.
     // A toggle for screen readers ("Upvote, on").
     Box(
         Modifier
-            .size(40.dp)
+            .size(if (slim) 32.dp else 40.dp)
             .clip(CircleShape)
             .toggleable(value = on, interactionSource = interaction, indication = ripple(), role = Role.Switch) { onClick() },
         contentAlignment = Alignment.Center,
-    ) { Icon(icon, label, Modifier.size(20.dp), tint = tint) }
+    ) { Icon(icon, label, Modifier.size(if (slim) 17.dp else 20.dp), tint = tint) }
 }
 
 @Composable
-private fun CountChip(icon: ImageVector, label: String, onClick: () -> Unit) {
+private fun CountChip(icon: ImageVector, label: String, onClick: () -> Unit, slim: Boolean = false) {
     val cs = MaterialTheme.colorScheme
     val press = remember { MutableInteractionSource() }
     Row(
@@ -1158,12 +1194,12 @@ private fun CountChip(icon: ImageVector, label: String, onClick: () -> Unit) {
             .clip(pressMorphShape(press, 20.dp))
             .background(cs.surfaceContainerHighest)
             .clickable(interactionSource = press, indication = ripple(), onClick = onClick)
-            .padding(horizontal = 12.dp, vertical = 8.dp),
+            .padding(horizontal = if (slim) 10.dp else 12.dp, vertical = if (slim) 7.dp else 8.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        horizontalArrangement = Arrangement.spacedBy(if (slim) 5.dp else 6.dp),
     ) {
-        Icon(icon, null, Modifier.size(18.dp), tint = cs.onSurfaceVariant)
-        Text(label, color = cs.onSurfaceVariant)
+        Icon(icon, null, Modifier.size(if (slim) 16.dp else 18.dp), tint = cs.onSurfaceVariant)
+        Text(label, color = cs.onSurfaceVariant, fontSize = if (slim) 13.sp else TextUnit.Unspecified)
     }
 }
 

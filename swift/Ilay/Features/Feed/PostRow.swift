@@ -32,6 +32,8 @@ struct FeedRowConfig: Equatable {
     var postTextLines = 0
     /// Settings › Post titles (#378): 0 the layout's own weight, 1 bold, 2 regular.
     var postTitleWeight = 0
+    /// Settings › Thumbnail on the left (#389): Mini cards lead with the picture, in slimmer buttons.
+    var miniThumbLeft = false
 
     /// Default and Mini are plain rows with hairlines; the others are cards on a grouped page.
     var isCarded: Bool { display != .large && display != .mini }
@@ -80,7 +82,8 @@ struct FeedRowConfig: Equatable {
             width: width ?? screen?.bounds.width ?? 402,
             scale: screen?.scale ?? 3,
             postTextLines: s.postTextLines,
-            postTitleWeight: s.postTitleWeight
+            postTitleWeight: s.postTitleWeight,
+            miniThumbLeft: s.miniThumbLeft
         )
     }
 }

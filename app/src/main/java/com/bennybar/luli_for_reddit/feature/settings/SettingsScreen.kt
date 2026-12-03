@@ -99,6 +99,7 @@ import androidx.compose.material.icons.rounded.DoNotDisturbOn
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.ExitToApp
 import androidx.compose.material.icons.automirrored.rounded.Sort
+import androidx.compose.material.icons.automirrored.rounded.ViewList
 import androidx.compose.material.icons.outlined.BookmarkBorder
 import androidx.compose.material.icons.outlined.FilterAlt
 import androidx.compose.material.icons.outlined.Forum
@@ -734,6 +735,11 @@ fun SettingsList(
         add(Entry("t:Post display", "Post display ${s.postDisplay.label} layout cards compact calm mini classic default") {
             InlineChoice("Post layout", null, PostDisplay.entries.map { Choice(it, it.label, it.icon) }, s.postDisplay, onSelect = ctrl::setPostDisplay)
         })
+        // Mini cards only (#389): the thumbnail leads, and the buttons slim down, as in Sync.
+        if (s.postDisplay == PostDisplay.MINI) switch(
+            "Thumbnail on the left", "Mini cards: the picture before the title, and smaller buttons",
+            Icons.AutoMirrored.Rounded.ViewList, s.miniThumbLeft, ctrl::setMiniThumbLeft,
+        )
         // How round posts' cards and media are (#283).
         add(Entry("t:Corner roundness", "Corner roundness ${s.cornerRoundness.label} round medium small square corners") {
             InlineChoice("Corner roundness", null, CornerRoundness.entries.map { Choice(it, it.label) }, s.cornerRoundness, onSelect = ctrl::setCornerRoundness)

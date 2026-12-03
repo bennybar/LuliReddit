@@ -57,6 +57,7 @@ class SettingsStore(private val p: Prefs) {
             postAvatars = b("postAvatars", d.postAvatars),
             subredditPrefix = b("subredditPrefix", d.subredditPrefix),
             postJoinButton = b("postJoinButton", d.postJoinButton),
+            miniThumbLeft = b("miniThumbLeft", d.miniThumbLeft),
             sideBarUserPrefix = b("sideBarUserPrefix", d.sideBarUserPrefix),
             markReadOnScroll = b("markReadOnScroll", d.markReadOnScroll),
             swipePostStart = SwipeAction.parse(p.getString("swipePostStart"), SwipeAction.UPVOTE),
@@ -318,6 +319,7 @@ class SettingsStore(private val p: Prefs) {
     fun setPostFlairs(v: Boolean) { p.setBool("postFlairs", v); set { it.copy(postFlairs = v) } }
     fun setPostAvatars(v: Boolean) { p.setBool("postAvatars", v); set { it.copy(postAvatars = v) } }
     fun setPostJoinButton(v: Boolean) { p.setBool("postJoinButton", v); set { it.copy(postJoinButton = v) } }
+    fun setMiniThumbLeft(v: Boolean) { p.setBool("miniThumbLeft", v); set { it.copy(miniThumbLeft = v) } }
     fun setSubredditPrefix(v: Boolean) { p.setBool("subredditPrefix", v); set { it.copy(subredditPrefix = v) } }
     fun setSideBarUserPrefix(v: Boolean) { p.setBool("sideBarUserPrefix", v); set { it.copy(sideBarUserPrefix = v) } }
     fun setMarkReadOnScroll(v: Boolean) { p.setBool("markReadOnScroll", v); set { it.copy(markReadOnScroll = v) } }

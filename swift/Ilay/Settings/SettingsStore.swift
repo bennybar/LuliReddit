@@ -48,6 +48,7 @@ final class SettingsStore {
         s.postFlairs = b("postFlairs", s.postFlairs)
         s.subredditPrefix = b("subredditPrefix", s.subredditPrefix)
         s.postJoinButton = b("postJoinButton", s.postJoinButton)
+        s.miniThumbLeft = b("miniThumbLeft", s.miniThumbLeft)
         s.postAvatars = b("postAvatars", s.postAvatars)
         s.sideBarUserPrefix = b("sideBarUserPrefix", s.sideBarUserPrefix)
         s.markReadOnScroll = b("markReadOnScroll", s.markReadOnScroll)
@@ -294,6 +295,7 @@ final class SettingsStore {
     func setSubredditIconsHidden(_ v: Bool) { p.setBool("subredditIconsHidden", v); set { $0.subredditIconsHidden = v } }
     func setPostFlairs(_ v: Bool) { p.setBool("postFlairs", v); set { $0.postFlairs = v } }
     func setPostJoinButton(_ v: Bool) { p.setBool("postJoinButton", v); set { $0.postJoinButton = v } }
+    func setMiniThumbLeft(_ v: Bool) { p.setBool("miniThumbLeft", v); set { $0.miniThumbLeft = v } }
     func setSubredditPrefix(_ v: Bool) { p.setBool("subredditPrefix", v); set { $0.subredditPrefix = v } }
     func setPostAvatars(_ v: Bool) { p.setBool("postAvatars", v); set { $0.postAvatars = v } }
     func setSideBarUserPrefix(_ v: Bool) { p.setBool("sideBarUserPrefix", v); set { $0.sideBarUserPrefix = v } }
