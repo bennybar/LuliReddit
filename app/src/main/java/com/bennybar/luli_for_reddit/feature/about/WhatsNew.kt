@@ -55,6 +55,14 @@ class Release(val version: String, val date: String, val highlights: List<String
  */
 val CHANGELOG = listOf(
     Release(
+        "2.0.147", "Dec 6, 2026",
+        listOf(
+            "Feed previews no longer show \"&#x200B;\" on some posts (#390)",
+            "Settings: a pressed row rounds its corners, like the rest of Material 3 Expressive (#392)",
+            "Coming back to Ilay, the feed's reload tries again if the network isn't ready yet (#393)",
+        ),
+    ),
+    Release(
         "2.0.146", "Dec 3, 2026",
         listOf(
             "Mini cards: Settings › Appearance › Thumbnail on the left puts the picture before the title, with smaller buttons (#389)",

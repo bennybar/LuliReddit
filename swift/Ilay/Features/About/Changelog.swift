@@ -12,6 +12,10 @@ struct Release: Identifiable {
 /// 2.0 (the native app, with Reddit Home). Add the new release at the top
 /// with every release.
 let CHANGELOG = [
+    Release(version: "2.0.147", date: "Dec 6, 2026", highlights: [
+        "Feed previews no longer show \"&#x200B;\" on some posts (#390)",
+        "Coming back to Ilay, the feed's reload tries again if the network isn't ready yet (#393)",
+    ]),
     Release(version: "2.0.146", date: "Dec 3, 2026", highlights: [
         "Mini cards: Settings › Appearance › Thumbnail on the left puts the picture before the title, with smaller buttons (#389)",
     ]),
