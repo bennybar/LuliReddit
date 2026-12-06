@@ -1,8 +1,14 @@
 package com.bennybar.luli_for_reddit.feature.home
 
-import com.bennybar.luli_for_reddit.settings.ThemeMode
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import com.bennybar.luli_for_reddit.ui.pressMorphCorner
+import com.bennybar.luli_for_reddit.ui.watchPress
+import com.bennybar.luli_for_reddit.feature.feed.pressedPanelShape
+import com.bennybar.luli_for_reddit.feature.feed.PanelThemeChoice
+import com.bennybar.luli_for_reddit.feature.feed.PanelCorners
 import com.bennybar.luli_for_reddit.feature.feed.PanelSwitch
-import com.bennybar.luli_for_reddit.feature.feed.showingDark
 import androidx.compose.runtime.mutableStateOf
 import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.key
@@ -247,7 +253,7 @@ internal fun FrontpageTab(selected: Boolean) {
             floatingChipsY = if (!settings.floatingChips) null else bar::chipsY,
             onFloatingChipsHeight = { bar.chipsHeight = it },
         ) }
-        if (expandable) HidingTopBar(bar, Modifier.statusBarsPadding()) {
+        if (expandable) HidingTopBar(bar, Modifier.statusBarsPadding(), fade = !settings.floatingChips) {
             CollapsingTitleBar(
                 collapsing,
                 title,
@@ -263,7 +269,7 @@ internal fun FrontpageTab(selected: Boolean) {
                 }
             }
         } else {
-            HidingTopBar(bar, Modifier.statusBarsPadding()) { actionRow() }
+            HidingTopBar(bar, Modifier.statusBarsPadding(), fade = !settings.floatingChips) { actionRow() }
         }
         FeedFab(
             // The Full bar's own New post button already does it: not two of them.
@@ -495,7 +501,6 @@ private fun ToolbarPanel(
     // The panel's rows: Your profile needs an account, and two half-width buttons
     // next to each other share a row (New post / Settings, Your profile / Settings).
     val signedIn = app.session.session?.anonymous == false
-    val dark = showingDark(settings.themeMode)
     val rows = mutableListOf<MutableList<TopBarMenuItem>>()
     for (e in settings.topBarMenu(if (compact) TopBarMode.FULL else TopBarMode.EXPANDABLE)) {
         if (!e.shown || (e.item == TopBarMenuItem.PROFILE && !signedIn) || (e.item == TopBarMenuItem.BROWSE_MEDIA && onBrowseMedia == null)) continue
@@ -508,7 +513,7 @@ private fun ToolbarPanel(
                 // The first and last rows round off the panel's outer corners.
                 val top = if (r == 0) PanelOuter else PanelInner
                 val bottom = if (r == rows.lastIndex) PanelOuter else PanelInner
-                fun shape(j: Int) = RoundedCornerShape(
+                fun corners(j: Int) = PanelCorners(
                     topStart = if (j == 0) top else PanelInner,
                     topEnd = if (j == row.lastIndex) top else PanelInner,
                     bottomStart = if (j == 0) bottom else PanelInner,
@@ -522,14 +527,17 @@ private fun ToolbarPanel(
                                 TopBarMenuItem.NEW_POST -> onNewPost
                                 else -> onSettings
                             }
-                            PanelButton(item.icon, item.label, Modifier.weight(1f), onClick, shape(j))
+                            PanelButton(item.icon, item.label, Modifier.weight(1f), onClick, corners(j))
                         }
                     }
                 } else when (row[0]) {
-                    TopBarMenuItem.SEARCH -> Row(
+                    TopBarMenuItem.SEARCH -> {
+                        val press = remember { MutableInteractionSource() }
+                        Row(
                         Modifier
                             .fillMaxWidth()
-                            .clip(shape(0))
+                            .watchPress(press)
+                            .clip(pressedPanelShape(press, corners(0)))
                             .background(seg)
                             .clickable(onClick = onSearch)
                             .padding(start = 16.dp, end = 8.dp)
@@ -541,13 +549,14 @@ private fun ToolbarPanel(
                         Text("Search Reddit", Modifier.weight(1f), color = cs.onSurfaceVariant, maxLines = 1, fontSize = 16.sp)
                         ProfileAvatar(username, 44.dp, onProfile)
                     }
+                    }
                     // The feed's images and videos, full screen, one after another (#103).
                     TopBarMenuItem.BROWSE_MEDIA ->
-                        PanelButton(Icons.Outlined.VideoLibrary, "Browse media", Modifier.fillMaxWidth(), onBrowseMedia ?: {}, shape(0))
+                        PanelButton(Icons.Outlined.VideoLibrary, "Browse media", Modifier.fillMaxWidth(), onBrowseMedia ?: {}, corners(0))
                     TopBarMenuItem.LAYOUT -> Column(
                         Modifier
                             .fillMaxWidth()
-                            .background(seg, shape(0))
+                            .background(seg, corners(0).shape())
                             .padding(start = 8.dp, end = 8.dp, bottom = 8.dp),
                     ) {
                         Text(
@@ -568,26 +577,31 @@ private fun ToolbarPanel(
                                 val lastRow = r == layoutRows.lastIndex
                                 val outer = 20.dp
                                 val on = d == settings.postDisplay
+                                // The pick morphs into a pill in the side bar's selected colour (#399), as
+                                // the menus' picks do; pressed, a layout's inner corners round out.
+                                val press = remember { MutableInteractionSource() }
+                                val inner = pressMorphCorner(press, rest = PanelInner, pressed = outer)
+                                val pill = 28.dp
+                                fun corner(edge: Boolean) = if (on) pill else if (edge) outer else inner
+                                val ts by animateDpAsState(corner(firstRow && i == 0), label = "layoutTs")
+                                val te by animateDpAsState(corner(firstRow && i == all.lastIndex), label = "layoutTe")
+                                val bs by animateDpAsState(corner(lastRow && i == 0), label = "layoutBs")
+                                val be by animateDpAsState(corner(lastRow && i == all.lastIndex), label = "layoutBe")
+                                val bg by animateColorAsState(if (on) cs.secondaryContainer else cs.surfaceContainerHighest, label = "layoutBg")
                                 Column(
                                     Modifier
                                         .weight(1f)
                                         .height(76.dp)
-                                        .clip(
-                                            RoundedCornerShape(
-                                                topStart = if (firstRow && i == 0) outer else PanelInner,
-                                                topEnd = if (firstRow && i == all.lastIndex) outer else PanelInner,
-                                                bottomStart = if (lastRow && i == 0) outer else PanelInner,
-                                                bottomEnd = if (lastRow && i == all.lastIndex) outer else PanelInner,
-                                            ),
-                                        )
-                                        .background(if (on) cs.primary else cs.surfaceContainerHighest)
+                                        .watchPress(press)
+                                        .clip(RoundedCornerShape(topStart = ts, topEnd = te, bottomEnd = be, bottomStart = bs))
+                                        .background(bg)
                                         // Pick-one for screen readers: "Calm, selected".
                                         .selectable(selected = on, role = Role.RadioButton) { app.settings.setPostDisplay(d) }
                                         .padding(horizontal = 2.dp),
                                     horizontalAlignment = Alignment.CenterHorizontally,
                                     verticalArrangement = Arrangement.Center,
                                 ) {
-                                    val fg = if (on) cs.onPrimary else cs.onSurface
+                                    val fg = if (on) cs.onSecondaryContainer else cs.onSurface
                                     Icon(d.icon, null, Modifier.size(22.dp), tint = fg)
                                     Spacer(Modifier.height(6.dp))
                                     Text(d.label, fontSize = 11.sp, fontWeight = FontWeight.Medium, color = fg, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -597,12 +611,11 @@ private fun ToolbarPanel(
                         } }
                     }
                     TopBarMenuItem.AUTOPLAY ->
-                        PanelSwitch(row[0].icon, row[0].label, settings.autoplayMedia, shape(0)) { app.settings.setAutoplayMedia(it) }
-                    // Light or dark, from what's showing now (System flips to the other one) (#370).
-                    TopBarMenuItem.DARK_MODE ->
-                        PanelSwitch(row[0].icon, row[0].label, dark, shape(0)) { app.settings.setThemeMode(if (it) ThemeMode.DARK else ThemeMode.LIGHT) }
+                        PanelSwitch(row[0].icon, row[0].label, settings.autoplayMedia, corners(0)) { app.settings.setAutoplayMedia(it) }
+                    // System, Light or Dark (#370, #399).
+                    TopBarMenuItem.DARK_MODE -> PanelThemeChoice(settings.themeMode, corners(0))
                     TopBarMenuItem.HIDE_READ ->
-                        PanelSwitch(row[0].icon, row[0].label, settings.hideReadPosts, shape(0)) { app.settings.setHideReadPosts(it) }
+                        PanelSwitch(row[0].icon, row[0].label, settings.hideReadPosts, corners(0)) { app.settings.setHideReadPosts(it) }
                     else -> {}
                 }
             }

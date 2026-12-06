@@ -61,7 +61,7 @@ fun MultiredditScreen(username: String, name: String) {
             floatingChipsY = if (!settings.floatingChips) null else bar::chipsY,
             onFloatingChipsHeight = { bar.chipsHeight = it },
         )
-        HidingTopBar(bar) {
+        HidingTopBar(bar, fade = !settings.floatingChips) {
             BloomTopBar(
                 name,
                 // Manage (or Copy), and the rest in the ⋯ menu, so the feed's name has room (#112).
@@ -90,8 +90,8 @@ fun MultiredditScreen(username: String, name: String) {
                         showBarMenu(
                             listOf(
                                 MenuAction(Icons.Outlined.VideoLibrary, "Browse media") { openMediaBrowser(nav, feedKey, listState) },
-                                MenuAction(Icons.Outlined.Share, "Share link") { nav.share("https://www.reddit.com/user/$username/m/$name/") },
-                                MenuAction(Icons.Outlined.Settings, "Settings") { nav.push(Route.Settings) },
+                                MenuAction(Icons.Outlined.Share, "Share link", half = true) { nav.share("https://www.reddit.com/user/$username/m/$name/") },
+                                MenuAction(Icons.Outlined.Settings, "Settings", half = true) { nav.push(Route.Settings) },
                             ),
                             quickSwitches = true,
                         )

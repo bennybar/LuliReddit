@@ -1,5 +1,6 @@
 package com.bennybar.luli_for_reddit.feature.feed
 
+import com.bennybar.luli_for_reddit.ui.groupRowClip
 import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.animation.AnimatedContent
@@ -240,13 +241,13 @@ fun SubredditScreen(name: String) {
     val openMenu = {
         showBarMenu(
             listOfNotNull(
-                MenuAction(Icons.Outlined.Info, "About & rules") { scope.launch { showAbout(name, (about as? Async.Data)?.value) } },
-                MenuAction(Icons.Outlined.VideoLibrary, "Browse media") { openMediaBrowser(nav, name, listState) },
+                MenuAction(Icons.Outlined.Info, "About & rules", half = true) { scope.launch { showAbout(name, (about as? Async.Data)?.value) } },
+                MenuAction(Icons.Outlined.VideoLibrary, "Browse media", half = true) { openMediaBrowser(nav, name, listState) },
                 if (anonymous || name.lowercase() in setOf("all", "popular")) null
                 else MenuAction(Icons.AutoMirrored.Rounded.PlaylistAdd, "Add to a custom feed") { scope.launch { showAddToCustomFeed(name) } },
-                MenuAction(Icons.Outlined.Share, "Share") { nav.share("https://reddit.com/r/$name") },
-                // Settings without leaving the community (#380).
-                MenuAction(Icons.Outlined.Settings, "Settings") { nav.push(Route.Settings) },
+                MenuAction(Icons.Outlined.Share, "Share", half = true) { nav.share("https://reddit.com/r/$name") },
+                // Settings without leaving the community (#380). Short ones in pairs, as Home's (#398).
+                MenuAction(Icons.Outlined.Settings, "Settings", half = true) { nav.push(Route.Settings) },
             ),
             quickSwitches = true,
         )
@@ -314,7 +315,7 @@ fun SubredditScreen(name: String) {
                     Text(last, Modifier.padding(horizontal = 18.dp, vertical = 10.dp), style = MaterialTheme.typography.labelLarge)
                 }
             }
-            HidingTopBar(bar) {
+            HidingTopBar(bar, fade = !settings.floatingChips || (hideNsfw && (about as? Async.Data)?.value?.over18 == true)) {
                 if (bannerHeader) {
                     BannerTitleBar(
                         collapsing, name, (about as? Async.Data)?.value, vm,
@@ -843,20 +844,30 @@ private suspend fun showAbout(name: String, about: Subreddit?) {
                         Box(Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) { Loading() }
                     }
                     r.isEmpty() -> item { Text("No rules listed.") }
-                    else -> items(r.size) { i -> RuleTile(i, r[i].first, r[i].second) }
+                    else -> items(r.size) { i -> RuleTile(i, r[i].first, r[i].second, first = i == 0, last = i == r.lastIndex) }
                 }
             }
         }
     }
 }
 
-/** An expandable rule (Flutter's ExpansionTile without dividers). */
+/**
+ * An expandable rule, a row of one connected group as Settings' (#398): round outer corners
+ * only where the rules start and end, and a pressed row's inner corners round out.
+ */
 @Composable
-private fun RuleTile(index: Int, title: String, description: String) {
+private fun RuleTile(index: Int, title: String, description: String, first: Boolean, last: Boolean) {
     var open by rememberSaveable { mutableStateOf(false) }
-    Column {
+    Column(
+        Modifier
+            .padding(bottom = 2.dp)
+            .groupRowClip(first, last)
+            .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+            .clickable { open = !open }
+            .padding(horizontal = 16.dp),
+    ) {
         Row(
-            Modifier.fillMaxWidth().clickable { open = !open }.padding(vertical = 14.dp),
+            Modifier.fillMaxWidth().padding(vertical = 14.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text("${index + 1}. $title", Modifier.weight(1f), fontWeight = FontWeight.SemiBold)

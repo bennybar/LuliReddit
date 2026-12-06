@@ -505,6 +505,8 @@ fun PostListView(
         // Kept composed while it's not on show (placed off screen): made only once the list's
         // row went past, it missed a frame each time the two swapped, and as a header folds
         // slowly they swap back and forth, so the chips blinked (#242, #248).
+        // The status bar's fade under the floating chips, not over them (#396), as the bar has it.
+        if (floatingChipsY != null) StatusBarFade()
         if (chipsAt != null && isData) {
             var height by remember { mutableIntStateOf(0) }
             // Only the bar that places it (Home's, a subreddit's): its own float has no bar.

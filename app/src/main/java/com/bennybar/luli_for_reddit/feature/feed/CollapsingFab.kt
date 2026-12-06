@@ -1,5 +1,7 @@
 package com.bennybar.luli_for_reddit.feature.feed
 
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import com.bennybar.luli_for_reddit.ui.pressMorphCorner
 import com.bennybar.luli_for_reddit.ui.SearchIcon
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Spring
@@ -80,15 +82,18 @@ fun rememberFabScroll(): FabScroll {
  * Compose. Its own animation, not ExtendedFloatingActionButton's, which looked odd
  * beside Gmail's: it overshot and clipped the label (#65). Opening springs with a
  * little bounce, as Material 3 Expressive's motion; folding settles without one, so
- * the label never clips (#177). Corners as Material 3 Expressive's FAB, 16dp (#177).
+ * the label never clips (#177). Corners as Material 3 Expressive's FAB, 16dp (#177); pressed,
+ * they round out (#392), as the app's other buttons' press shapes.
  */
 @Composable
 fun CollapsingFab(icon: ImageVector, label: String, expanded: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
     val cs = MaterialTheme.colorScheme
+    val press = remember { MutableInteractionSource() }
     FloatingActionButton(
         onClick = onClick,
         modifier = modifier,
-        shape = RoundedCornerShape(16.dp),
+        shape = RoundedCornerShape(pressMorphCorner(press, rest = 16.dp, pressed = 28.dp)),
+        interactionSource = press,
         containerColor = cs.primaryContainer,
         contentColor = cs.onPrimaryContainer,
     ) {

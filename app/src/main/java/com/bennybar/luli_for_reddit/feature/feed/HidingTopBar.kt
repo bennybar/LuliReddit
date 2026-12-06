@@ -1,5 +1,19 @@
 package com.bennybar.luli_for_reddit.feature.feed
 
+import com.bennybar.luli_for_reddit.settings.topBarMenu
+import com.bennybar.luli_for_reddit.ui.pressMorphCorner
+import com.bennybar.luli_for_reddit.ui.watchPress
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.DarkMode
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.foundation.interaction.InteractionSource
+import androidx.compose.ui.unit.Dp
+import androidx.compose.runtime.Immutable
 import kotlinx.coroutines.flow.first
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.input.pointer.pointerInput
@@ -68,7 +82,6 @@ import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.bennybar.luli_for_reddit.ui.Overlays
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.Switch
 import androidx.compose.ui.semantics.Role
@@ -174,25 +187,12 @@ fun HidingTopBar(
     /** px at its foot left without the bar's background: a row of chips there that follows
      *  Settings' transparent chips background (Inbox's, #360). */
     clearBelow: Int = 0,
+    /** false: the feed draws [StatusBarFade] itself, under its floating chips (#396). */
+    fade: Boolean = true,
     content: @Composable () -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
-    val fade = cs.surface
-    // Long and gradual, as Google Discover's (#226): the status bar's icons stay readable
-    // and the fade has no visible edge.
-    Box(
-        Modifier
-            .fillMaxWidth()
-            .height(WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + 40.dp)
-            .background(
-                Brush.verticalGradient(
-                    0f to fade.copy(alpha = 0.85f),
-                    0.35f to fade.copy(alpha = 0.6f),
-                    0.7f to fade.copy(alpha = 0.2f),
-                    1f to fade.copy(alpha = 0f),
-                ),
-            ),
-    )
+    if (fade) StatusBarFade()
     Box(
         Modifier
             .fillMaxWidth()
@@ -207,6 +207,29 @@ fun HidingTopBar(
             .pointerInput(Unit) { detectTapGestures { } }
             .then(modifier),
     ) { content() }
+}
+
+/**
+ * The soft fade under the status bar, over a feed running under it. Long and gradual, as
+ * Google Discover's (#226): the status bar's icons stay readable and the fade has no
+ * visible edge.
+ */
+@Composable
+fun StatusBarFade() {
+    val fade = MaterialTheme.colorScheme.surface
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .height(WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + 40.dp)
+            .background(
+                Brush.verticalGradient(
+                    0f to fade.copy(alpha = 0.85f),
+                    0.35f to fade.copy(alpha = 0.6f),
+                    0.7f to fade.copy(alpha = 0.2f),
+                    1f to fade.copy(alpha = 0f),
+                ),
+            ),
+    )
 }
 
 /**
@@ -255,8 +278,9 @@ class MenuAction(val icon: ImageVector, val label: String, val half: Boolean = f
 /**
  * A top bar's ⋯ menu (#112): its [actions] in the Expandable top bar's panel,
  * one a row (two short ones side by side), connected segments 3dp apart.
- * [quickSwitches]: Home's Dark mode and Hide read posts switches after them
- * (#370, #380), which change the setting without closing the menu.
+ * [quickSwitches]: Home's Dark mode and Hide read posts after them (#370, #380), which
+ * change the setting without closing the menu; only those shown in Settings → Top bar
+ * menu, in its order, as Home's panel has them (#398).
  */
 fun showBarMenu(actions: List<MenuAction>, quickSwitches: Boolean = false) = showTopPanel { close ->
     val rows = mutableListOf<MutableList<MenuAction>>()
@@ -264,9 +288,10 @@ fun showBarMenu(actions: List<MenuAction>, quickSwitches: Boolean = false) = sho
         val last = rows.lastOrNull()
         if (a.half && last != null && last.size == 1 && last[0].half) last += a else rows += mutableListOf(a)
     }
-    val switches = if (quickSwitches) listOf(TopBarMenuItem.DARK_MODE, TopBarMenuItem.HIDE_READ) else emptyList()
     val settings by app.settings.state.collectAsStateWithLifecycle()
-    val dark = showingDark(settings.themeMode)
+    val switches = if (!quickSwitches) emptyList() else settings.topBarMenu(settings.topBarMode)
+        .filter { it.shown && (it.item == TopBarMenuItem.DARK_MODE || it.item == TopBarMenuItem.HIDE_READ) }
+        .map { it.item }
     val count = rows.size + switches.size
     Surface(shape = RoundedCornerShape(32.dp), color = MaterialTheme.colorScheme.surfaceContainer, shadowElevation = 8.dp) {
         Column(Modifier.padding(8.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
@@ -276,52 +301,66 @@ fun showBarMenu(actions: List<MenuAction>, quickSwitches: Boolean = false) = sho
                 val bottom = if (r == count - 1) PanelOuter else PanelInner
                 Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
                     row.forEachIndexed { j, a ->
-                        val shape = RoundedCornerShape(
+                        val corners = PanelCorners(
                             topStart = if (j == 0) top else PanelInner,
                             topEnd = if (j == row.lastIndex) top else PanelInner,
                             bottomStart = if (j == 0) bottom else PanelInner,
                             bottomEnd = if (j == row.lastIndex) bottom else PanelInner,
                         )
-                        PanelButton(a.icon, a.label, Modifier.weight(1f), { close(a.onClick) }, shape)
+                        PanelButton(a.icon, a.label, Modifier.weight(1f), { close(a.onClick) }, corners)
                     }
                 }
             }
             switches.forEachIndexed { k, item ->
                 val r = rows.size + k
-                val shape = RoundedCornerShape(
-                    topStart = if (r == 0) PanelOuter else PanelInner,
-                    topEnd = if (r == 0) PanelOuter else PanelInner,
-                    bottomStart = if (r == count - 1) PanelOuter else PanelInner,
-                    bottomEnd = if (r == count - 1) PanelOuter else PanelInner,
-                )
+                val corners = PanelCorners.row(top = if (r == 0) PanelOuter else PanelInner, bottom = if (r == count - 1) PanelOuter else PanelInner)
                 when (item) {
-                    // Light or dark, from what's showing now (System flips to the other one).
-                    TopBarMenuItem.DARK_MODE ->
-                        PanelSwitch(item.icon, item.label, dark, shape) { app.settings.setThemeMode(if (it) ThemeMode.DARK else ThemeMode.LIGHT) }
+                    TopBarMenuItem.DARK_MODE -> PanelThemeChoice(settings.themeMode, corners)
                     else ->
-                        PanelSwitch(item.icon, item.label, settings.hideReadPosts, shape) { app.settings.setHideReadPosts(it) }
+                        PanelSwitch(item.icon, item.label, settings.hideReadPosts, corners) { app.settings.setHideReadPosts(it) }
                 }
             }
         }
     }
 }
 
-/** Whether the app is showing dark now: the theme setting, with System as the phone has it. */
-@Composable
-fun showingDark(mode: ThemeMode): Boolean = when (mode) {
-    ThemeMode.SYSTEM -> isSystemInDarkTheme()
-    ThemeMode.LIGHT -> false
-    ThemeMode.DARK -> true
+/** A menu panel segment's corners: round where it meets the panel's edge, small inside. */
+@Immutable
+data class PanelCorners(
+    val topStart: Dp = PanelInner,
+    val topEnd: Dp = PanelInner,
+    val bottomStart: Dp = PanelInner,
+    val bottomEnd: Dp = PanelInner,
+) {
+    fun shape(inner: Dp = PanelInner): Shape {
+        fun c(d: Dp) = if (d == PanelInner) inner else d
+        return RoundedCornerShape(topStart = c(topStart), topEnd = c(topEnd), bottomEnd = c(bottomEnd), bottomStart = c(bottomStart))
+    }
+
+    companion object {
+        /** A full-width row: [top] and [bottom] corners on both sides. */
+        fun row(top: Dp, bottom: Dp) = PanelCorners(top, top, bottom, bottom)
+    }
 }
+
+/**
+ * [corners] as a shape whose small inner corners round out while [press] is pressed
+ * (M3 Expressive, #399), as Settings' rows do (#392).
+ */
+@Composable
+fun pressedPanelShape(press: InteractionSource, corners: PanelCorners): Shape =
+    corners.shape(pressMorphCorner(press, rest = PanelInner, pressed = 20.dp))
 
 /** One of a menu panel's on/off rows: its icon, label and a switch; the whole row toggles. */
 @Composable
-fun PanelSwitch(icon: ImageVector, label: String, on: Boolean, shape: Shape, onChange: (Boolean) -> Unit) {
+fun PanelSwitch(icon: ImageVector, label: String, on: Boolean, corners: PanelCorners, onChange: (Boolean) -> Unit) {
     val cs = MaterialTheme.colorScheme
+    val press = remember { MutableInteractionSource() }
     Row(
         Modifier
             .fillMaxWidth()
-            .clip(shape)
+            .watchPress(press)
+            .clip(pressedPanelShape(press, corners))
             .background(cs.surfaceContainerHigh)
             .toggleable(value = on, role = Role.Switch, onValueChange = onChange)
             .padding(horizontal = 16.dp)
@@ -335,6 +374,40 @@ fun PanelSwitch(icon: ImageVector, label: String, on: Boolean, shape: Shape, onC
     }
 }
 
+/**
+ * The menu panel's theme: System, Light or Dark, as Settings' Mode (#399). It was a Dark
+ * mode switch, and turning it off left Light picked instead of following the phone again.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun PanelThemeChoice(mode: ThemeMode, corners: PanelCorners) {
+    val cs = MaterialTheme.colorScheme
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .background(cs.surfaceContainerHigh, corners.shape())
+            .padding(start = 16.dp, top = 12.dp, end = 12.dp, bottom = 12.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Rounded.DarkMode, null, tint = cs.onSurfaceVariant)
+            Spacer(Modifier.width(14.dp))
+            Text("Theme", fontSize = 16.sp)
+        }
+        Spacer(Modifier.height(10.dp))
+        val choices = listOf(ThemeMode.SYSTEM to "System", ThemeMode.LIGHT to "Light", ThemeMode.DARK to "Dark")
+        SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+            choices.forEachIndexed { i, (m, label) ->
+                SegmentedButton(
+                    selected = m == mode,
+                    onClick = { app.settings.setThemeMode(m) },
+                    shape = SegmentedButtonDefaults.itemShape(i, choices.size),
+                    modifier = Modifier.semantics { contentDescription = "Theme: $label" },
+                ) { Text(label, maxLines = 1) }
+            }
+        }
+    }
+}
+
 val PanelOuter = 26.dp
 val PanelInner = 6.dp
 
@@ -344,13 +417,15 @@ fun PanelButton(
     label: String,
     modifier: Modifier,
     onClick: () -> Unit,
-    shape: Shape = RoundedCornerShape(PanelInner),
+    corners: PanelCorners = PanelCorners(),
 ) {
     val cs = MaterialTheme.colorScheme
+    val press = remember { MutableInteractionSource() }
     Row(
         modifier
             .height(56.dp)
-            .clip(shape)
+            .watchPress(press)
+            .clip(pressedPanelShape(press, corners))
             .background(cs.surfaceContainerHigh)
             .clickable(onClick = onClick),
         horizontalArrangement = Arrangement.Center,
