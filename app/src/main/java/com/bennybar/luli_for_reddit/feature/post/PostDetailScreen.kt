@@ -1,5 +1,10 @@
 package com.bennybar.luli_for_reddit.feature.post
 
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.material3.VerticalDivider
+import androidx.compose.material3.FilledTonalIconButton
+import com.bennybar.luli_for_reddit.feature.feed.CalmCountGroup
+import com.bennybar.luli_for_reddit.feature.feed.calmSegmentShape
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.foundation.Image
 import com.bennybar.luli_for_reddit.feature.media.CommentVideoStills
@@ -492,9 +497,13 @@ fun PostDetailScreen(subreddit: String, postId: String, focusCommentId: String?)
                 search = barSearch.takeIf { thread != null },
                 actions = {
                     if (thread != null) {
-                        SortMenu(vm.currentSort, vm::changeSort)
-                        IconButton(onClick = { showPostActionsSheet(thread.post, onComment = actions::replyToPost) }) { Icon(Icons.Rounded.MoreVert, "More") }
-                        if (username.isNotEmpty() && thread.post.author == username) OwnPostMenu(thread.post, vm, nav)
+                        // Sort and your post's Edit are by the post itself (#402), so a long community
+                        // name has room here; Sort is in ⋯ too, for when the post is scrolled away.
+                        IconButton(onClick = {
+                            showPostActionsSheet(thread.post, onComment = actions::replyToPost, onSort = {
+                                pickOption(COMMENT_SORTS.map { PickOption(it.first, it.second) }, vm.currentSort)?.let(vm::changeSort)
+                            })
+                        }) { Icon(Icons.Rounded.MoreVert, "More") }
                     }
                 },
             )
@@ -506,7 +515,8 @@ fun PostDetailScreen(subreddit: String, postId: String, focusCommentId: String?)
         },
         floatingActionButton = {
             if (thread != null) {
-                val newCount = remember(flat, since, username) { flat.count(::isNew) }
+                // Settings › New comments button off (#401): no "X new" stepper.
+                val newCount = remember(flat, since, username, settings.threadJumpNew) { if (settings.threadJumpNew) flat.count(::isNew) else 0 }
                 val opAuthor = thread.post.author
                 val hasOp = remember(flat, opAuthor, settings.threadJumpOp) {
                     settings.threadJumpOp && opAuthor.isNotEmpty() && opAuthor != "[deleted]" && flat.any { !it.isMore && it.author == opAuthor }
@@ -950,7 +960,7 @@ private fun CommentList(
             item(key = "header", contentType = "header") {
                 Column {
                     // Translate sits on the post, with its share / save.
-                    PostHeader(thread.post, fresh = true, translate = actions.translateButton)
+                    PostHeader(thread.post, fresh = true, translate = actions.translateButton, vm = actions.vm)
                     // Contest mode (#204): why the order looks random and the scores are missing.
                     // In the header's item, so the comments stay where scrolling expects them.
                     if (thread.post.contestMode) ContestNotice()
@@ -1081,25 +1091,38 @@ private fun BoxScope.SingleThreadPill(visible: Boolean, onShowAll: () -> Unit, o
 }
 
 @Composable
-private fun SortMenu(current: String, onPick: (String) -> Unit) {
+private fun CommentSortMenu(vm: CommentsViewModel, button: @Composable (open: () -> Unit) -> Unit) {
     var open by remember { mutableStateOf(false) }
     Box {
-        IconTooltip("Sort comments") {
-            IconButton(onClick = { open = true }) { Icon(Icons.AutoMirrored.Rounded.Sort, "Sort comments") }
-        }
-        PickOneMenu(open, { open = false }, COMMENT_SORTS, current, onPick)
+        button { open = true }
+        PickOneMenu(open, { open = false }, COMMENT_SORTS, vm.currentSort, vm::changeSort)
     }
+}
+
+/** A post header button's start and end corners at rest (#402). */
+private class PostHeaderCorners(val start: Dp, val end: Dp)
+
+/** Your post's Edit (#402): tonal like Join, its corners squaring off part way while pressed. */
+@Composable
+private fun HeaderEditButton(onClick: () -> Unit, corners: PostHeaderCorners) {
+    val press = remember { MutableInteractionSource() }
+    FilledTonalIconButton(
+        onClick = onClick,
+        modifier = Modifier.size(JOIN),
+        shape = calmSegmentShape(corners.start, corners.end, JOIN / 2, on = false, interaction = press),
+        interactionSource = press,
+    ) { Icon(Icons.Rounded.Edit, "Edit or delete", Modifier.size(20.dp)) }
 }
 
 /** Edit (self posts), edit flair (where the sub has post flair) / delete for your own post. */
 @Composable
-private fun OwnPostMenu(post: Post, vm: CommentsViewModel, nav: AppNavigator) {
+private fun OwnPostMenu(post: Post, vm: CommentsViewModel, nav: AppNavigator, button: @Composable (open: () -> Unit) -> Unit) {
     var open by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     // Loaded up front so "Edit flair" only shows where the sub has post flair (#88).
     val flairs by produceState(emptyList<Flair>(), post.subreddit) { value = app.repository.getLinkFlairs(post.subreddit) }
     Box {
-        IconButton(onClick = { open = true }) { Icon(Icons.Rounded.Edit, "Edit or delete") }
+        button { open = true }
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
             // Image and gallery posts can carry body text too, and Reddit lets you edit it (#88).
             if (post.isSelf || post.selftext.isNotBlank()) {
@@ -1251,7 +1274,7 @@ private fun ThreadToolbar(
  * false for the feed's copy shown while loading, which can be stale.
  */
 @Composable
-private fun PostHeader(post: Post, fresh: Boolean, translate: (@Composable (Dp) -> Unit)? = null) {
+private fun PostHeader(post: Post, fresh: Boolean, translate: (@Composable (Dp) -> Unit)? = null, vm: CommentsViewModel? = null) {
     // A crosspost whose original the thread left out fills in once it's fetched.
     val p = rememberCrosspost(post)
     val cs = MaterialTheme.colorScheme
@@ -1312,11 +1335,15 @@ private fun PostHeader(post: Post, fresh: Boolean, translate: (@Composable (Dp) 
     }
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     if (settings.postDisplay.isCalm) {
-        CalmPostHeader(p, fresh, score, likes, saved, numComments, ::vote, ::toggleSave, translate, Modifier.voteGlow(glow, rtl, fadeTop = true), settings.postPageTitleTextScale.toFloat())
+        CalmPostHeader(p, fresh, score, likes, saved, numComments, ::vote, ::toggleSave, translate, Modifier.voteGlow(glow, rtl, fadeTop = true), settings.postPageTitleTextScale.toFloat(), vm)
         return
     }
+    val own = vm != null && app.session.username.isNotEmpty() && p.author == app.session.username
 
     Column(Modifier.fillMaxWidth().voteGlow(glow, rtl, fadeTop = true).padding(start = 16.dp, top = 12.dp, end = 16.dp, bottom = 8.dp)) {
+        // Your post's Edit at the end of the community's lines (#402), a round button.
+        Row(verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
         Text(
             subredditName(p.subredditPrefixed),
             Modifier.liftedAway(LocalCommunityLift.current, LiftPart.NAME).clickable { nav.openSubreddit(p.subreddit) },
@@ -1339,6 +1366,9 @@ private fun PostHeader(post: Post, fresh: Boolean, translate: (@Composable (Dp) 
                 Spacer(Modifier.width(6.dp))
                 FlairChip(it)
             }
+        }
+        }
+        if (own) OwnPostMenu(p, vm!!, nav) { open -> HeaderEditButton(open, PostHeaderCorners(JOIN / 2, JOIN / 2)) }
         }
         Spacer(Modifier.height(12.dp))
         // Settings › Post page title (#342) on top of the titles' size.
@@ -1377,17 +1407,29 @@ private fun PostHeader(post: Post, fresh: Boolean, translate: (@Composable (Dp) 
         Row(verticalAlignment = Alignment.CenterVertically) {
             VotePill(score, likes, onUp = { vote(1) }, onDown = { vote(-1) })
             Spacer(Modifier.width(8.dp))
+            // The comment count, and the comments' sort joined to it (#402): it was in the bar.
+            val sortPress = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+            val pill = com.bennybar.luli_for_reddit.ui.pressMorphShape(sortPress, 18.dp)
             Row(
                 Modifier
                     .height(36.dp)
-                    .clip(RoundedCornerShape(50))
-                    .border(1.dp, cs.outlineVariant, RoundedCornerShape(50))
-                    .padding(horizontal = 12.dp),
+                    .clip(pill)
+                    .border(1.dp, cs.outlineVariant, pill)
+                    .padding(start = 12.dp, end = if (vm != null) 0.dp else 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Icon(Icons.Outlined.ModeComment, null, Modifier.size(18.dp), tint = cs.onSurfaceVariant)
                 Spacer(Modifier.width(8.dp))
                 Text(compactNumber(numComments), style = MaterialTheme.typography.labelLarge)
+                if (vm != null) {
+                    Spacer(Modifier.width(8.dp))
+                    VerticalDivider(Modifier.height(20.dp), color = cs.outlineVariant)
+                    CommentSortMenu(vm) { open ->
+                        IconButton(onClick = open, modifier = Modifier.size(40.dp, 36.dp), interactionSource = sortPress) {
+                            Icon(Icons.AutoMirrored.Rounded.Sort, "Sort comments", Modifier.size(20.dp), tint = cs.onSurfaceVariant)
+                        }
+                    }
+                }
             }
             Spacer(Modifier.weight(1f))
             translate?.invoke(24.dp)
@@ -1415,6 +1457,7 @@ private fun CalmPostHeader(
     translate: (@Composable (Dp) -> Unit)?,
     glow: Modifier,
     titleScale: Float, // Settings › Post page title (#342)
+    vm: CommentsViewModel?,
 ) {
     val cs = MaterialTheme.colorScheme
     val nav = LocalNavigator.current
@@ -1482,8 +1525,14 @@ private fun CalmPostHeader(
                     }
                 }
             }
-            if (signedIn && joined != null && settings.postJoinButton) {
-                Spacer(Modifier.width(8.dp))
+            val own = vm != null && signedIn && p.author == app.session.username
+            val showJoin = signedIn && joined != null && settings.postJoinButton
+            if (showJoin || own) Spacer(Modifier.width(8.dp))
+            // Your post's Edit joined to Join, like the vote buttons (#402): Join's inner corners
+            // round out once you're in, as a voted segment's do. Alone, each is round.
+            if (showJoin && joined != null) {
+                val joinPress = remember { MutableInteractionSource() }
+                val joinShape = calmSegmentShape(JOIN / 2, if (own) 6.dp else JOIN / 2, JOIN / 2, on = joined, interaction = joinPress)
                 // + to join, ✓ to leave, as on the community page (#277, #306); hidden with
                 // Settings › Posts & comments › Join button on posts (#383).
                 val label = subredditName(p.subredditPrefixed.ifEmpty { "r/${p.subreddit}" })
@@ -1513,6 +1562,8 @@ private fun CalmPostHeader(
                         }
                     },
                     modifier = Modifier.size(JOIN).semantics { contentDescription = if (joined) "Leave $label" else "Join $label" },
+                    shape = joinShape,
+                    interactionSource = joinPress,
                 ) {
                     AnimatedContent(
                         joined,
@@ -1520,6 +1571,10 @@ private fun CalmPostHeader(
                         label = "join",
                     ) { j -> Icon(if (j) Icons.Rounded.Check else Icons.Rounded.Add, null) }
                 }
+            }
+            if (own) {
+                if (showJoin) Spacer(Modifier.width(2.dp))
+                OwnPostMenu(p, vm!!, nav) { open -> HeaderEditButton(open, PostHeaderCorners(if (showJoin) 6.dp else JOIN / 2, JOIN / 2)) }
             }
         }
         ScaledText(TextKind.TITLE) {
@@ -1558,7 +1613,14 @@ private fun CalmPostHeader(
         Row(Modifier.padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             CalmVoteGroup(score, likes, onUp = { vote(1) }, onDown = { vote(-1) }, height = 40.dp, iconSize = 19.dp, hPad = 14.dp)
             Spacer(Modifier.width(8.dp))
-            CalmPill(Icons.Outlined.ModeComment, compactNumber(numComments), onClick = null, height = 40.dp, iconSize = 18.dp, hPad = 14.dp)
+            if (vm != null) {
+                // The comments' sort joined to their count (#402): it was in the bar.
+                CommentSortMenu(vm) { open ->
+                    CalmCountGroup(Icons.Outlined.ModeComment, compactNumber(numComments), Icons.AutoMirrored.Rounded.Sort, "Sort comments", open, height = 40.dp, iconSize = 18.dp, hPad = 14.dp)
+                }
+            } else {
+                CalmPill(Icons.Outlined.ModeComment, compactNumber(numComments), onClick = null, height = 40.dp, iconSize = 18.dp, hPad = 14.dp)
+            }
             Spacer(Modifier.weight(1f))
             translate?.invoke(20.dp)
             CalmGhost(Icons.Rounded.Share, "Share", cs.onSurfaceVariant, {

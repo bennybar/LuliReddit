@@ -1,5 +1,6 @@
 package com.bennybar.luli_for_reddit.feature.post
 
+import androidx.compose.material.icons.automirrored.rounded.Sort
 import com.bennybar.luli_for_reddit.feature.feed.MenuGroup
 import com.bennybar.luli_for_reddit.feature.feed.MenuGroupScope
 import com.bennybar.luli_for_reddit.feature.feed.MenuLabel
@@ -454,13 +455,13 @@ private fun <T> ComposeSheet(
  * block, crosspost, open in browser, mod actions, Tune For You.
  */
 /** [onComment]: the thread's, which puts "New comment" first (#225). */
-fun showPostActionsSheet(post: Post, onComment: (() -> Unit)? = null) {
-    Overlays.launch { done -> PostActionsSheet(post, onComment, done) }
+fun showPostActionsSheet(post: Post, onComment: (() -> Unit)? = null, onSort: (suspend () -> Unit)? = null) {
+    Overlays.launch { done -> PostActionsSheet(post, onComment, onSort, done) }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun PostActionsSheet(post: Post, onComment: (() -> Unit)?, done: () -> Unit) {
+private fun PostActionsSheet(post: Post, onComment: (() -> Unit)?, onSort: (suspend () -> Unit)?, done: () -> Unit) {
     // Subscribed: Reddit's list can arrive while the sheet is open.
     val showFewerIds by app.forYou.redditHome.showFewerIds.collectAsStateWithLifecycle()
     val sheet = rememberModalBottomSheetState()
@@ -491,7 +492,12 @@ private fun PostActionsSheet(post: Post, onComment: (() -> Unit)?, done: () -> U
     ModalBottomSheet(onDismissRequest = done, sheetState = sheet) {
         Column(Modifier.verticalScroll(rememberScrollState()).navigationBarsPadding()) {
             // In a thread: with the floating button off (Settings › Thread buttons), here.
-            if (onComment != null) MenuGroup { act(Icons.Rounded.AddComment, "New comment") { onComment() } }
+            // In a thread: New comment (with the floating button off, Settings › Thread buttons),
+            // and Sort comments, also by the comment count (#402), for when that's scrolled away.
+            if (onComment != null || onSort != null) MenuGroup {
+                if (onComment != null) act(Icons.Rounded.AddComment, "New comment") { onComment() }
+                if (onSort != null) act(Icons.AutoMirrored.Rounded.Sort, "Sort comments") { onSort() }
+            }
             MenuGroup {
                 act(Icons.Outlined.Share, "Share link") {
                     // Sharing is a strong interest signal.

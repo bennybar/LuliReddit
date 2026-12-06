@@ -154,6 +154,7 @@ class SettingsStore(private val p: Prefs) {
             threadFabPosition = idx(ThreadFabPosition.entries.toTypedArray(), "threadFabPosition", d.threadFabPosition),
             threadJumpOp = b("threadJumpOp", d.threadJumpOp),
             threadJumpMine = b("threadJumpMine", d.threadJumpMine),
+            threadJumpNew = b("threadJumpNew", d.threadJumpNew),
             threadJumpNext = b("threadJumpNext", d.threadJumpNext),
             threadButtonsHideOnScroll = b("threadButtonsHideOnScroll", d.threadButtonsHideOnScroll),
             resumeThreads = b("resumeThreads", d.resumeThreads),
@@ -401,6 +402,7 @@ class SettingsStore(private val p: Prefs) {
     fun setThreadFabPosition(v: ThreadFabPosition) { p.setInt("threadFabPosition", v.ordinal); set { it.copy(threadFabPosition = v) } }
     fun setThreadJumpOp(v: Boolean) { p.setBool("threadJumpOp", v); set { it.copy(threadJumpOp = v) } }
     fun setThreadJumpMine(v: Boolean) { p.setBool("threadJumpMine", v); set { it.copy(threadJumpMine = v) } }
+    fun setThreadJumpNew(v: Boolean) { p.setBool("threadJumpNew", v); set { it.copy(threadJumpNew = v) } }
     fun setThreadJumpNext(v: Boolean) { p.setBool("threadJumpNext", v); set { it.copy(threadJumpNext = v) } }
     fun setThreadButtonsHideOnScroll(v: Boolean) { p.setBool("threadButtonsHideOnScroll", v); set { it.copy(threadButtonsHideOnScroll = v) } }
     fun setResumeThreads(v: Boolean) { p.setBool("resumeThreads", v); set { it.copy(resumeThreads = v) } }
