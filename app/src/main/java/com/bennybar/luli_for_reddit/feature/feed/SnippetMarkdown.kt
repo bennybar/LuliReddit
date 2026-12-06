@@ -13,6 +13,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.withStyle
 import com.bennybar.luli_for_reddit.model.Post
+import com.bennybar.luli_for_reddit.model.decodeEntities
 
 /** [Post.snippet] drawn, worked out once per post (and theme). */
 @Composable
@@ -28,7 +29,10 @@ fun rememberSnippet(p: Post): AnnotatedString {
  * Not the thread's full markdown: a cheap pass for a few lines. Pure, so it's tested.
  */
 fun snippetMarkdown(text: String, spoiler: Color): AnnotatedString = buildAnnotatedString {
-    val decoded = text.replace("&lt;", "<").replace("&gt;", ">").replace("&amp;", "&")
+    // Every entity, so "&#x200B;" (Reddit's spacer, a zero-width space) isn't shown as text
+    // (#390); the blank lines such spacers make are dropped, not left as an empty line.
+    val decoded = decodeEntities(text).replace("\u200B", "")
+        .replace(Regex("\n[ \t]*(\n[ \t]*)+"), "\n\n").trim()
     decoded.split('\n').forEachIndexed { n, raw ->
         if (n > 0) append('\n')
         var line = raw

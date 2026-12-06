@@ -46,6 +46,12 @@ class SnippetMarkdownTest {
         assertTrue(md("nothing here").spanStyles.isEmpty())
     }
 
+    @Test fun zeroWidthSpacersAreNotShown() {
+        // Reddit's "&#x200B;" spacer lines (#390): neither the code nor an empty line.
+        assertEquals("What is with it?\n\nMore", md("&#x200B;\n\nWhat is with it?\n\n&#x200B;\n\nMore").text)
+        assertEquals("it\u2019s", md("it&#8217;s").text)
+    }
+
     @Test fun backslashEscapes() {
         assertEquals("*not italic*", md("\\*not italic\\*").text)
     }

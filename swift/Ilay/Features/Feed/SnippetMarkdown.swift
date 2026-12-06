@@ -6,8 +6,11 @@ import SwiftUI
 /// markdown: a cheap pass for a few lines, done once per row. Pure, so it's tested; the
 /// Kotlin app's `snippetMarkdown` is the same.
 func snippetMarkdown(_ text: String, spoiler: Color = Color(uiColor: .systemGray3)) -> AttributedString {
-    let decoded = text.replacingOccurrences(of: "&lt;", with: "<").replacingOccurrences(of: "&gt;", with: ">")
-        .replacingOccurrences(of: "&amp;", with: "&")
+    // Every entity, so "&#x200B;" (Reddit's spacer, a zero-width space) isn't shown as text
+    // (#390); the blank lines such spacers make are dropped, not left as an empty line.
+    let decoded = decodeEntities(text).replacingOccurrences(of: "\u{200B}", with: "")
+        .replacingOccurrences(of: #"\n[ \t]*(\n[ \t]*)+"#, with: "\n\n", options: .regularExpression)
+        .trimmingCharacters(in: .whitespacesAndNewlines)
     var out = AttributedString()
     for (n, raw) in decoded.components(separatedBy: "\n").enumerated() {
         if n > 0 { out += AttributedString("\n") }

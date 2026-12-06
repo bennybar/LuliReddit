@@ -45,6 +45,12 @@ final class SnippetMarkdownTests: XCTestCase {
         XCTAssertEqual(text("#hashtag stays"), "#hashtag stays")
     }
 
+    func testZeroWidthSpacersAreNotShown() {
+        // Reddit's "&#x200B;" spacer lines (#390): neither the code nor an empty line.
+        XCTAssertEqual(text("&#x200B;\n\nWhat is with it?\n\n&#x200B;\n\nMore"), "What is with it?\n\nMore")
+        XCTAssertEqual(text("it&#8217;s"), "it\u{2019}s")
+    }
+
     func testBackslashEscapes() {
         XCTAssertEqual(text("\\*not italic\\*"), "*not italic*")
     }
