@@ -13,6 +13,7 @@ struct ThreadListContent {
     var me = ""
     var currentMatchId: String?
     var translation = PostHeaderTranslate()
+    var headerThread = PostHeaderThread()
     var settings: Settings
 
     func sameAs(_ o: ThreadListContent) -> Bool {
@@ -439,10 +440,10 @@ final class CommentListController: UIViewController, UICollectionViewDelegate {
         }
         let headerCell = UICollectionView.CellRegistration<UICollectionViewListCell, String> { [unowned self] cell, _, _ in
             cell.backgroundConfiguration = .clear()
-            let (post, fresh, translate, env) = (last?.post, last?.fresh ?? false, last?.translation ?? PostHeaderTranslate(), env)
+            let (post, fresh, translate, headerThread, env) = (last?.post, last?.fresh ?? false, last?.translation ?? PostHeaderTranslate(), last?.headerThread ?? PostHeaderThread(), env)
             let model = header
             cell.contentConfiguration = UIHostingConfiguration {
-                if let post { PostHeaderView(listed: post, fresh: fresh, translate: translate, model: model).threadCellTheme(env) }
+                if let post { PostHeaderView(listed: post, fresh: fresh, translate: translate, model: model, thread: headerThread).threadCellTheme(env) }
             }
             .margins(.all, 0)
             .minSize(height: 0)
@@ -569,7 +570,7 @@ final class CommentListController: UIViewController, UICollectionViewDelegate {
                 changed.append(id)
             }
         }
-        let headerChanged = previous?.post != content.post || previous?.fresh != content.fresh || previous?.translation != content.translation || envChanged
+        let headerChanged = previous?.post != content.post || previous?.fresh != content.fresh || previous?.translation != content.translation || previous?.headerThread != content.headerThread || envChanged
         let statusChanged = statusText != newStatus
         let collapseChanged = (thread?.collapsed ?? []) != lastCollapsed
         // Comment buttons only on tap: the row grows and shrinks smoothly (#244).

@@ -717,6 +717,7 @@ struct MoreRowView: View {
 /// reply's rail stand in for it behind the real rows.
 struct SampleCommentThread: View {
     @Environment(\.colorScheme) private var scheme
+    @Environment(\.voteColors) private var votes
 
     var body: some View {
         let s = app.settings.value
@@ -729,6 +730,19 @@ struct SampleCommentThread: View {
         VStack(spacing: 0) {
             ForEach(rows.indices, id: \.self) { i in
                 CommentRowView(row: rows[i], env: env, actions: Self.actions)
+                    // Vote indicator (#400), which the thread's cells draw themselves: a glow from
+                    // the top corner on the end side, or a line down that side.
+                    .background {
+                        if env.voteEdge, env.voteGlow, rows[i].comment.likes == true {
+                            RadialGradient(colors: [votes.up.opacity(0.22), .clear], center: .topTrailing, startRadius: 0, endRadius: 170)
+                                .padding(.horizontal, env.calm ? 12 : 0)
+                        }
+                    }
+                    .overlay(alignment: .trailing) {
+                        if env.voteEdge, !env.voteGlow, rows[i].comment.likes == true {
+                            Rectangle().fill(votes.up).frame(width: 3).padding(.trailing, env.calm ? 12 : 0)
+                        }
+                    }
                     .overlay(alignment: .topLeading) {
                         // The reply's rail, where the thread's cell draws it (#166).
                         if env.calm, rows[i].comment.depth > 0 {
@@ -762,7 +776,8 @@ struct SampleCommentThread: View {
         let parent = Comment(
             id: "appearance_preview_c1", fullname: "t1_appearance_preview_c1", parentId: "t3_appearance_preview",
             author: "early_riser", body: "That light on the water is unreal. What time did you get there?",
-            score: 212, createdUtc: now - 90 * 60_000, depth: 0
+            score: 212, createdUtc: now - 90 * 60_000, depth: 0,
+            likes: true // upvoted, so Vote indicator shows on it (#400)
         )
         let reply = Comment(
             id: "appearance_preview_c2", fullname: "t1_appearance_preview_c2", parentId: "t1_appearance_preview_c1",

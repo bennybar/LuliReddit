@@ -139,6 +139,7 @@ final class SettingsStore {
         s.threadFabPosition = idx("threadFabPosition", s.threadFabPosition)
         s.threadJumpOp = b("threadJumpOp", s.threadJumpOp)
         s.threadJumpMine = b("threadJumpMine", s.threadJumpMine)
+        s.threadJumpNew = b("threadJumpNew", s.threadJumpNew)
         s.threadJumpNext = b("threadJumpNext", s.threadJumpNext)
         s.threadButtonsHideOnScroll = b("threadButtonsHideOnScroll", s.threadButtonsHideOnScroll)
         s.resumeThreads = b("resumeThreads", s.resumeThreads)
@@ -363,6 +364,7 @@ final class SettingsStore {
     func setThreadFabPosition(_ v: ThreadFabPosition) { p.setInt("threadFabPosition", v.rawValue); set { $0.threadFabPosition = v } }
     func setThreadJumpOp(_ v: Bool) { p.setBool("threadJumpOp", v); set { $0.threadJumpOp = v } }
     func setThreadJumpMine(_ v: Bool) { p.setBool("threadJumpMine", v); set { $0.threadJumpMine = v } }
+    func setThreadJumpNew(_ v: Bool) { p.setBool("threadJumpNew", v); set { $0.threadJumpNew = v } }
     func setThreadJumpNext(_ v: Bool) { p.setBool("threadJumpNext", v); set { $0.threadJumpNext = v } }
     func setThreadButtonsHideOnScroll(_ v: Bool) { p.setBool("threadButtonsHideOnScroll", v); set { $0.threadButtonsHideOnScroll = v } }
     func setResumeThreads(_ v: Bool) { p.setBool("resumeThreads", v); set { $0.resumeThreads = v } }

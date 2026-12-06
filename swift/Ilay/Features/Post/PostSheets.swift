@@ -381,11 +381,11 @@ private struct SheetPick {
 /// The post overflow sheet: share, save offline, hide, copy, report, block, crosspost,
 /// open in browser, mod actions.
 /// `onComment`: the thread's, which puts "New comment" first (#225).
-@MainActor func showPostActionsSheet(_ post: Post, onComment: (@MainActor () -> Void)? = nil) {
+@MainActor func showPostActionsSheet(_ post: Post, onComment: (@MainActor () -> Void)? = nil, sort: (current: String, onPick: @MainActor (String) -> Void)? = nil) {
     Task {
         // After the sheet has gone: an action may open a sheet of its own.
         let pick: SheetPick? = await Overlays.show(detents: [.medium, .large]) { done in
-            PostActionsSheet(post: post, onComment: onComment) { run in done(SheetPick(run: run)) }
+            PostActionsSheet(post: post, onComment: onComment, sort: sort) { run in done(SheetPick(run: run)) }
         }
         await pick?.run()
     }
@@ -394,6 +394,8 @@ private struct SheetPick {
 private struct PostActionsSheet: View {
     let post: Post
     var onComment: (@MainActor () -> Void)? = nil
+    /// In a thread: its sort, also by the comment count (#402), for when that's scrolled away.
+    var sort: (current: String, onPick: @MainActor (String) -> Void)? = nil
     let pick: (@escaping @MainActor () async -> Void) -> Void
 
     private var link: String { "https://reddit.com\(post.permalink)" }
@@ -403,8 +405,18 @@ private struct PostActionsSheet: View {
         NavigationStack {
             List {
                 // In a thread: with the floating button off (Settings › Thread buttons), here.
-                if let onComment {
-                    Section { item("plus.bubble", "New comment") { onComment() } }
+                if onComment != nil || sort != nil {
+                    Section {
+                        if let onComment { item("plus.bubble", "New comment") { onComment() } }
+                        if let sort {
+                            Picker(selection: Binding(get: { sort.current }, set: { key in pick { sort.onPick(key) } })) {
+                                ForEach(COMMENT_SORTS, id: \.id) { Text($0.label).tag($0.id) }
+                            } label: {
+                                Label("Sort comments", systemImage: "arrow.up.arrow.down")
+                            }
+                            .pickerStyle(.navigationLink)
+                        }
+                    }
                 }
                 Section {
                     item("square.and.arrow.up", "Share link") {

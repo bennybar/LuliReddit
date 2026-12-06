@@ -8,6 +8,17 @@ struct PostHeaderTranslate: Equatable {
     @EquatableIgnored var onPick: (String?) -> Void = { _ in }
 }
 
+/// The thread's comment sort and your own post's Edit menu, in the header (#402): they
+/// were in the bar, which a long community name needs.
+struct PostHeaderThread: Equatable {
+    var sort: String? = nil
+    @EquatableIgnored var onSort: (String) -> Void = { _ in }
+    var own = false
+    /// Bumped when [ownItems] changes (its flairs arrive).
+    var ownVersion = 0
+    @EquatableIgnored var ownItems: AnyView = AnyView(EmptyView())
+}
+
 @propertyWrapper struct EquatableIgnored<Value>: Equatable {
     var wrappedValue: Value
     static func == (lhs: Self, rhs: Self) -> Bool { true }
@@ -79,6 +90,7 @@ struct PostHeaderView: View {
     let fresh: Bool
     let translate: PostHeaderTranslate
     let model: PostHeaderModel
+    var thread = PostHeaderThread()
 
     @Environment(\.voteColors) private var votes
     @Environment(\.layoutDirection) private var direction
@@ -220,12 +232,40 @@ struct PostHeaderView: View {
             }
             Spacer(minLength: 0)
             joinButton
+            editButton
+        }
+    }
+
+    /// Join's state, when its button shows.
+    private var joinShown: Bool? {
+        let joined = model.joinedOverride ?? model.about?.userIsSubscriber
+        return !app.session.username.isEmpty && app.settings.value.postJoinButton ? joined : nil
+    }
+
+    /// Your post's Edit, Edit flair and Delete (#402), joined to Join like the vote buttons;
+    /// round on its own.
+    @ViewBuilder private var editButton: some View {
+        if thread.own {
+            let lead: CGFloat = joinShown != nil ? 6 : 20
+            let shape = UnevenRoundedRectangle(topLeadingRadius: lead, bottomLeadingRadius: lead, bottomTrailingRadius: 20, topTrailingRadius: 20)
+            Menu {
+                thread.ownItems
+            } label: {
+                Image(systemName: "pencil")
+                    .font(.body.weight(.semibold))
+                    .frame(width: 40, height: 40)
+                    .foregroundStyle(.secondary)
+                    .background(Color(.tertiarySystemFill), in: shape)
+                    .contentShape(shape)
+            }
+            .buttonStyle(.plain)
+            .padding(.leading, joinShown != nil ? 3 : 0)
+            .accessibilityLabel("Edit or delete")
         }
     }
 
     @ViewBuilder private var joinButton: some View {
-        let joined = model.joinedOverride ?? model.about?.userIsSubscriber
-        if !app.session.username.isEmpty, let joined, app.settings.value.postJoinButton {
+        if let joined = joinShown {
             // + to join, ✓ to leave, as on the community page (#277, #306); hidden with
             // Settings › Posts & comments › Join button on posts (#383).
             let label = subredditName(post.subredditPrefixed.nilIfEmpty ?? "r/\(post.subreddit)")
@@ -260,12 +300,20 @@ struct PostHeaderView: View {
                     .contentTransition(.symbolEffect(.replace))
                     .frame(width: 40, height: 40)
                     .foregroundStyle(joined ? Color.secondary : Color.white)
-                    .background(joined ? AnyShapeStyle(Color(.tertiarySystemFill)) : AnyShapeStyle(IlayTheme.accent), in: .circle)
+                    // Joined to Edit on your own post (#402): its inner corners round out once
+                    // you're in, as a voted segment's do.
+                    .background(joined ? AnyShapeStyle(Color(.tertiarySystemFill)) : AnyShapeStyle(IlayTheme.accent), in: joinShape(joined))
+                    .animation(.snappy, value: joined)
             }
             .buttonStyle(.plain)
             .accessibilityLabel(joined ? "Leave \(label)" : "Join \(label)")
             .accessibilityAddTraits(joined ? .isSelected : [])
         }
+    }
+
+    private func joinShape(_ joined: Bool) -> UnevenRoundedRectangle {
+        let trailing: CGFloat = thread.own && !joined ? 6 : 20
+        return UnevenRoundedRectangle(topLeadingRadius: 20, bottomLeadingRadius: 20, bottomTrailingRadius: trailing, topTrailingRadius: trailing)
     }
 
     private func actionRow(score: Int, likes: Bool?, saved: Bool, numComments: Int) -> some View {
@@ -275,17 +323,32 @@ struct PostHeaderView: View {
                 segment("arrow.up", value: compactNumber(score), valueTint: down ? votes.down : nil, label: "Upvote", on: up, tint: votes.up, leading: 20, trailing: 6) { vote(1) }
                 segment("arrow.down", label: "Downvote", on: down, tint: votes.down, leading: 6, trailing: 20) { vote(-1) }
             }
-            // The count only, as on Android: a pill that looked tappable but did nothing.
-            HStack(spacing: 6) {
-                Image(systemName: "bubble.left")
-                Text(verbatim: compactNumber(numComments)).monospacedDigit()
+            // The count, and the comments' sort joined to it like the vote buttons (#402):
+            // it was in the bar. The count itself does nothing.
+            HStack(spacing: 3) {
+                let countEnd: CGFloat = thread.sort != nil ? 6 : 20
+                HStack(spacing: 6) {
+                    Image(systemName: "bubble.left")
+                    Text(verbatim: compactNumber(numComments)).monospacedDigit()
+                }
+                .font(.subheadline.weight(.medium))
+                .padding(.horizontal, 13)
+                .frame(height: 40)
+                .glassEffect(.regular, in: UnevenRoundedRectangle(topLeadingRadius: 20, bottomLeadingRadius: 20, bottomTrailingRadius: countEnd, topTrailingRadius: countEnd))
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel("\(compactNumber(numComments)) comments")
+                if let sort = thread.sort {
+                    let shape = UnevenRoundedRectangle(topLeadingRadius: 6, bottomLeadingRadius: 6, bottomTrailingRadius: 20, topTrailingRadius: 20)
+                    PickOneMenu(options: COMMENT_SORTS.map { (key: $0.id, label: $0.label) }, selected: sort, onPick: thread.onSort) {
+                        Image(systemName: "arrow.up.arrow.down")
+                            .font(.subheadline.weight(.medium))
+                            .frame(width: 44, height: 40)
+                            .glassEffect(.regular.interactive(), in: shape)
+                            .contentShape(shape)
+                    }
+                    .accessibilityLabel("Sort comments")
+                }
             }
-            .font(.subheadline.weight(.medium))
-            .padding(.horizontal, 13)
-            .frame(height: 40)
-            .glassEffect(.regular, in: .capsule)
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel("\(compactNumber(numComments)) comments")
             .padding(.leading, 8)
             Spacer(minLength: 0)
             if !translate.targets.isEmpty {

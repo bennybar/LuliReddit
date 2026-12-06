@@ -108,20 +108,22 @@ private let settingsMoves: [String: (section: String, group: Int)] = [
     "Theme": ("Appearance", 1), "Accent color": ("Appearance", 1),
     "Font size": ("Appearance", 2), "Post titles": ("Appearance", 2), "Post text": ("Appearance", 2), "Reset text sizes": ("Appearance", 2),
     // With Comments, so its Preview (a sample thread) shows it (#349).
-    "Comments": ("Appearance", 3), "Comment corner roundness": ("Appearance", 3),
+    "Comment body": ("Appearance", 3), "Comment corner roundness": ("Appearance", 3),
     // A looks setting, so with Comments too (#373).
     "Profile pictures in comments": ("Appearance", 3),
+    // How comments look, with their sample thread (#400): were in Posts & comments.
+    "Comment style": ("Appearance", 3), "Vote indicator": ("Appearance", 3), "Comment buttons only on tap": ("Appearance", 3),
     "App icon": ("Appearance", 4), "Floating filter chips": ("Appearance", 4),
     "u/ before your name in the side bar": ("Appearance", 4),
     // Navigation: the tabs and side bar, then the top bar.
-    "Navigation": ("Navigation", 0), "Inbox in Profile": ("Navigation", 0), "Explore sections": ("Navigation", 0),
+    "Navigation": ("Navigation", 0), "Inbox in Profile": ("Navigation", 0), "Saved tab in Profile": ("Navigation", 0), "Explore sections": ("Navigation", 0),
     "Top bar": ("Navigation", 1), "New post in the top bar": ("Navigation", 1), "Floating button on Home": ("Navigation", 1),
     "Floating button in subreddits": ("Navigation", 1), "Hide the floating button while scrolling": ("Navigation", 1),
     // Posts & comments: opening links, then the thread's floating buttons.
     "Open reddit links in Ilay": ("Posts & comments", 1), "Safari extension: ask which app": ("Posts & comments", 1),
     "Thread buttons position": ("Posts & comments", 2), "Next comment button": ("Posts & comments", 2),
     "Hide thread buttons while scrolling": ("Posts & comments", 2), "OP's comments button": ("Posts & comments", 2),
-    "Your comments button": ("Posts & comments", 2), "Reopen threads where you left off": ("Posts & comments", 2),
+    "Your comments button": ("Posts & comments", 2), "New comments button": ("Posts & comments", 2), "Reopen threads where you left off": ("Posts & comments", 2),
     // Account: API usage, then clearing everything last.
     "Show API usage instead of search": ("Account", 1), "API usage": ("Account", 1), "Clear all data": ("Account", 2),
 ]
@@ -491,8 +493,8 @@ struct SettingsCatalog {
         b.custom("postTextScale", title: "Post text", search: "Post text body description text size font bigger smaller") {
             TextScaleRow(label: "Post text", scale: s.postTextScale, set: ctrl.setPostTextScale)
         }
-        b.custom("commentTextScale", title: "Comments", search: "Comments text size font bigger smaller") {
-            TextScaleRow(label: "Comments", scale: s.commentTextScale, set: ctrl.setCommentTextScale)
+        b.custom("commentTextScale", title: "Comment body", search: "Comment body comments text size font bigger smaller") {
+            TextScaleRow(label: "Comment body", scale: s.commentTextScale, set: ctrl.setCommentTextScale)
         }
         let defaultSizes = s.textScale == 1 && s.titleTextScale == 1 && s.postTextScale == 1 && s.commentTextScale == 1 && s.postPageTitleTextScale == 1
         b.tile("Reset text sizes", defaultSizes ? "All at their normal size" : "The app's, titles', post text's and comments' back to normal") {
@@ -526,7 +528,7 @@ struct SettingsCatalog {
 
     private func postsAndComments(_ b: RowBuilder) {
         b.section("Posts & comments")
-        b.picker("Comment style", value: s.commentStyle, options: CommentStyle.allCases.map { PickOption(value: $0, label: $0.label) }, set: ctrl.setCommentStyle)
+        b.choice("Comment style", value: s.commentStyle, options: CommentStyle.allCases.map { PickOption(value: $0, label: $0.label) }, set: ctrl.setCommentStyle)
         b.picker(
             "Default comment sort", value: s.defaultCommentSort,
             options: COMMENT_SORTS.map { PickOption(value: $0.id, label: $0.label) }, set: ctrl.setDefaultCommentSort
@@ -538,6 +540,7 @@ struct SettingsCatalog {
         b.toggle("Reopen threads where you left off", "A thread you read before opens at the comment you were on, with Top to go back up", s.resumeThreads, set: ctrl.setResumeThreads)
         b.toggle("OP's comments button", "Jump between comments by the original poster in threads", s.threadJumpOp, set: ctrl.setThreadJumpOp)
         b.toggle("Your comments button", "Jump between your own comments in threads", s.threadJumpMine, set: ctrl.setThreadJumpMine)
+        b.toggle("New comments button", "In a thread you've read before, the \"X new\" button that steps through the comments added since", s.threadJumpNew, set: ctrl.setThreadJumpNew)
         b.toggle("Tap a comment to collapse it", "Otherwise long-press. Comment text can't be selected while this is on", s.tapToCollapse, set: ctrl.setTapToCollapse)
         b.toggle("Collapse only the replies", "Collapsing a comment keeps its own text and hides its replies", s.collapseRepliesOnly, set: ctrl.setCollapseRepliesOnly)
         b.toggle(
@@ -557,14 +560,15 @@ struct SettingsCatalog {
             ctrl.setCommentAvatarsHidden(v == 2)
             if v != 2 { ctrl.setCommentAvatars(v == 0) }
         }
-        // Glow (and on the thread's post too), the edge line it replaced, or nothing (#141).
-        b.picker(
-            "Mark what you voted on", value: !s.voteEdge ? 0 : s.voteGlow ? 1 : 2,
-            options: [
-                PickOption(value: 1, label: "Glow", subtitle: "A soft glow in the vote's color, on the post too"),
-                PickOption(value: 2, label: "Edge line", subtitle: "A line in the vote's color down the comment's side"),
-                PickOption(value: 0, label: "Off"),
-            ]
+        // Glow (and on the thread's post too), the edge line it replaced, or nothing (#141);
+        // was "Mark what you voted on" (#400).
+        let voteMark = !s.voteEdge ? 0 : s.voteGlow ? 1 : 2
+        b.choice(
+            "Vote indicator",
+            voteMark == 1 ? "A soft glow in the vote's color on what you voted on, the post too"
+                : voteMark == 2 ? "A line in the vote's color down the comment's side" : "Nothing marks what you voted on",
+            value: voteMark,
+            options: [PickOption(value: 1, label: "Glow"), PickOption(value: 2, label: "Edge line"), PickOption(value: 0, label: "Off")]
         ) { v in
             ctrl.setVoteEdge(v != 0)
             if v != 0 { ctrl.setVoteGlow(v == 1) }

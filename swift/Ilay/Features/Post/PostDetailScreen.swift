@@ -163,7 +163,8 @@ struct PostDetailScreen: View {
                         ThreadToolbar(
                             expanded: toolbarScroll.expanded,
                             position: position,
-                            newCount: flat.lazy.filter { isNew($0) }.count,
+                            // Settings › New comments button off (#401): no "X new" stepper.
+                            newCount: settings.threadJumpNew ? flat.lazy.filter { isNew($0) }.count : 0,
                             hasOp: hasOp,
                             hasMine: settings.threadJumpMine && !username.isEmpty && flat.contains { !$0.isMore && $0.author == username },
                             hasNext: settings.threadJumpNext && !thread.comments.isEmpty,
@@ -237,6 +238,7 @@ struct PostDetailScreen: View {
                     targets: ui.translateTargets, shownIn: ui.translatedTo, busy: ui.translating,
                     onPick: { [vm] in vm.translateTo($0) }
                 ),
+                headerThread: headerThread,
                 settings: app.settings.value
             ),
             handle: handle,
@@ -278,35 +280,27 @@ struct PostDetailScreen: View {
             }
         }
         if !searching, let thread {
+            // Sort and your post's Edit are by the post itself (#402), so a long community name
+            // has room here; Sort is in ⋯'s sheet too, for when the post is scrolled away.
             ToolbarItem(placement: .topBarTrailing) {
-                PickOneMenu(options: COMMENT_SORTS.map { (key: $0.id, label: $0.label) }, selected: vm.currentSort, onPick: { vm.changeSort($0) }) {
-                    Label("Sort comments", systemImage: "arrow.up.arrow.down")
-                }
-            }
-            ToolbarItem(placement: .topBarTrailing) {
-                // Your own post: a plain menu, so Edit / Edit flair / Delete are a
-                // tap away (they used to need a long-press). Anyone else's: the sheet.
-                if !username.isEmpty, thread.post.author == username {
-                    Menu {
-                        Button {
-                            showPostActionsSheet(thread.post) { [actions] in actions.replyToPost() }
-                        } label: {
-                            Label("Post actions", systemImage: "ellipsis.circle")
-                        }
-                        Divider()
-                        ownPostItems(thread.post)
-                    } label: {
-                        Label("More", systemImage: "ellipsis")
-                    }
-                } else {
-                    Button {
-                        showPostActionsSheet(thread.post) { [actions] in actions.replyToPost() }
-                    } label: {
-                        Label("More", systemImage: "ellipsis")
-                    }
+                Button {
+                    showPostActionsSheet(thread.post, onComment: { [actions] in actions.replyToPost() }, sort: (vm.currentSort, { [vm] in vm.changeSort($0) }))
+                } label: {
+                    Label("More", systemImage: "ellipsis")
                 }
             }
         }
+    }
+
+    /// The header's sort and your post's Edit menu (#402).
+    private var headerThread: PostHeaderThread {
+        guard let thread else { return PostHeaderThread() }
+        let own = !username.isEmpty && thread.post.author == username
+        return PostHeaderThread(
+            sort: vm.currentSort, onSort: { [vm] in vm.changeSort($0) },
+            own: own, ownVersion: ownPostFlairs.count,
+            ownItems: own ? AnyView(ownPostItems(thread.post)) : AnyView(EmptyView())
+        )
     }
 
     /// Edit (posts with body text: self posts, and image or gallery posts that carry
