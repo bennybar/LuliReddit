@@ -1,5 +1,6 @@
 package com.bennybar.luli_for_reddit.feature.feed
 
+import com.bennybar.luli_for_reddit.ui.pressShown
 import com.bennybar.luli_for_reddit.ui.theme.corner
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.offset
@@ -92,7 +93,6 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.interaction.InteractionSource
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.material3.ripple
 import com.bennybar.luli_for_reddit.ui.PRESSED_CORNER
 import com.bennybar.luli_for_reddit.ui.pressMorphShape
@@ -1832,7 +1832,8 @@ private fun CalmSegment(
  */
 @Composable
 internal fun calmSegmentShape(start: Dp, end: Dp, full: Dp, on: Boolean, interaction: InteractionSource): Shape {
-    val pressed by interaction.collectIsPressedAsState()
+    // At least a moment, so a quick tap shows too (#392).
+    val pressed = pressShown(interaction)
     val spec = MaterialTheme.motionScheme.fastSpatialSpec<Dp>()
     fun corner(c: Dp) = when {
         // A round outer end squares off part way too while pressed (#361), as M3 Expressive's buttons.

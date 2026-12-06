@@ -1,5 +1,6 @@
 package com.bennybar.luli_for_reddit.feature.feed
 
+import com.bennybar.luli_for_reddit.ui.groupRowClip
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.animateFloatAsState
@@ -173,8 +174,6 @@ fun HistoryScreen() {
                 }
                 itemsIndexed(entries, key = { _, e -> e.id }) { i, e ->
                     // A row's outer corners are round only where the container starts or ends, as in Settings.
-                    val top = if (i == 0) 24.dp else 4.dp
-                    val bottom = if (i == entries.lastIndex) 24.dp else 4.dp
                     val spec = remember(e.id) { SwipeSpec(Icons.Rounded.DeleteOutline, removeColor, removes = true) {
                         app.history.removeViewed(e.id)
                         // Swiped by accident: Undo puts it back (#154).
@@ -184,7 +183,7 @@ fun HistoryScreen() {
                         Modifier
                             .animateItem()
                             .padding(start = 16.dp, end = 16.dp, bottom = 2.dp)
-                            .clip(RoundedCornerShape(top, top, bottom, bottom)),
+                            .groupRowClip(i == 0, i == entries.lastIndex),
                     ) {
                         SwipeActions(start = null, end = spec, enabled = !selecting) {
                             HistoryRow(

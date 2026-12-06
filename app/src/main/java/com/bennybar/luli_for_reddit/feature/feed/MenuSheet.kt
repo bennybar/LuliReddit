@@ -1,5 +1,9 @@
 package com.bennybar.luli_for_reddit.feature.feed
 
+import androidx.compose.runtime.remember
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import com.bennybar.luli_for_reddit.ui.watchPress
+import com.bennybar.luli_for_reddit.ui.pressMorphCorner
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.background
@@ -92,8 +96,13 @@ private fun MenuRow(e: MenuEntry, first: Boolean, last: Boolean) {
     val cs = MaterialTheme.colorScheme
     val on = e.selected == true
     // The pick morphs into a pill: its corners round out and its colour fills in.
-    val top by animateDpAsState(if (on) 28.dp else if (first) 20.dp else 4.dp, label = "menuTop")
-    val bottom by animateDpAsState(if (on) 28.dp else if (last) 20.dp else 4.dp, label = "menuBottom")
+    val topTo by animateDpAsState(if (on) 28.dp else if (first) 20.dp else 4.dp, label = "menuTop")
+    val bottomTo by animateDpAsState(if (on) 28.dp else if (last) 20.dp else 4.dp, label = "menuBottom")
+    // Pressed, the inner corners round out like the menu's outer ones (#392).
+    val press = remember { MutableInteractionSource() }
+    val pressed = pressMorphCorner(press, rest = 4.dp, pressed = 20.dp)
+    val top = maxOf(topTo, pressed)
+    val bottom = maxOf(bottomTo, pressed)
     val bg by animateColorAsState(if (on) cs.secondaryContainer else cs.surfaceContainerHigh, label = "menuBg")
     val fg = when {
         on -> cs.onSecondaryContainer
@@ -106,6 +115,7 @@ private fun MenuRow(e: MenuEntry, first: Boolean, last: Boolean) {
         Modifier
             .fillMaxWidth()
             .heightIn(min = 52.dp)
+            .watchPress(press)
             .clip(RoundedCornerShape(top, top, bottom, bottom))
             .background(bg)
             .then(

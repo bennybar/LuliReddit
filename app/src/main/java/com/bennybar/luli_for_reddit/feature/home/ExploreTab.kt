@@ -1,5 +1,6 @@
 package com.bennybar.luli_for_reddit.feature.home
 
+import com.bennybar.luli_for_reddit.ui.groupRowClip
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.ButtonDefaults
 import com.bennybar.luli_for_reddit.feature.feed.calmSegmentShape
@@ -537,14 +538,11 @@ private fun Modifier.inSection(first: Boolean, last: Boolean): Modifier {
  * corners round only where the list starts or ends, as History's and Settings' rows.
  */
 @Composable
-private fun Modifier.segment(first: Boolean, last: Boolean): Modifier {
-    val top = if (first) 24.dp else 4.dp
-    val bottom = if (last) 24.dp else 4.dp
-    return padding(start = 12.dp, end = 12.dp, bottom = if (last) 0.dp else 2.dp)
+private fun Modifier.segment(first: Boolean, last: Boolean): Modifier =
+    padding(start = 12.dp, end = 12.dp, bottom = if (last) 0.dp else 2.dp)
         .fillMaxWidth()
-        .clip(RoundedCornerShape(top, top, bottom, bottom))
+        .groupRowClip(first, last)
         .background(MaterialTheme.colorScheme.surfaceContainerLow)
-}
 
 private fun currentUser(): String = app.session.username
 

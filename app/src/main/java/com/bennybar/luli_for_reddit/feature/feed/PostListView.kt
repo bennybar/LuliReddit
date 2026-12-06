@@ -1,5 +1,6 @@
 package com.bennybar.luli_for_reddit.feature.feed
 
+import com.bennybar.luli_for_reddit.ui.pressShown
 import androidx.compose.animation.animateContentSize
 import androidx.compose.material.icons.rounded.HourglassEmpty
 import androidx.compose.material.icons.rounded.CalendarMonth
@@ -86,7 +87,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsPressedAsState
 import com.bennybar.luli_for_reddit.ui.PRESSED_CORNER
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
@@ -994,7 +994,8 @@ internal fun FeedChip(
     val cs = MaterialTheme.colorScheme
     // Held down, the chip's corners tighten part way and spring back (M3 Expressive's press morph, #361).
     val press = remember { MutableInteractionSource() }
-    val pressed by press.collectIsPressedAsState()
+    // At least a moment, so a quick tap shows too (#392).
+    val pressed = pressShown(press)
     val rest = if (selected) 18.dp else 8.dp
     val corner by animateDpAsState(if (pressed) rest * PRESSED_CORNER else rest, MaterialTheme.motionScheme.fastSpatialSpec(), label = "chipCorner")
     // The tick sits inside the label, so it starts from the label's padding:

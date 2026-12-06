@@ -1,5 +1,6 @@
 package com.bennybar.luli_for_reddit.feature.compose
 
+import com.bennybar.luli_for_reddit.ui.groupRowClip
 import com.bennybar.luli_for_reddit.feature.feed.rememberPageHeader
 import com.bennybar.luli_for_reddit.feature.feed.collapsingHeader
 import com.bennybar.luli_for_reddit.ui.subredditName
@@ -11,7 +12,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Reply
 import androidx.compose.material.icons.rounded.DeleteOutline
@@ -25,7 +25,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.nestedscroll.nestedScroll
@@ -119,13 +118,11 @@ fun DraftsScreen() {
             ) {
                 itemsIndexed(drafts, key = { _, d -> d.key }) { i, d ->
                     // A row's outer corners are round only where the container starts or ends, as in Settings.
-                    val top = if (i == 0) 24.dp else 4.dp
-                    val bottom = if (i == drafts.lastIndex) 24.dp else 4.dp
                     Box(
                         Modifier
                             .animateItem()
                             .padding(start = 16.dp, end = 16.dp, bottom = 2.dp)
-                            .clip(RoundedCornerShape(top, top, bottom, bottom)),
+                            .groupRowClip(i == 0, i == drafts.lastIndex),
                     ) { DraftItem(d) }
                 }
             }

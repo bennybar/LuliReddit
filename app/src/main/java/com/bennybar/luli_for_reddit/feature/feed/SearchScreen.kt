@@ -1,5 +1,6 @@
 package com.bennybar.luli_for_reddit.feature.feed
 
+import com.bennybar.luli_for_reddit.ui.groupRowClip
 import kotlinx.coroutines.delay
 import androidx.compose.runtime.produceState
 import com.bennybar.luli_for_reddit.ui.SearchIcon
@@ -101,8 +102,6 @@ import kotlinx.coroutines.launch
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import com.bennybar.luli_for_reddit.core.AppJson
 import com.bennybar.luli_for_reddit.core.get
@@ -585,11 +584,9 @@ private fun recentResult(kind: String, name: String, icon: String?): String = bu
 private fun recentLabel(r: RecentSearch): String = if (r.kind == "u") userName(r.name) else subredditName("r/${r.name}")
 
 /** A row's place in a connected container, as in Settings: round only where the container starts or ends. */
-private fun Modifier.inGroup(i: Int, count: Int, color: Color): Modifier {
-    val top = if (i == 0) 24.dp else 4.dp
-    val bottom = if (i == count - 1) 24.dp else 4.dp
-    return padding(start = 16.dp, end = 16.dp, bottom = 2.dp).clip(RoundedCornerShape(top, top, bottom, bottom)).background(color)
-}
+@Composable
+private fun Modifier.inGroup(i: Int, count: Int, color: Color): Modifier =
+    padding(start = 16.dp, end = 16.dp, bottom = 2.dp).groupRowClip(i == 0, i == count - 1).background(color)
 
 @Composable
 private fun EmptySearch(

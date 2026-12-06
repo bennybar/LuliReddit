@@ -1,5 +1,16 @@
 package com.bennybar.luli_for_reddit.ui
 
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.changedToDownIgnoreConsumed
+import androidx.compose.ui.input.pointer.PointerId
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.AwaitPointerEventScope
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.Modifier
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import android.os.SystemClock
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.interaction.InteractionSource
@@ -43,6 +54,16 @@ internal fun pressHoldMillis(pressedAt: Long, releasedAt: Long, min: Long = MIN_
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun pressMorphCorner(interaction: InteractionSource, rest: Dp, pressed: Dp = rest * PRESSED_CORNER): Dp {
+    val corner by animateDpAsState(if (pressShown(interaction)) pressed else rest, MaterialTheme.motionScheme.fastSpatialSpec(), label = "pressMorph")
+    return corner
+}
+
+/**
+ * Whether [interaction] shows as pressed: as `collectIsPressedAsState`, but a tap stays
+ * pressed for at least [MIN_PRESS_SHOWN_MS] (#376), so a quick one is seen too.
+ */
+@Composable
+fun pressShown(interaction: InteractionSource): Boolean {
     var shown by remember { mutableStateOf(false) }
     LaunchedEffect(interaction) {
         coroutineScope {
@@ -71,11 +92,50 @@ fun pressMorphCorner(interaction: InteractionSource, rest: Dp, pressed: Dp = res
             }
         }
     }
-    val corner by animateDpAsState(if (shown) pressed else rest, MaterialTheme.motionScheme.fastSpatialSpec(), label = "pressMorph")
-    return corner
+    return shown
 }
 
 /** [pressMorphCorner] as an evenly rounded shape. */
 @Composable
 fun pressMorphShape(interaction: InteractionSource, rest: Dp, pressed: Dp = rest * PRESSED_CORNER): Shape =
     RoundedCornerShape(pressMorphCorner(interaction, rest, pressed))
+
+/**
+ * A row of a connected group (Settings, Inbox, History, Drafts, Explore, Search…): its outer
+ * corners round only where the group starts ([first]) or ends ([last]). Pressed, its inner
+ * corners round out like the group's outer ones (M3 Expressive, #392).
+ */
+@Composable
+fun Modifier.groupRowClip(first: Boolean, last: Boolean, outer: Dp = 24.dp, inner: Dp = 4.dp): Modifier {
+    val press = remember { MutableInteractionSource() }
+    val c = pressMorphCorner(press, rest = inner, pressed = outer)
+    val top = if (first) outer else c
+    val bottom = if (last) outer else c
+    return watchPress(press).clip(RoundedCornerShape(top, top, bottom, bottom))
+}
+
+/**
+ * Feeds a row's presses into [interaction], whatever control inside takes the tap
+ * (#392): it only watches. As a click in a scrolling list does, a touch that turns into a
+ * scroll within 100 ms never shows as pressed.
+ */
+fun Modifier.watchPress(interaction: MutableInteractionSource): Modifier = pointerInput(interaction) {
+    // How a touch ends: lifted, or taken by a scroll (or gone).
+    suspend fun AwaitPointerEventScope.end(id: PointerId): Boolean {
+        while (true) {
+            val c = awaitPointerEvent(PointerEventPass.Final).changes.firstOrNull { it.id == id } ?: return false
+            if (!c.pressed) return true
+            // The touch's own down comes by here too, taken by the row's control: not a scroll.
+            if (c.isConsumed && !c.changedToDownIgnoreConsumed()) return false
+        }
+    }
+    awaitEachGesture {
+        val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+        val early = withTimeoutOrNull(100L) { end(down.id) }
+        if (early == false) return@awaitEachGesture
+        val press = PressInteraction.Press(down.position)
+        interaction.tryEmit(press)
+        val lifted = early ?: end(down.id)
+        interaction.tryEmit(if (lifted) PressInteraction.Release(press) else PressInteraction.Cancel(press))
+    }
+}
