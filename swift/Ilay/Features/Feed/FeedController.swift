@@ -188,7 +188,7 @@ private let restoredPage = "restored"
     func refreshIfExpired() {
         if isBuilding || current == nil { return }
         if nowMillis() - lastLoaded < keepMillis, !AppAway.backAfter(lastLoaded) { return }
-        rebuild(showLoading: deckMode)
+        rebuild(showLoading: deckMode, retry: true)
     }
 
     func dispose() {
@@ -318,7 +318,7 @@ private let restoredPage = "restored"
 
     /// (Re)builds the feed. A newer build cancels an older one still in flight (e.g. a
     /// quick second sort change), so a slow stale page can't land on top of the newer list.
-    @discardableResult private func rebuild(showLoading: Bool) -> Task<Void, Never> {
+    @discardableResult private func rebuild(showLoading: Bool, retry: Bool = false) -> Task<Void, Never> {
         buildJob?.cancel()
         // Neither Home nor Blend any more (switched to Best, For You…): close the
         // hidden browser now, not only when the feed itself goes away.
@@ -330,10 +330,26 @@ private let restoredPage = "restored"
         let token = buildToken
         let job = Task { [self] in
             defer { if token == buildToken { isBuilding = false } }
-            do {
-                ui = .data(try await build())
-            } catch {
-                if Task.isCancelled { return }
+            // Coming back to the app (`retry`), the network may still be waking up (#393):
+            // after a night away the first try failed and the old posts stayed until a pull.
+            var waits = retry ? [3, 10] : []
+            var lastError: Error?
+            while true {
+                do {
+                    ui = .data(try await build())
+                    return
+                } catch {
+                    if Task.isCancelled { return }
+                    if !waits.isEmpty {
+                        try? await Task.sleep(for: .seconds(waits.removeFirst()))
+                        if Task.isCancelled { return }
+                        continue
+                    }
+                    lastError = error
+                    break
+                }
+            }
+            if let error = lastError {
                 // A failed pull-to-refresh keeps the posts on screen and says why.
                 if !showLoading && hadData && current != nil {
                     app.navigator.showSnackbar(friendlyError(error))
@@ -406,7 +422,7 @@ private let restoredPage = "restored"
     /// after a minute or more, it loads anew as Home would. True when it did.
     @discardableResult func reloadIfBack() -> Bool {
         if isBuilding || current == nil || !AppAway.backAfter(lastLoaded) { return false }
-        rebuild(showLoading: false)
+        rebuild(showLoading: false, retry: true)
         return true
     }
 

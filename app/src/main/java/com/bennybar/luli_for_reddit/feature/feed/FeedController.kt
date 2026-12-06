@@ -15,6 +15,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
@@ -47,6 +48,9 @@ private const val RESTORED_PAGE = "restored"
  * multireddit (key == "m::username::multiname"). Owned by [FeedModule], so it
  * outlives the screen (back navigation repaints instantly).
  */
+/** How long a reload on coming back waits before trying again, each time (#393). */
+private val RETRY_WAITS = listOf(3_000L, 10_000L)
+
 class FeedController(val key: String) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val _ui = MutableStateFlow<FeedUi>(FeedUi.Loading)
@@ -199,7 +203,7 @@ class FeedController(val key: String) {
     fun refreshIfExpired() {
         if (isBuilding || current == null) return
         if (System.currentTimeMillis() - lastLoaded < keepMillis && !AppAway.backAfter(lastLoaded)) return
-        rebuild(showLoading = deckMode)
+        rebuild(showLoading = deckMode, retry = true)
     }
 
     fun dispose() {
@@ -354,7 +358,7 @@ class FeedController(val key: String) {
      * flight (e.g. a quick second sort change), so a slow stale page can't
      * land on top of the newer list.
      */
-    private fun rebuild(showLoading: Boolean): Job {
+    private fun rebuild(showLoading: Boolean, retry: Boolean = false): Job {
         buildJob?.cancel()
         // Neither Home nor Blend any more (switched to Best, For You…): close the
         // hidden browser now, not only when the feed itself goes away.
@@ -362,17 +366,27 @@ class FeedController(val key: String) {
         val hadData = current != null
         if (showLoading) _ui.value = FeedUi.Loading
         val job = scope.launch {
-            try {
-                _ui.value = FeedUi.Data(build())
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                // A failed pull-to-refresh keeps the posts on screen and says why.
-                if (!showLoading && hadData && current != null) {
-                    app.navigatorOrNull?.showSnackbar(friendlyError(e))
-                } else {
-                    _ui.value = FeedUi.Error(e)
+            // Coming back to the app ([retry]), the network may still be waking up (#393):
+            // after a night away the first try failed and the old posts stayed until a pull.
+            val waits = if (retry) RETRY_WAITS.iterator() else emptyList<Long>().iterator()
+            while (true) {
+                try {
+                    _ui.value = FeedUi.Data(build())
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    if (waits.hasNext()) {
+                        delay(waits.next())
+                        continue
+                    }
+                    // A failed pull-to-refresh keeps the posts on screen and says why.
+                    if (!showLoading && hadData && current != null) {
+                        app.navigatorOrNull?.showSnackbar(friendlyError(e))
+                    } else {
+                        _ui.value = FeedUi.Error(e)
+                    }
                 }
+                break
             }
         }
         buildJob = job
@@ -453,7 +467,7 @@ class FeedController(val key: String) {
      */
     fun reloadIfBack(): Boolean {
         if (isBuilding || current == null || !AppAway.backAfter(lastLoaded)) return false
-        rebuild(showLoading = false)
+        rebuild(showLoading = false, retry = true)
         return true
     }
 
