@@ -1,5 +1,14 @@
 package com.bennybar.luli_for_reddit.feature.settings
 
+import androidx.compose.ui.input.pointer.changedToDownIgnoreConsumed
+import com.bennybar.luli_for_reddit.ui.pressMorphCorner
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.PointerId
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.AwaitPointerEventScope
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.interaction.PressInteraction
 import androidx.compose.material.icons.rounded.ArrowUpward
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.RestartAlt
@@ -1630,16 +1639,20 @@ fun SettingsList(
         } else {
             val first = rows.getOrNull(i - 1)?.key?.startsWith("d:") != false
             val last = rows.getOrNull(i + 1)?.key?.startsWith("d:") != false
+            // Pressed, a row's inner corners round out like its group's outer ones (#392).
+            val press = remember { MutableInteractionSource() }
+            val inner = pressMorphCorner(press, rest = 4.dp, pressed = 24.dp)
             Column(
                 Modifier
                     .fillMaxWidth()
                     .padding(start = 16.dp, end = 16.dp, bottom = if (last) 0.dp else 2.dp)
+                    .groupRowPress(press)
                     .clip(
                         RoundedCornerShape(
-                            topStart = if (first) 24.dp else 4.dp,
-                            topEnd = if (first) 24.dp else 4.dp,
-                            bottomStart = if (last) 24.dp else 4.dp,
-                            bottomEnd = if (last) 24.dp else 4.dp,
+                            topStart = if (first) 24.dp else inner,
+                            topEnd = if (first) 24.dp else inner,
+                            bottomStart = if (last) 24.dp else inner,
+                            bottomEnd = if (last) 24.dp else inner,
                         ),
                     )
                     .background(cs.surfaceContainerLow),
@@ -2113,3 +2126,29 @@ private val APPEARANCE_PREVIEWS = mapOf(
 private val RecentShownChoices = listOf(3, 5, 10, 15, 20, 0)
 
 private fun recentShownLabel(n: Int) = if (n <= 0) "All" else "$n"
+
+/**
+ * Feeds a settings row's presses into [interaction], whatever control inside takes the tap
+ * (#392): it only watches. As a click in a scrolling list does, a touch that turns into a
+ * scroll within 100 ms never shows as pressed.
+ */
+private fun Modifier.groupRowPress(interaction: MutableInteractionSource): Modifier = pointerInput(interaction) {
+    // How a touch ends: lifted, or taken by a scroll (or gone).
+    suspend fun AwaitPointerEventScope.end(id: PointerId): Boolean {
+        while (true) {
+            val c = awaitPointerEvent(PointerEventPass.Final).changes.firstOrNull { it.id == id } ?: return false
+            if (!c.pressed) return true
+            // The touch's own down comes by here too, taken by the row's control: not a scroll.
+            if (c.isConsumed && !c.changedToDownIgnoreConsumed()) return false
+        }
+    }
+    awaitEachGesture {
+        val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+        val early = withTimeoutOrNull(100L) { end(down.id) }
+        if (early == false) return@awaitEachGesture
+        val press = PressInteraction.Press(down.position)
+        interaction.tryEmit(press)
+        val lifted = early ?: end(down.id)
+        interaction.tryEmit(if (lifted) PressInteraction.Release(press) else PressInteraction.Cancel(press))
+    }
+}
