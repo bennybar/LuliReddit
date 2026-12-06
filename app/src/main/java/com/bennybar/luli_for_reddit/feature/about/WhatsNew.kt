@@ -55,6 +55,13 @@ class Release(val version: String, val date: String, val highlights: List<String
  */
 val CHANGELOG = listOf(
     Release(
+        "2.0.148", "Dec 6, 2026",
+        listOf(
+            "Press shapes everywhere: Inbox, History, Drafts, Explore, Search, profile comments and menus round a pressed row out like Settings; post cards square off when pressed or held; chips and Calm's vote buttons show a quick tap too (#392)",
+            "Appearance: the comments preview follows Profile pictures in comments (#395)",
+        ),
+    ),
+    Release(
         "2.0.147", "Dec 6, 2026",
         listOf(
             "Feed previews no longer show \"&#x200B;\" on some posts (#390)",
