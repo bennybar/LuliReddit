@@ -71,6 +71,7 @@ private let restoredPage = "restored"
     @ObservationIgnored private var started = false
     @ObservationIgnored private var cacheConsulted = false
     @ObservationIgnored private var showingCache = false // a cached page is on screen, fresh one in flight
+    @ObservationIgnored private var paintedCache: Listing<Post>? // that page, kept while the load tries again (#393)
     /// The cached page on screen was scrolled: its fresh page waits behind "New posts"
     /// rather than replacing the list under the finger.
     @ObservationIgnored private var scrolledOverCache = false
@@ -151,7 +152,8 @@ private let restoredPage = "restored"
             app.navigator.restoredProcess = false // once; a later frontpage (account switch) loads normally
             restoreOrBuild()
         } else {
-            rebuild(showLoading: deckMode)
+            // A fresh start tries again too: the network may not be up yet (#393).
+            rebuild(showLoading: deckMode, retry: true)
         }
     }
 
@@ -248,7 +250,8 @@ private let restoredPage = "restored"
         return await source.cached(sort, time).map(dropRead)
     }
 
-    private func build() async throws -> FeedState {
+    /// `lastTry` false: Reddit's saved copy instead of an answer throws, so `rebuild` tries again (#393).
+    private func build(lastTry: Bool = true) async throws -> FeedState {
         generation += 1
         // Paint the last cached page straight away on a cold open, before the
         // network answers: parsing a page costs milliseconds, the request costs
@@ -261,12 +264,15 @@ private let restoredPage = "restored"
             cacheConsulted = true
             cached = await cachedFirstPage()
             try Task.checkCancellation()
+            paintedCache = cached
             if let cached {
                 showingCache = true
                 scrolledOverCache = false
                 ui = .data(FeedState(posts: cached.items, sort: sort, time: time, after: cached.after))
             }
         }
+        // A try after the saved page was painted: it's still the one on screen.
+        if cached == nil && showingCache { cached = paintedCache }
         // Retry once: a cold-start request can fail while the token is being
         // refreshed for the first time. Not when Reddit said to slow down (429):
         // For You's retry is six or more requests at once, straight back into it.
@@ -283,6 +289,8 @@ private let restoredPage = "restored"
             try Task.checkCancellation()
             // Keep the cached page rather than replacing it with an error: it's
             // still the most useful thing to show, and pull-to-refresh retries.
+            // Painted on a fresh start, it stays up while the load tries again (#393).
+            if !lastTry && showingCache && (error as? RedditApiException)?.statusCode != 429 { throw error }
             if cached == nil && deckMode { cached = await cachedFirstPage() }
             guard let cached else { throw error }
             if redditHome, let at = (try? await engines?.homeCachedFirstPageTime()) ?? nil { engines?.homeStatus = .saved(at: at) }
@@ -294,6 +302,10 @@ private let restoredPage = "restored"
             return FeedState(posts: cached.items, sort: sort, time: time, after: cached.after)
         }
         try Task.checkCancellation()
+        // Reddit couldn't be reached and the client handed back its saved copy: with
+        // the network still waking up (a morning open, #393) that looked like a fresh
+        // load and nothing tried again. The saved posts stay up while it does.
+        if listing.fromCache && !lastTry { throw URLError(.notConnectedToInternet) }
         showingCache = false
         lastLoaded = nowMillis()
         // The cached page was being scrolled: the fresh one waits behind "New posts"
@@ -330,13 +342,13 @@ private let restoredPage = "restored"
         let token = buildToken
         let job = Task { [self] in
             defer { if token == buildToken { isBuilding = false } }
-            // Coming back to the app (`retry`), the network may still be waking up (#393):
+            // Starting or coming back to the app (`retry`), the network may still be waking up (#393):
             // after a night away the first try failed and the old posts stayed until a pull.
             var waits = retry ? [3, 10] : []
             var lastError: Error?
             while true {
                 do {
-                    ui = .data(try await build())
+                    ui = .data(try await build(lastTry: waits.isEmpty))
                     return
                 } catch {
                     if Task.isCancelled { return }

@@ -68,6 +68,7 @@ class FeedController(val key: String) {
     private var started = false
     private var cacheConsulted = false
     private var showingCache = false // a cached page is on screen, fresh one in flight
+    private var paintedCache: Listing<Post>? = null // that page, kept while the load tries again (#393)
     // The cached page on screen was scrolled: its fresh page waits behind "New posts"
     // rather than replacing the list under the finger.
     private var scrolledOverCache = false
@@ -164,7 +165,8 @@ class FeedController(val key: String) {
             app.restoredProcess = false // once; a later frontpage (account switch) loads normally
             restoreOrBuild()
         } else {
-            rebuild(showLoading = deckMode)
+            // A fresh start tries again too: the network may not be up yet (#393).
+            rebuild(showLoading = deckMode, retry = true)
         }
     }
 
@@ -287,7 +289,8 @@ class FeedController(val key: String) {
         }
     }
 
-    private suspend fun build(): FeedState {
+    /** [lastTry] false: Reddit's saved copy instead of an answer throws, so [rebuild] tries again (#393). */
+    private suspend fun build(lastTry: Boolean = true): FeedState {
         generation++
         // Paint the last cached page straight away on a cold open, before the
         // network answers: parsing a page costs milliseconds, the request costs
@@ -299,12 +302,15 @@ class FeedController(val key: String) {
         if (!cacheConsulted && !deckMode) {
             cacheConsulted = true
             cached = cachedFirstPage()
+            paintedCache = cached
             if (cached != null) {
                 showingCache = true
                 scrolledOverCache = false
                 _ui.value = FeedUi.Data(FeedState(cached.items, sort, time, cached.after))
             }
         }
+        // A try after the saved page was painted: it's still the one on screen.
+        if (cached == null && showingCache) cached = paintedCache
         // Retry once: a cold-start request can fail while the token is being
         // refreshed for the first time. Not when Reddit said to slow down (429):
         // For You's retry is six or more requests at once, straight back into it.
@@ -322,6 +328,8 @@ class FeedController(val key: String) {
         } catch (e: Exception) {
             // Keep the cached page rather than replacing it with an error: it's
             // still the most useful thing to show, and pull-to-refresh retries.
+            // Painted on a fresh start, it stays up while the load tries again (#393).
+            if (!lastTry && showingCache && !(e is com.bennybar.luli_for_reddit.core.net.RedditApiException && e.statusCode == 429)) throw e
             if (cached == null && deckMode) cached = cachedFirstPage()
             if (cached == null) throw e
             if (redditHome) app.forYou.redditHome.cachedFirstPageTime()?.let { app.forYou.redditHome.status.value = HomeStatus.Saved(it) }
@@ -332,6 +340,10 @@ class FeedController(val key: String) {
             lastLoaded = System.currentTimeMillis()
             return FeedState(cached.items, sort, time, cached.after)
         }
+        // Reddit couldn't be reached and the client handed back its saved copy: with
+        // the network still waking up (a morning open, #393) that looked like a fresh
+        // load and nothing tried again. The saved posts stay up while it does.
+        if (listing.fromCache && !lastTry) throw java.io.IOException("Reddit couldn't be reached; showing the saved copy")
         showingCache = false
         lastLoaded = System.currentTimeMillis()
         // The cached page was being scrolled: the fresh one waits behind "New posts"
@@ -366,12 +378,12 @@ class FeedController(val key: String) {
         val hadData = current != null
         if (showLoading) _ui.value = FeedUi.Loading
         val job = scope.launch {
-            // Coming back to the app ([retry]), the network may still be waking up (#393):
+            // Starting or coming back to the app ([retry]), the network may still be waking up (#393):
             // after a night away the first try failed and the old posts stayed until a pull.
             val waits = if (retry) RETRY_WAITS.iterator() else emptyList<Long>().iterator()
             while (true) {
                 try {
-                    _ui.value = FeedUi.Data(build())
+                    _ui.value = FeedUi.Data(build(lastTry = !waits.hasNext()))
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
