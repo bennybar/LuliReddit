@@ -1,5 +1,9 @@
 package com.bennybar.luli_for_reddit.ui
 
+import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.IconButtonColors
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ButtonColors
 import kotlinx.coroutines.flow.distinctUntilChanged
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.mutableStateOf
@@ -61,4 +65,22 @@ fun RefreshBox(isRefreshing: Boolean, onRefresh: () -> Unit, modifier: Modifier 
         },
         content = content,
     )
+}
+
+/**
+ * A send button's colours: while [sending] it keeps its accent, the loading shape in the
+ * accent's content colour (#403). Disabled, it was a grey shape on grey, which looked dark.
+ * It stays disabled, so a second tap can't send twice.
+ */
+@Composable
+fun sendingButtonColors(sending: Boolean): ButtonColors {
+    val c = ButtonDefaults.buttonColors()
+    return if (sending) c.copy(disabledContainerColor = c.containerColor, disabledContentColor = c.contentColor) else c
+}
+
+/** [sendingButtonColors] for a filled icon button (a chat's send arrow). */
+@Composable
+fun sendingIconButtonColors(sending: Boolean): IconButtonColors {
+    val c = IconButtonDefaults.filledIconButtonColors()
+    return if (sending) c.copy(disabledContainerColor = c.containerColor, disabledContentColor = c.contentColor) else c
 }

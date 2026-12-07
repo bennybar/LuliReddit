@@ -1,5 +1,6 @@
 package com.bennybar.luli_for_reddit.feature.post
 
+import com.bennybar.luli_for_reddit.ui.sendingButtonColors
 import androidx.compose.material.icons.automirrored.rounded.Sort
 import com.bennybar.luli_for_reddit.feature.feed.MenuGroup
 import com.bennybar.luli_for_reddit.feature.feed.MenuGroupScope
@@ -433,6 +434,7 @@ private fun <T> ComposeSheet(
                 onClick = ::submit,
                 enabled = !busy && !attaching && redditLength(value.text.trim()) <= limit,
                 modifier = Modifier.fillMaxWidth(),
+                colors = sendingButtonColors(busy),
             ) {
                 if (busy) {
                     Loading(Modifier.size(24.dp), color = LocalContentColor.current)

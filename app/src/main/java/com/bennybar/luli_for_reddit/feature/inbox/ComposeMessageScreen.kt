@@ -1,5 +1,6 @@
 package com.bennybar.luli_for_reddit.feature.inbox
 
+import com.bennybar.luli_for_reddit.ui.sendingButtonColors
 import androidx.compose.material3.LocalContentColor
 import com.bennybar.luli_for_reddit.ui.Loading
 import androidx.compose.foundation.layout.Arrangement
@@ -133,7 +134,7 @@ fun ComposeMessageScreen(to: String?) {
                     IconButton(onClick = { nav.pop() }) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back") }
                 },
                 actions = {
-                    Button(onClick = ::send, enabled = !busy && !attaching && redditLength(body.text.trim()) <= COMMENT_LIMIT, modifier = Modifier.padding(end = 8.dp)) {
+                    Button(onClick = ::send, enabled = !busy && !attaching && redditLength(body.text.trim()) <= COMMENT_LIMIT, modifier = Modifier.padding(end = 8.dp), colors = sendingButtonColors(busy)) {
                         if (busy) Loading(Modifier.size(24.dp), color = LocalContentColor.current) else Text("Send")
                     }
                 },

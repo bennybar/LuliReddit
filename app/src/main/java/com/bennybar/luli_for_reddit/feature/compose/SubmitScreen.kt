@@ -1,5 +1,6 @@
 package com.bennybar.luli_for_reddit.feature.compose
 
+import com.bennybar.luli_for_reddit.ui.sendingButtonColors
 import android.content.Context
 import android.graphics.Bitmap
 import android.media.MediaMetadataRetriever
@@ -611,7 +612,7 @@ fun SubmitScreen(subreddit: String?) {
                     IconButton(onClick = { preview = !preview }) {
                         Icon(if (preview) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility, if (preview) "Edit" else "Preview")
                     }
-                    Button(onClick = ::submit, enabled = !busy && !uploadingInline && busyLabel == null, modifier = Modifier.padding(end = 8.dp)) {
+                    Button(onClick = ::submit, enabled = !busy && !uploadingInline && busyLabel == null, modifier = Modifier.padding(end = 8.dp), colors = sendingButtonColors(busy)) {
                         if (busy) Loading(Modifier.size(24.dp), color = LocalContentColor.current) else Text("Post")
                     }
                 },
