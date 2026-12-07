@@ -81,6 +81,8 @@ struct UserFlairChoice: Equatable, Sendable {
     let id: String
     let text: String
     let editable: Bool
+    /// How it looks: Reddit's colours and emoji (#405).
+    var look: Flair? = nil
 }
 
 /// Your flair in a community now, and what you can pick from.
@@ -88,6 +90,8 @@ struct UserFlairSelector: Equatable, Sendable {
     let currentText: String?
     let currentId: String?
     let choices: [UserFlairChoice]
+    /// Your flair as it looks (#405); nil without one.
+    var current: Flair? = nil
 }
 
 /// A subreddit link flair template (link_flair_v2): its text, whether you may

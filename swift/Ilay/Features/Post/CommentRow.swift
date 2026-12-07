@@ -198,6 +198,7 @@ struct CommentRowView: View {
                     .font(.footnote.weight(env.calm ? .medium : .semibold))
                     .foregroundStyle(nameColor)
                     .lineLimit(1)
+                    .userPill(c.author)
             }
             .layoutPriority(1)
             .onTapGesture {

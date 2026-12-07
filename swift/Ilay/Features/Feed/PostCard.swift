@@ -284,7 +284,7 @@ private struct CompactMeta: View {
         HStack(spacing: 4) {
             Button(action: a.openSubreddit) { Text(row.subredditLabel) }.buttonStyle(.plain).layoutPriority(1)
             Text("·")
-            Button(action: a.openAuthor) { Text(row.authorLabel) }.buttonStyle(.plain)
+            Button(action: a.openAuthor) { Text(row.authorLabel).userPill(row.post.author) }.buttonStyle(.plain)
             Text("·")
             Text(row.timeLabel).layoutPriority(1)
             if let domain {
@@ -312,7 +312,7 @@ private struct PosterHeader: View {
                 .accessibilityLabel(row.authorLabel)
             VStack(alignment: .leading, spacing: 1) {
                 Button(action: a.openAuthor) {
-                    Text(row.authorLabel).font(.subheadline.weight(.medium)).foregroundStyle(.primary).lineLimit(1)
+                    Text(row.authorLabel).font(.subheadline.weight(.medium)).foregroundStyle(.primary).lineLimit(1).userPill(row.post.author)
                 }
                 .buttonStyle(.plain)
                 Button(action: a.openSubreddit) {
@@ -596,7 +596,7 @@ private struct CardHeader: View {
                 .buttonStyle(.plain)
                 .layoutPriority(1)
                 Text("·")
-                Button(action: a.openAuthor) { Text(row.authorLabel) }.buttonStyle(.plain)
+                Button(action: a.openAuthor) { Text(row.authorLabel).userPill(row.post.author) }.buttonStyle(.plain)
                 Text("·")
                 Text(row.timeLabel).layoutPriority(1)
             }
@@ -642,7 +642,13 @@ private struct CalmHeader: View {
                     .buttonStyle(.plain)
                 } else {
                     Button(action: a.openAuthor) {
-                        Text("\(row.authorLabel) · \(row.timeLabel)").font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                        HStack(spacing: 0) {
+                            Text(row.authorLabel).userPill(row.post.author)
+                            Text(" · \(row.timeLabel)")
+                        }
+                        .font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                        .accessibilityElement(children: .ignore)
+                        .accessibilityLabel("\(row.authorLabel) · \(row.timeLabel)")
                     }
                     .buttonStyle(.plain)
                 }

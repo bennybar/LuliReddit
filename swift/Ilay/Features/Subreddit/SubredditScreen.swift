@@ -577,7 +577,13 @@ private struct YourFlair: View {
                 if selector == nil {
                     Text("Your flair: …")
                 } else if let s {
-                    if let current = s.currentText {
+                    if let flair = s.current {
+                        // Your flair as it shows beside your name: its colours and emoji (#405).
+                        HStack(spacing: 6) {
+                            Text("Your flair:")
+                            FlairTemplateLabel(flair: flair)
+                        }
+                    } else if let current = s.currentText {
                         Text("Your flair: \(current)")
                     } else if s.choices.isEmpty {
                         Text("No user flair in this community")
@@ -617,7 +623,9 @@ private enum FlairPick {
             List {
                 flairRow("No flair", checked: s.currentId == nil && s.currentText == nil) { done(.noFlair) }
                 ForEach(s.choices, id: \.id) { c in
-                    flairRow(c.text.nilIfEmpty ?? "(write your own)", subtitle: c.editable ? "You can change the text" : nil, checked: c.id == s.currentId) {
+                    // Each choice as the flair itself: Reddit's colours and emoji (#405).
+                    let look = c.look.flatMap { $0.text.isEmpty && $0.label == nil ? nil : $0 }
+                    flairRow(c.text.nilIfEmpty ?? "(write your own)", look: look, subtitle: c.editable ? "You can change the text" : nil, checked: c.id == s.currentId) {
                         done(.choice(c))
                     }
                 }
@@ -647,11 +655,11 @@ private enum FlairPick {
     }
 }
 
-@MainActor private func flairRow(_ title: String, subtitle: String? = nil, checked: Bool, action: @escaping () -> Void) -> some View {
+@MainActor private func flairRow(_ title: String, look: Flair? = nil, subtitle: String? = nil, checked: Bool, action: @escaping () -> Void) -> some View {
     Button(action: action) {
         HStack {
             VStack(alignment: .leading, spacing: 2) {
-                Text(title).foregroundStyle(.primary)
+                if let look { FlairTemplateLabel(flair: look) } else { Text(title).foregroundStyle(.primary) }
                 if let subtitle { Text(subtitle).font(.footnote).foregroundStyle(.secondary) }
             }
             Spacer()

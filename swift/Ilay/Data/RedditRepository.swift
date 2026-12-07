@@ -1031,16 +1031,27 @@ final class RedditRepository: Sendable {
             // ".json": the website session's www host 404s this path without it.
             choices = (try await client.get("/r/\(subreddit)/api/user_flair_v2.json").arr() ?? []).compactMap { c in
                 guard let id = c["id"].str() else { return nil }
-                return UserFlairChoice(id: id, text: c["text"].str()?.trimmed ?? "", editable: c["text_editable"].isTrue())
+                return UserFlairChoice(id: id, text: c["text"].str()?.trimmed ?? "", editable: c["text_editable"].isTrue(), look: Flair.fromJson(c))
             }
         } catch {
             if Task.isCancelled { throw error } // else 403: no user flair here for you
         }
-        return UserFlairSelector(
-            currentText: about["user_flair_text"].str().flatMap { flairCode.replace($0, with: "").trimmed.nilIfEmpty },
-            currentId: about["user_flair_template_id"].str()?.nilIfEmpty,
-            choices: choices
-        )
+        let currentText = about["user_flair_text"].str().flatMap { flairCode.replace($0, with: "").trimmed.nilIfEmpty }
+        let currentId = about["user_flair_template_id"].str()?.nilIfEmpty
+        // Your flair as it looks: About has its richtext and colours too (#405).
+        let label = flairOf(rich: about["user_flair_richtext"].arr(), plain: about["user_flair_text"].str())
+        var current: Flair?
+        if currentText != nil || label != nil {
+            let bg = about["user_flair_background_color"].str().map { $0.hasPrefix("#") ? String($0.dropFirst()) : $0 }
+            current = Flair(
+                id: currentId ?? "",
+                text: currentText ?? label?.text ?? "",
+                backgroundColor: bg.flatMap { $0.count == 6 ? Int($0, radix: 16) : nil },
+                lightText: about["user_flair_text_color"].str() == "light",
+                label: label
+            )
+        }
+        return UserFlairSelector(currentText: currentText, currentId: currentId, choices: choices, current: current)
     }
 
     /// Sets your user flair in [subreddit] ([choice] nil: no flair). [text]: your words, for an editable choice.

@@ -38,6 +38,8 @@ final class AppContainer {
     let contentFilters: ContentFiltersStore
     let offline: OfflineStore
     let drafts: Drafts
+    /// Users you've coloured (#406), on this device.
+    let userColors: UserColors
     let savedSearches: SavedSearches
 
     // LATER: per-feature singletons, as `@ObservationIgnored lazy var`s; a module
@@ -96,6 +98,7 @@ final class AppContainer {
         contentFilters = ContentFiltersStore(prefs: prefs)
         offline = OfflineStore(prefs: prefs, repo: repository)
         drafts = Drafts(prefs: prefs) { session.username }
+        userColors = UserColors(prefs: prefs)
         savedSearches = SavedSearches(prefs: prefs) { session.username }
     }
 

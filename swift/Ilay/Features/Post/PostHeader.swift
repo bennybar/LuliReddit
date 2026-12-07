@@ -221,10 +221,15 @@ struct PostHeaderView: View {
                     Button {
                         nav.openUser(post.author)
                     } label: {
-                        Text(verbatim: "\(userName(post.author, prefix: app.settings.value.subredditPrefix)) · \(timeAgo(post.createdUtc))")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                            .lineLimit(1)
+                        HStack(spacing: 0) {
+                            Text(verbatim: userName(post.author, prefix: app.settings.value.subredditPrefix)).userPill(post.author)
+                            Text(verbatim: " · \(timeAgo(post.createdUtc))")
+                        }
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                        .accessibilityElement(children: .ignore)
+                        .accessibilityLabel(Text(verbatim: "\(userName(post.author, prefix: app.settings.value.subredditPrefix)) · \(timeAgo(post.createdUtc))"))
                     }
                     .buttonStyle(.plain)
                     if let flair = post.authorFlair { FlairChip(flair: flair) }
