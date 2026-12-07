@@ -55,6 +55,15 @@ class Release(val version: String, val date: String, val highlights: List<String
  */
 val CHANGELOG = listOf(
     Release(
+        "2.0.150", "Dec 7, 2026",
+        listOf(
+            "Settings › Appearance › Comments: Comment style, Vote indicator (was Mark what you voted on) and Comment buttons only on tap, shown in the preview; the text size is now called Comment body (#400)",
+            "Threads: a New comments button switch hides the \"X new\" button (#401)",
+            "Post page: the comment sort is joined to the comment count, your post's Edit to Join, and Sort comments is in ⋯ too (#402)",
+            "Send buttons keep their colour while sending instead of turning grey (#403)",
+        ),
+    ),
+    Release(
         "2.0.149", "Dec 6, 2026",
         listOf(
             "Floating chips slide over the status bar's fade instead of under it (#396)",
