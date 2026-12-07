@@ -12,6 +12,10 @@ struct Release: Identifiable {
 /// 2.0 (the native app, with Reddit Home). Add the new release at the top
 /// with every release.
 let CHANGELOG = [
+    Release(version: "2.0.152", date: "Dec 7, 2026", highlights: [
+        "Your flair in a community: each choice shows as the flair itself, with its emoji and colours; your flair shows the same way (#405)",
+        "Colour a user: ⋯ on their profile › Colour user, and their name shows on that colour in comments and on posts; only on this device (#406)",
+    ]),
     Release(version: "2.0.151", date: "Dec 7, 2026", highlights: [
         "Opening Ilay before the network is up, the feed tries again after a few seconds instead of keeping the saved posts until a pull (#393)",
     ]),

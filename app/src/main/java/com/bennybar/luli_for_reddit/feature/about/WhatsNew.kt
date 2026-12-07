@@ -55,6 +55,14 @@ class Release(val version: String, val date: String, val highlights: List<String
  */
 val CHANGELOG = listOf(
     Release(
+        "2.0.152", "Dec 7, 2026",
+        listOf(
+            "Press shapes on more buttons: Follow and Join, the profile sort, Explore's Popular / All and feed chips, Collapse / Expand, the reply sheet's buttons, Post and Send (#404)",
+            "Your flair in a community: each choice shows as the flair itself, with its emoji and colours, in grouped rows; your flair shows the same way (#405)",
+            "Colour a user: ⋯ on their profile › Colour user, and their name shows on that colour in comments and on posts; only on this device (#406)",
+        ),
+    ),
+    Release(
         "2.0.151", "Dec 7, 2026",
         listOf(
             "Opening Ilay before the network is up, the feed tries again after a few seconds instead of keeping the saved posts until a pull (#393)",
