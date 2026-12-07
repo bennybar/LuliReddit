@@ -50,6 +50,8 @@ class MenuEntry(
     val leading: (@Composable () -> Unit)? = null,
     val trailing: (@Composable () -> Unit)? = null,
     val onClick: (() -> Unit)? = null,
+    /** Drawn in place of the title's text (a flair chip, #405); [title] is still its name. */
+    val titleContent: (@Composable () -> Unit)? = null,
 )
 
 class MenuGroupScope internal constructor() {
@@ -64,8 +66,9 @@ class MenuGroupScope internal constructor() {
         leading: (@Composable () -> Unit)? = null,
         trailing: (@Composable () -> Unit)? = null,
         onClick: (() -> Unit)? = null,
+        titleContent: (@Composable () -> Unit)? = null,
     ) {
-        entries += MenuEntry(title, icon, subtitle, selected, danger, leading, trailing, onClick)
+        entries += MenuEntry(title, icon, subtitle, selected, danger, leading, trailing, onClick, titleContent)
     }
 }
 
@@ -131,7 +134,7 @@ private fun MenuRow(e: MenuEntry, first: Boolean, last: Boolean) {
     ) {
         if (e.leading != null) e.leading.invoke() else if (e.icon != null) Icon(e.icon, null, tint = tint)
         Column(Modifier.weight(1f)) {
-            Text(e.title, color = fg, style = MaterialTheme.typography.bodyLarge)
+            if (e.titleContent != null) e.titleContent.invoke() else Text(e.title, color = fg, style = MaterialTheme.typography.bodyLarge)
             if (e.subtitle != null) {
                 Text(e.subtitle, color = if (on) fg else cs.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
             }

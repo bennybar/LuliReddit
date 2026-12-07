@@ -92,6 +92,8 @@ class AppContainer(val context: Context) {
     val contentFilters = ContentFiltersStore(prefs)
     val offline = OfflineStore(context, prefs, repository)
     val drafts = Drafts(prefs) { session.username }
+    /** Users you've coloured (#406), on this device. */
+    val userColors = com.bennybar.luli_for_reddit.state.UserColors(prefs)
     val savedSearches = com.bennybar.luli_for_reddit.state.SavedSearches(prefs) { session.username }
     val notificationLog = com.bennybar.luli_for_reddit.feature.inbox.NotificationLog(prefs)
 

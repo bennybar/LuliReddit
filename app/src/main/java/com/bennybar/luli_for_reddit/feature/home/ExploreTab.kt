@@ -1,5 +1,6 @@
 package com.bennybar.luli_for_reddit.feature.home
 
+import com.bennybar.luli_for_reddit.ui.rememberPressShape
 import com.bennybar.luli_for_reddit.ui.groupRowClip
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.ButtonDefaults
@@ -54,7 +55,6 @@ import com.bennybar.luli_for_reddit.ui.subredditName
 import com.bennybar.luli_for_reddit.state.RecentSubreddit
 import com.bennybar.luli_for_reddit.ui.ToggleIcon
 import com.bennybar.luli_for_reddit.ui.PickOneMenu
-import com.bennybar.luli_for_reddit.ui.connectedShapes
 import com.bennybar.luli_for_reddit.ui.ConnectedGap
 import com.bennybar.luli_for_reddit.ui.RefreshBox
 import com.bennybar.luli_for_reddit.ui.Loading
@@ -296,13 +296,17 @@ internal fun ExploreTab(selected: Boolean = true) {
                 item(key = if (popular) "popular" else "all") {
                     Row(Modifier.padding(start = 12.dp, top = 12.dp, end = 12.dp)) {
                         val count = if (popular && all) 2 else 1
-                        val first = if (count == 1) CircleShape else connectedShapes(0, 2).shape
-                        val last = if (count == 1) CircleShape else connectedShapes(1, 2).shape
+                        // Connected, their inner corners tightening when pressed as the vote buttons' (#404).
+                        val firstPress = remember { MutableInteractionSource() }
+                        val lastPress = remember { MutableInteractionSource() }
+                        val first = calmSegmentShape(26.dp, if (count == 1) 26.dp else 8.dp, 26.dp, false, firstPress)
+                        val last = calmSegmentShape(if (count == 1) 26.dp else 8.dp, 26.dp, 26.dp, false, lastPress)
                         if (popular) {
                             OutlinedButton(
                                 onClick = { nav.openSubreddit("popular") },
                                 modifier = Modifier.weight(1f).defaultMinSize(minHeight = 52.dp),
                                 shape = first,
+                                interactionSource = firstPress,
                             ) {
                                 Icon(Icons.Rounded.LocalFireDepartment, null, Modifier.size(18.dp))
                                 Spacer(Modifier.width(8.dp))
@@ -317,6 +321,7 @@ internal fun ExploreTab(selected: Boolean = true) {
                                 onClick = { if (postsAll) nav.push(Route.Frontpage) else nav.openSubreddit("all") },
                                 modifier = Modifier.weight(1f).defaultMinSize(minHeight = 52.dp),
                                 shape = last,
+                                interactionSource = lastPress,
                             ) {
                                 Icon(if (postsAll) Icons.Rounded.Home else Icons.Rounded.Public, null, Modifier.size(18.dp))
                                 Spacer(Modifier.width(8.dp))
@@ -343,7 +348,9 @@ internal fun ExploreTab(selected: Boolean = true) {
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 items(multiList, key = { it.path.ifEmpty { it.name } }) { m ->
+                                    val press = rememberPressShape(16.dp)
                                     AssistChip(
+                                        interactionSource = press.source,
                                         onClick = {
                                             val parts = m.path.split('/').filter { it.isNotEmpty() }
                                             val user = if (parts.size >= 4) parts[1] else currentUser()
@@ -353,18 +360,20 @@ internal fun ExploreTab(selected: Boolean = true) {
                                         leadingIcon = {
                                             Icon(Icons.Rounded.DynamicFeed, null, Modifier.size(18.dp), tint = cs.onSecondaryContainer)
                                         },
-                                        shape = CircleShape,
+                                        shape = press.shape,
                                         border = null,
                                         colors = AssistChipDefaults.assistChipColors(containerColor = cs.surfaceContainerHigh),
                                     )
                                 }
                                 if (!anonymous) {
                                     item(key = "new_multi") {
+                                        val press = rememberPressShape(16.dp)
                                         AssistChip(
+                                            interactionSource = press.source,
                                             onClick = { scope.launch { createMulti(currentUser()) } },
                                             label = { Text("New feed") },
                                             leadingIcon = { Icon(Icons.Rounded.Add, null, Modifier.size(18.dp), tint = cs.onSecondaryContainer) },
-                                            shape = CircleShape,
+                                            shape = press.shape,
                                             border = null,
                                             colors = AssistChipDefaults.assistChipColors(containerColor = cs.surfaceContainerHigh),
                                         )

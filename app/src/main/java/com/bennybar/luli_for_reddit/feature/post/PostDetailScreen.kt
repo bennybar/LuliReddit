@@ -1,5 +1,10 @@
 package com.bennybar.luli_for_reddit.feature.post
 
+import androidx.compose.material3.ripple
+import com.bennybar.luli_for_reddit.ui.rememberPressShape
+import com.bennybar.luli_for_reddit.ui.nameThen
+import com.bennybar.luli_for_reddit.ui.userColor
+import com.bennybar.luli_for_reddit.ui.userPill
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.material3.VerticalDivider
 import androidx.compose.material3.FilledTonalIconButton
@@ -1357,7 +1362,7 @@ private fun PostHeader(post: Post, fresh: Boolean, translate: (@Composable (Dp) 
         Spacer(Modifier.height(2.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
-                "${userName(p.author)} · ${timeAgo(p.createdUtc)}",
+                nameThen(userName(p.author), " · ${timeAgo(p.createdUtc)}", userColor(p.author)),
                 Modifier.clickable { nav.openUser(p.author) },
                 fontSize = 12.sp,
                 color = cs.onSurfaceVariant,
@@ -1512,7 +1517,7 @@ private fun CalmPostHeader(
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
-                        "${userName(p.author)} · ${timeAgo(p.createdUtc)}",
+                        nameThen(userName(p.author), " · ${timeAgo(p.createdUtc)}", userColor(p.author)),
                         Modifier.clickable { nav.openUser(p.author) },
                         fontSize = 12.5.sp,
                         color = cs.onSurfaceVariant,
@@ -1931,6 +1936,7 @@ private fun CommentTile(
                     }
                     Text(
                         userName(comment.author),
+                        Modifier.userPill(userColor(comment.author)),
                         fontSize = 13.sp,
                         fontWeight = FontWeight.Bold,
                         color = nameColor,
@@ -2479,6 +2485,7 @@ private fun CalmCommentRow(
                     }
                     Text(
                         comment.author,
+                        Modifier.userPill(userColor(comment.author)),
                         fontSize = 13.sp,
                         fontWeight = FontWeight.Medium,
                         color = nameColor,
@@ -2634,13 +2641,14 @@ private fun commentBodyTap(tapToCollapse: Boolean, buttonsOnTap: Boolean, reveal
 @Composable
 private fun CollapsePill(icon: ImageVector, label: String, onClick: () -> Unit, compact: Boolean = false) {
     val cs = MaterialTheme.colorScheme
+    val press = rememberPressShape(14.dp)
     Row(
         Modifier
             .padding(start = 4.dp)
             .height(28.dp)
-            .clip(RoundedCornerShape(14.dp))
+            .clip(press.shape)
             .background(cs.secondaryContainer)
-            .clickable(onClickLabel = label, onClick = onClick)
+            .clickable(press.source, ripple(), onClickLabel = label, onClick = onClick)
             .padding(start = 8.dp, end = if (compact) 8.dp else 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {

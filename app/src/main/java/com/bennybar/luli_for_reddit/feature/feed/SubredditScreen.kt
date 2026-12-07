@@ -1,5 +1,8 @@
 package com.bennybar.luli_for_reddit.feature.feed
 
+import com.bennybar.luli_for_reddit.ui.rememberPressShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
 import com.bennybar.luli_for_reddit.ui.groupRowClip
 import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.ui.graphics.TransformOrigin
@@ -82,7 +85,6 @@ import com.bennybar.luli_for_reddit.ui.Loading
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.material3.TextButton
-import androidx.compose.material.icons.rounded.CheckCircle
 import com.bennybar.luli_for_reddit.feature.settings.TextResult
 import com.bennybar.luli_for_reddit.feature.settings.textDialog
 import com.bennybar.luli_for_reddit.model.UserFlairChoice
@@ -395,11 +397,14 @@ private fun BannerTitleBar(
             val override by vm.subOverride.collectAsStateWithLifecycle()
             val subscribed = override ?: about.userIsSubscriber ?: false
             val label = subredditName("r/$name")
+            val press = rememberPressShape(JOIN / 2)
             FilledTonalIconToggleButton(
                 checked = subscribed,
                 onCheckedChange = { vm.toggleSub(about, subscribed, onJoined) },
                 modifier = Modifier.size(JOIN).semantics { contentDescription = if (subscribed) "Leave $label" else "Join $label" },
                 enabled = enabled,
+                shape = press.shape,
+                interactionSource = press.source,
             ) {
                 AnimatedContent(
                     subscribed,
@@ -927,7 +932,14 @@ private fun YourFlair(sub: String) {
     }
     val s = selector?.getOrNull()
     Row(Modifier.fillMaxWidth().padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(
+        val current = s?.current
+        if (current != null) {
+            // Your flair as it shows beside your name: its colours and emoji (#405).
+            Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
+                Text("Your flair: ", color = cs.onSurfaceVariant)
+                com.bennybar.luli_for_reddit.feature.compose.FlairTemplateChip(current)
+            }
+        } else Text(
             when {
                 selector == null -> "Your flair: …"
                 s == null -> "Your flair: couldn't load"
@@ -955,28 +967,28 @@ private object NoFlair
 private suspend fun pickUserFlair(sub: String, s: UserFlairSelector): Boolean {
     val picked = Overlays.show<Any> { done ->
         val cs = MaterialTheme.colorScheme
+        // The menus' grouped rows with their press shapes, each choice drawn as the
+        // flair itself, Reddit's colours and emoji (#405).
         ModalBottomSheet(onDismissRequest = { done(null) }) {
-            LazyColumn(Modifier.navigationBarsPadding().padding(bottom = 8.dp)) {
-                item {
-                    Text(
-                        "Your flair in r/$sub",
-                        Modifier.padding(start = 20.dp, top = 4.dp, end = 20.dp, bottom = 8.dp),
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
-                    )
-                }
-                item {
-                    Tile(title = { Text("No flair") }, onClick = { done(NoFlair) },
-                        trailing = { if (s.currentId == null && s.currentText == null) Icon(Icons.Rounded.CheckCircle, null, tint = cs.primary) })
-                }
-                items(s.choices.size) { i ->
-                    val c = s.choices[i]
-                    Tile(
-                        title = { Text(c.text.ifEmpty { "(write your own)" }) },
-                        subtitle = if (c.editable) ({ Text("You can change the text") }) else null,
-                        trailing = { if (c.id == s.currentId) Icon(Icons.Rounded.CheckCircle, null, tint = cs.primary) },
-                        onClick = { done(c) },
-                    )
+            Column(Modifier.navigationBarsPadding().verticalScroll(rememberScrollState()).padding(bottom = 8.dp)) {
+                Text(
+                    "Your flair in r/$sub",
+                    Modifier.padding(start = 20.dp, top = 4.dp, end = 20.dp, bottom = 12.dp),
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                )
+                MenuGroup {
+                    item("No flair", selected = s.currentId == null && s.currentText == null, onClick = { done(NoFlair) })
+                    for (c in s.choices) {
+                        val drawn = c.text.isNotEmpty() || c.look.label != null
+                        item(
+                            title = c.look.label?.text ?: c.text.ifEmpty { "(write your own)" },
+                            subtitle = if (c.editable) "You can change the text" else null,
+                            selected = c.id == s.currentId,
+                            onClick = { done(c) },
+                            titleContent = if (drawn) ({ com.bennybar.luli_for_reddit.feature.compose.FlairTemplateChip(c.look) }) else null,
+                        )
+                    }
                 }
             }
         }

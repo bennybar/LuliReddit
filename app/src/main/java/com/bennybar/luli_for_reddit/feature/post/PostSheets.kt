@@ -1,5 +1,6 @@
 package com.bennybar.luli_for_reddit.feature.post
 
+import com.bennybar.luli_for_reddit.ui.rememberPressShape
 import com.bennybar.luli_for_reddit.ui.sendingButtonColors
 import androidx.compose.material.icons.automirrored.rounded.Sort
 import com.bennybar.luli_for_reddit.feature.feed.MenuGroup
@@ -411,7 +412,8 @@ private fun <T> ComposeSheet(
                     onLoading = { attaching = it },
                     onError = { error = it },
                     leading = {
-                        TextButton(onClick = { insertGif() }) {
+                        val press = rememberPressShape(20.dp)
+                        TextButton(onClick = { insertGif() }, interactionSource = press.source, shape = press.shape) {
                             Icon(Icons.Outlined.GifBox, null, Modifier.size(18.dp))
                             Spacer(Modifier.size(8.dp))
                             Text("GIF")
@@ -419,7 +421,8 @@ private fun <T> ComposeSheet(
                     },
                 )
             } else {
-                TextButton(onClick = { insertGif() }) {
+                val press = rememberPressShape(20.dp)
+                TextButton(onClick = { insertGif() }, interactionSource = press.source, shape = press.shape) {
                     Icon(Icons.Outlined.GifBox, null, Modifier.size(18.dp))
                     Spacer(Modifier.size(8.dp))
                     Text("GIF")
@@ -430,11 +433,14 @@ private fun <T> ComposeSheet(
                 Text(it, color = cs.error)
             }
             Spacer(Modifier.height(12.dp))
+            val sendPress = rememberPressShape(20.dp)
             Button(
                 onClick = ::submit,
                 enabled = !busy && !attaching && redditLength(value.text.trim()) <= limit,
                 modifier = Modifier.fillMaxWidth(),
                 colors = sendingButtonColors(busy),
+                interactionSource = sendPress.source,
+                shape = sendPress.shape,
             ) {
                 if (busy) {
                     Loading(Modifier.size(24.dp), color = LocalContentColor.current)

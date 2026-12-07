@@ -1,5 +1,7 @@
 package com.bennybar.luli_for_reddit.feature.feed
 
+import androidx.compose.material.icons.outlined.Palette
+import com.bennybar.luli_for_reddit.ui.pickUserColor
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import com.bennybar.luli_for_reddit.nav.searchMorphSource
@@ -165,6 +167,8 @@ fun UserScreen(username: String) {
                     listOf(
                         MenuAction(Icons.Rounded.MailOutline, "Send message") { nav.push(Route.ComposeMessage(to = username)) },
                         MenuAction(Icons.Outlined.Share, "Share", onClick = share),
+                        // #406
+                        MenuAction(Icons.Outlined.Palette, "Colour user") { scope.launch { pickUserColor(username) } },
                         // #221
                         MenuAction(Icons.Outlined.Flag, "Report user") {
                             scope.launch { showReportDialog("u/$username") { app.repository.reportUser(username, it) } }

@@ -1,5 +1,6 @@
 package com.bennybar.luli_for_reddit.feature.markdown
 
+import com.bennybar.luli_for_reddit.ui.rememberPressShape
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.height
@@ -110,7 +111,8 @@ fun MarkdownToolbar(value: TextFieldValue, onValueChange: (TextFieldValue) -> Un
     @Composable
     fun btn(icon: ImageVector, tip: String, onClick: () -> Unit) {
         IconTooltip(tip) {
-            IconButton(onClick = onClick, modifier = Modifier.size(40.dp)) {
+            val press = rememberPressShape(20.dp)
+            IconButton(onClick = onClick, modifier = Modifier.size(40.dp), interactionSource = press.source, shape = press.shape) {
                 Icon(icon, contentDescription = tip, tint = tint, modifier = Modifier.size(20.dp))
             }
         }

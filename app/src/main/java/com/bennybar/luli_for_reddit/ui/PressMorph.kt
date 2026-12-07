@@ -139,3 +139,13 @@ fun Modifier.watchPress(interaction: MutableInteractionSource): Modifier = point
         interaction.tryEmit(if (lifted) PressInteraction.Release(press) else PressInteraction.Cancel(press))
     }
 }
+
+/** A button's press morph (#404): give the button [source] as its interactionSource and [shape] as its shape. */
+class PressShape(val source: MutableInteractionSource, val shape: Shape)
+
+/** [PressShape] for a button whose corners are [rest] (half its height for a round one). */
+@Composable
+fun rememberPressShape(rest: Dp): PressShape {
+    val source = remember { MutableInteractionSource() }
+    return PressShape(source, pressMorphShape(source, rest))
+}

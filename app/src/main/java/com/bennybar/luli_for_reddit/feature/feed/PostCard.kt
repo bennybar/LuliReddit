@@ -1,5 +1,9 @@
 package com.bennybar.luli_for_reddit.feature.feed
 
+import com.bennybar.luli_for_reddit.ui.userSpan
+import com.bennybar.luli_for_reddit.ui.nameThen
+import com.bennybar.luli_for_reddit.ui.userColor
+import com.bennybar.luli_for_reddit.ui.userPill
 import com.bennybar.luli_for_reddit.ui.pressShown
 import com.bennybar.luli_for_reddit.ui.theme.corner
 import androidx.compose.foundation.border
@@ -758,13 +762,14 @@ private fun Header(p: Post, a: PostActions, s: Settings) {
         }
         // Tapping the "u/author" part of the header opens their profile; the
         // rest opens the subreddit.
-        val text = remember(p.id, cs, s.subredditPrefix) {
+        val tint = userColor(p.author)
+        val text = remember(p.id, cs, s.subredditPrefix, tint) {
             buildAnnotatedString {
                 withStyle(SpanStyle(fontWeight = FontWeight.SemiBold, color = cs.onSurface)) {
                     append(subredditName(p.subredditPrefixed.ifEmpty { p.subreddit }, s.subredditPrefix))
                 }
                 append("  ·  ")
-                withLink(LinkAnnotation.Clickable("author") { a.openAuthor() }) { append(userName(p.author, s.subredditPrefix)) }
+                withLink(LinkAnnotation.Clickable("author") { a.openAuthor() }) { withStyle(userSpan(tint)) { append(userName(p.author, s.subredditPrefix)) } }
                 append("  ·  ${timeAgo(p.createdUtc)}")
             }
         }
@@ -1589,7 +1594,7 @@ private fun CalmHeader(p: Post, a: PostActions, s: Settings) {
                 }
             } else {
                 Text(
-                    "${userName(p.author)} · ${timeAgo(p.createdUtc)}",
+                    nameThen(userName(p.author), " · ${timeAgo(p.createdUtc)}", userColor(p.author)),
                     Modifier.clickable(onClick = a::openAuthor),
                     fontSize = 12.sp,
                     color = cs.onSurfaceVariant,
@@ -2020,7 +2025,8 @@ private fun CompactSnippet(p: Post, s: Settings) {
 private fun CompactMeta(p: Post, a: PostActions, s: Settings) {
     val cs = MaterialTheme.colorScheme
     Row(verticalAlignment = Alignment.CenterVertically) {
-        val text = remember(p.id, s.subredditPrefix) {
+        val tint = userColor(p.author)
+        val text = remember(p.id, s.subredditPrefix, tint) {
             // Plain secondary text, still tappable: links are underlined by default.
             val plain = TextLinkStyles(style = SpanStyle(textDecoration = TextDecoration.None))
             buildAnnotatedString {
@@ -2028,7 +2034,7 @@ private fun CompactMeta(p: Post, a: PostActions, s: Settings) {
                     append(subredditName(p.subredditPrefixed.ifEmpty { p.subreddit }, s.subredditPrefix))
                 }
                 append(" · ")
-                withLink(LinkAnnotation.Clickable("author", plain) { a.openAuthor() }) { append(userName(p.author, s.subredditPrefix)) }
+                withLink(LinkAnnotation.Clickable("author", plain) { a.openAuthor() }) { withStyle(userSpan(tint)) { append(userName(p.author, s.subredditPrefix)) } }
                 append(" · ${timeAgo(p.createdUtc)}")
                 if (p.type != PostType.SELF && p.domain.isNotEmpty() && !p.domain.startsWith("self.")) append(" · ${p.domain}")
             }
@@ -2057,7 +2063,7 @@ private fun PosterHeader(p: Post, a: PostActions, s: Settings) {
         Column(Modifier.weight(1f)) {
             Text(
                 userName(p.author),
-                Modifier.clickable(onClick = a::openAuthor),
+                Modifier.clickable(onClick = a::openAuthor).userPill(userColor(p.author)),
                 fontSize = 13.5.sp,
                 fontWeight = FontWeight.Medium,
                 color = cs.onSurface,

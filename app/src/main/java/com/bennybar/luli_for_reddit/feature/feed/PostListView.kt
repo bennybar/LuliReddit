@@ -1,5 +1,7 @@
 package com.bennybar.luli_for_reddit.feature.feed
 
+import androidx.compose.material3.ripple
+import com.bennybar.luli_for_reddit.ui.rememberPressShape
 import com.bennybar.luli_for_reddit.ui.pressShown
 import androidx.compose.animation.animateContentSize
 import androidx.compose.material.icons.rounded.HourglassEmpty
@@ -791,10 +793,11 @@ fun SortBar(
 ) {
     val scope = rememberCoroutineScope()
     val label = "Sort: " + if (sort.needsTime) "${sort.label}, ${time.label}" else sort.label
+    val press = rememberPressShape(20.dp)
     Box(
-        Modifier.padding(horizontal = 6.dp).size(40.dp).clip(CircleShape)
+        Modifier.padding(horizontal = 6.dp).size(40.dp).clip(press.shape)
             .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-            .clickable(onClickLabel = label) { scope.launch { showSortSheet(sort, time, onPick, sorts) } }
+            .clickable(press.source, ripple(), onClickLabel = label) { scope.launch { showSortSheet(sort, time, onPick, sorts) } }
             .semantics { contentDescription = label; role = Role.Button },
         contentAlignment = Alignment.Center,
     ) {

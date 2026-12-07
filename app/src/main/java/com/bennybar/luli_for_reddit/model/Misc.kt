@@ -77,11 +77,23 @@ fun flairOf(rich: List<JsonElement>?, plain: String?): UserFlair? {
 
 /** A choice of user flair in a community, and whether you may write your own text in it. */
 @Immutable
-data class UserFlairChoice(val id: String, val text: String, val editable: Boolean)
+data class UserFlairChoice(
+    val id: String,
+    val text: String,
+    val editable: Boolean,
+    /** How it looks: Reddit's colours and emoji (#405). */
+    val look: Flair = Flair(id, text, editable),
+)
 
 /** Your flair in a community now, and what you can pick from. */
 @Immutable
-data class UserFlairSelector(val currentText: String?, val currentId: String?, val choices: List<UserFlairChoice>)
+data class UserFlairSelector(
+    val currentText: String?,
+    val currentId: String?,
+    val choices: List<UserFlairChoice>,
+    /** Your flair as it looks (#405); null without one. */
+    val current: Flair? = null,
+)
 
 /**
  * A subreddit link flair template (link_flair_v2): its text, whether you may

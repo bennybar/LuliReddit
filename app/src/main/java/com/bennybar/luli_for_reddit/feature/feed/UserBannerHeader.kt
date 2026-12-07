@@ -1,5 +1,6 @@
 package com.bennybar.luli_for_reddit.feature.feed
 
+import com.bennybar.luli_for_reddit.ui.rememberPressShape
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -99,6 +100,7 @@ private fun FollowButton(user: RedditUser, enabled: Boolean, onFollowed: (Boolea
     var following by remember(user.name) { mutableStateOf(user.following) }
     var busy by remember { mutableStateOf(false) }
     val label = userName(user.name)
+    val press = rememberPressShape(JOIN / 2)
     FilledTonalIconToggleButton(
         checked = following,
         onCheckedChange = {
@@ -121,6 +123,8 @@ private fun FollowButton(user: RedditUser, enabled: Boolean, onFollowed: (Boolea
         },
         enabled = enabled && !busy,
         modifier = Modifier.size(JOIN).semantics { contentDescription = if (following) "Unfollow $label" else "Follow $label" },
+        shape = press.shape,
+        interactionSource = press.source,
     ) {
         AnimatedContent(
             following,

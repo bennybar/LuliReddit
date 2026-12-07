@@ -1,5 +1,6 @@
 package com.bennybar.luli_for_reddit.feature.compose
 
+import com.bennybar.luli_for_reddit.ui.rememberPressShape
 import android.content.ClipDescription
 import android.content.ClipboardManager
 import android.content.Context
@@ -183,17 +184,20 @@ fun AttachmentControls(
         Row(verticalAlignment = Alignment.CenterVertically) {
             leading()
             IconTooltip("Attach image") {
-                IconButton(onClick = { pickImage.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }) {
+                val press = rememberPressShape(20.dp)
+                IconButton(onClick = { pickImage.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }, interactionSource = press.source, shape = press.shape) {
                     Icon(Icons.Outlined.Image, contentDescription = "Attach image")
                 }
             }
             IconTooltip("Attach video") {
-                IconButton(onClick = { pickVideo.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly)) }) {
+                val press = rememberPressShape(20.dp)
+                IconButton(onClick = { pickVideo.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly)) }, interactionSource = press.source, shape = press.shape) {
                     Icon(Icons.Outlined.Videocam, contentDescription = "Attach video")
                 }
             }
             IconTooltip("Paste image") {
-                IconButton(onClick = {
+                val press = rememberPressShape(20.dp)
+                IconButton(interactionSource = press.source, shape = press.shape, onClick = {
                     scope.launch {
                         try {
                             val m = pasteImageAttachment(context)
