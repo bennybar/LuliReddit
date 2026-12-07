@@ -55,6 +55,12 @@ class Release(val version: String, val date: String, val highlights: List<String
  */
 val CHANGELOG = listOf(
     Release(
+        "2.0.151", "Dec 7, 2026",
+        listOf(
+            "Opening Ilay before the network is up, the feed tries again after a few seconds instead of keeping the saved posts until a pull (#393)",
+        ),
+    ),
+    Release(
         "2.0.150", "Dec 7, 2026",
         listOf(
             "Settings › Appearance › Comments: Comment style, Vote indicator (was Mark what you voted on) and Comment buttons only on tap, shown in the preview; the text size is now called Comment body (#400)",
