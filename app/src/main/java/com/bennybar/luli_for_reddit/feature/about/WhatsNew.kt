@@ -55,6 +55,19 @@ class Release(val version: String, val date: String, val highlights: List<String
  */
 val CHANGELOG = listOf(
     Release(
+        "2.0.160", "Dec 8, 2026",
+        listOf(
+            "Gallery carousel applies on the post page too, and moved to Settings › Appearance › Layout, shown in its preview (#427)",
+            "Post page while comments load: search, menu, comment sort, Join and the community picture show at once, and nothing shifts when the comments arrive (#424)",
+            "The expandable header stays folded while a page's search is open (#423)",
+            "New icons: flairs (picture, comedy mask, play, discussion) and comment counts (#426)",
+            "Start screen in the icon's shades, with the orb swinging into place (#425)",
+            "Palette styles work with wallpaper colours on phones that don't share the wallpaper's colour; round ripples on the colour circles (#422)",
+            "Flair and OP pills slightly thicker (#415)",
+            "Feeds load faster: hidden-post catch-up fetches more at a time, community pages download about half as much, and For You / Blend wait less on slow sources",
+        ),
+    ),
+    Release(
         "2.0.159", "Dec 8, 2026",
         listOf(
             "Comment ⋯ menu: all icons in the outlined style (#420)",

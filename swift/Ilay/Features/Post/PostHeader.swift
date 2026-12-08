@@ -490,7 +490,8 @@ private struct PostMediaView: View {
         } else if p.type == .gallery, !p.gallery.isEmpty {
             // A spoiler / NSFW gallery covers each image, so it still swipes (#165).
             Group {
-                if p.gallery.count > 1 {
+                // Settings › Appearance › Gallery carousel, as on the cards (#427).
+                if p.gallery.count > 1 && app.settings.value.feedGalleryCarousel {
                     GalleryM3Carousel(images: p.gallery, title: p.title, cover: blur ? label : nil, revealKey: p.id, placeholder: standIn, radius: scaleCorner(28, factor))
                 } else {
                     GalleryCarousel(images: p.gallery, title: p.title, radius: radius, cover: blur ? label : nil, revealKey: p.id, placeholder: standIn)

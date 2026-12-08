@@ -12,6 +12,10 @@ struct Release: Identifiable {
 /// 2.0 (the native app, with Reddit Home). Add the new release at the top
 /// with every release.
 let CHANGELOG = [
+    Release(version: "2.0.160", date: "Dec 8, 2026", highlights: [
+        "Gallery carousel applies on the post page too, and moved to Settings › Appearance › Layout, shown in its preview (#427)",
+        "Flair and OP pills slightly thicker (#415)",
+    ]),
     Release(version: "2.0.158", date: "Dec 8, 2026", highlights: [
         "\"N posts hidden\" at the end of a feed is now \"N posts hidden · Why?\": tap it to see what hid them (posts you hid, hidden communities, content filters, Hide NSFW…) with a button to show each again (#419)",
         "Post page: videos play by themselves, as in the feed, under Settings › Autoplay (#418)",

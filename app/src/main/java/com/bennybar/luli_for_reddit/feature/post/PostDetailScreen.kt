@@ -1744,7 +1744,8 @@ private fun PostMedia(p: Post, nav: AppNavigator, radius: androidx.compose.ui.un
         // swipes, and the first tap reveals them all.
         val cover = if (blur) label else null
         Box(Modifier.padding(bottom = 12.dp)) {
-            if (p.gallery.size > 1) GalleryM3Carousel(p.gallery, title = p.title, cover = cover, standIn = standIn, revealKey = p.id)
+            // Settings › Appearance › Gallery carousel, as on the cards (#427).
+            if (p.gallery.size > 1 && blurNsfw.feedGalleryCarousel) GalleryM3Carousel(p.gallery, title = p.title, cover = cover, standIn = standIn, revealKey = p.id)
             else GalleryCarousel(p.gallery, title = p.title, shape = shape, cover = cover, standIn = standIn, revealKey = p.id)
         }
         return

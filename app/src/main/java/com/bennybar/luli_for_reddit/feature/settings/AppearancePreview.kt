@@ -43,6 +43,7 @@ import com.bennybar.luli_for_reddit.model.Comment
 import com.bennybar.luli_for_reddit.model.FlairPart
 import com.bennybar.luli_for_reddit.model.Post
 import com.bennybar.luli_for_reddit.model.PostType
+import com.bennybar.luli_for_reddit.model.GalleryImage
 import com.bennybar.luli_for_reddit.model.UserFlair
 import com.bennybar.luli_for_reddit.settings.PostDisplay
 
@@ -73,7 +74,7 @@ fun AppearancePreview(kind: PreviewKind, modifier: Modifier = Modifier) {
             .animateContentSize(tween(250))
             .clearAndSetSemantics {
                 contentDescription = when (kind) {
-                    PreviewKind.POST -> "Preview of a post with these settings"
+                    PreviewKind.POST, PreviewKind.LAYOUT -> "Preview of a post with these settings"
                     PreviewKind.COMMENTS -> "Preview of comments with these settings"
                     PreviewKind.CHIPS -> "Preview of the floating filter chips"
                 }
@@ -86,12 +87,14 @@ fun AppearancePreview(kind: PreviewKind, modifier: Modifier = Modifier) {
             },
     ) {
         when (kind) {
-            PreviewKind.POST -> {
+            // Layout's sample is a gallery, so Gallery carousel shows in it (#427).
+            PreviewKind.POST, PreviewKind.LAYOUT -> {
+                val shown = if (kind == PreviewKind.LAYOUT) post.copy(type = PostType.GALLERY, gallery = List(3) { GalleryImage(post.url, 1200, 500) }) else post
                 // The feed's own spacing above a post: Compact's rows sit closer (PostListView).
                 val top = if (display.postDisplay == PostDisplay.COMPACT) 6.dp else 10.dp
                 ClipHeight(max, onClipped = { clipped = it }) {
                     Box(Modifier.padding(start = FEED_SIDE_INSET, top = top, end = FEED_SIDE_INSET, bottom = 10.dp)) {
-                        CompositionLocalProvider(LocalFeedSideInset provides FEED_SIDE_INSET) { PostCard(post) }
+                        CompositionLocalProvider(LocalFeedSideInset provides FEED_SIDE_INSET) { PostCard(shown) }
                     }
                 }
             }
@@ -172,7 +175,7 @@ internal fun samplePost(photo: String) = Post(
 )
 
 /** What an Appearance group's preview shows: what its options change. */
-enum class PreviewKind { POST, COMMENTS, CHIPS }
+enum class PreviewKind { POST, LAYOUT, COMMENTS, CHIPS }
 
 /** The floating chips' stage: the row, over the top of a post as in a feed. */
 private val CHIPS_STAGE = 118.dp

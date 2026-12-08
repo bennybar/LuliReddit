@@ -786,6 +786,12 @@ fun SettingsList(
                 subtitle = "Default: the layout's 2 or 3 lines", onSelect = ctrl::setPostTextLines,
             )
         })
+        // On posts and the post page alike, and in the Layout preview (#427). Was under Media,
+        // for feeds only.
+        switch(
+            "Gallery carousel", "Galleries show a big image with the next ones beside it, on posts and the post page. Off: one image at a time",
+            Icons.Rounded.ViewCarousel, s.feedGalleryCarousel, ctrl::setFeedGalleryCarousel,
+        )
         // Light / dark, AMOLED, wallpaper colours, the accent and the palette style (#114):
         // the Theme & colours page's controls, each a row of its own like the rest (#375).
         add(Entry("d:sub-colour", null) { previewable("d:sub-colour", "Colour") })
@@ -1227,10 +1233,6 @@ fun SettingsList(
         switch(
             "Loop videos", "Full-screen videos start over at the end. Off: they stop, with a replay button. GIFs always loop",
             Icons.Rounded.Repeat, s.loopVideos, ctrl::setLoopVideos,
-        )
-        switch(
-            "Gallery carousel in feeds", "Galleries show a big image with the next ones beside it. Off: one image at a time",
-            Icons.Rounded.ViewCarousel, s.feedGalleryCarousel, ctrl::setFeedGalleryCarousel,
         )
         switch("Blur NSFW media", "Tap to reveal blurred images", Icons.Rounded.BlurOn, s.blurNsfw, ctrl::setBlurNsfw)
         switch(
@@ -2123,7 +2125,7 @@ private fun TextScaleRow(label: String, value: Double, onChange: (Double) -> Uni
 
 /** Appearance's groups that have a Preview, and what it shows for each (#288). */
 private val APPEARANCE_PREVIEWS = mapOf(
-    "d:sub-layout" to PreviewKind.POST,
+    "d:sub-layout" to PreviewKind.LAYOUT,
     "d:sub-colour" to PreviewKind.POST,
     "d:sub-text" to PreviewKind.POST,
     "d:sub-comments" to PreviewKind.COMMENTS,

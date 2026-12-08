@@ -203,7 +203,7 @@ struct AppearancePreview: View {
     var body: some View {
         ZStack {
             switch kind {
-            case .post: postStage
+            case .post, .layout: postStage
             case .comments: threadStage
             }
         }
@@ -225,7 +225,12 @@ struct AppearancePreview: View {
         let config = FeedRowConfig.current()
         let top: CGFloat = 8
         let background = Color(config.isCarded ? .systemGroupedBackground : .systemBackground)
-        return PostCard(row: PostRow(Self.post, config: config))
+        var shown = Self.post
+        if kind == .layout {
+            shown.type = .gallery
+            shown.gallery = Array(repeating: GalleryImage(url: Self.photo.absoluteString, width: 1200, height: 500), count: 3)
+        }
+        return PostCard(row: PostRow(shown, config: config))
             .fixedSize(horizontal: false, vertical: true)
             .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { cardHeight = $0 }
             .padding(.top, top)
@@ -332,5 +337,6 @@ private struct TrueSizeStage: ViewModifier {
 
 /// What an Appearance group's preview shows: what its options change.
 enum PreviewKind: Equatable {
-    case post, comments
+    // Layout's sample is a gallery, so Gallery carousel shows in it (#427).
+    case post, layout, comments
 }
