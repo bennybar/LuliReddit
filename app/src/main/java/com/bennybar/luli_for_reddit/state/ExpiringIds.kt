@@ -35,6 +35,9 @@ class ExpiringIds(private val prefs: Prefs, private val baseKey: String, private
         if (since.remove(id) != null) save()
     }
 
+    /** The ids added at [millis] or later. */
+    fun addedSince(millis: Long): Set<String> = since.filterValues { it >= millis }.keys.toSet()
+
     /** Re-applies the expiry (the time-to-live setting changed). */
     fun refresh() = save()
 

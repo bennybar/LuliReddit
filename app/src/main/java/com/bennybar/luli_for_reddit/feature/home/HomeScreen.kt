@@ -209,6 +209,7 @@ fun HomeScreen() {
         startupChecksDone = true
         maybeCheckUpdates(context)
         maybeShowWhatsNew()
+        com.bennybar.luli_for_reddit.feature.about.maybeRepairMenuBug()
         maybeSuggestNotifications()
         maybeAnnounceIlaySubreddit()
     }

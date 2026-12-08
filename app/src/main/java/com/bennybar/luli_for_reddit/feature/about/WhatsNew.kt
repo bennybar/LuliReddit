@@ -55,6 +55,12 @@ class Release(val version: String, val date: String, val highlights: List<String
  */
 val CHANGELOG = listOf(
     Release(
+        "2.0.154", "Dec 8, 2026",
+        listOf(
+            "After 2.0.152's menu bug: a one-time sheet lists what it may have done (posts hidden, communities hidden from the front page, filtered out or muted in For You) and undoes what you tick (#414, #410, #411)",
+        ),
+    ),
+    Release(
         "2.0.153", "Dec 8, 2026",
         listOf(
             "Menus work again: in 2.0.152 opening a menu ran its actions by itself (a post's ⋯ hid the post, filtered out its community and opened the browser; Settings' choices picked the last option). If it happened to you, Settings › Read & hidden › Content filters lists the communities to remove (#414, #410, #411)",
