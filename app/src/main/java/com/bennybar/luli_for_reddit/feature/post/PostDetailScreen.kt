@@ -25,16 +25,6 @@ import androidx.compose.animation.scaleOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.material.icons.rounded.ContentCopy
-import androidx.compose.material.icons.rounded.SelectAll
-import androidx.compose.material.icons.rounded.Image
-import androidx.compose.material.icons.rounded.Flag
-import androidx.compose.material.icons.rounded.Palette
-import androidx.compose.material.icons.rounded.Block
-import androidx.compose.material.icons.rounded.CheckCircle
-import androidx.compose.material.icons.rounded.RemoveCircle
-import androidx.compose.material.icons.rounded.Report
-import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.Add
 import com.bennybar.luli_for_reddit.feature.inbox.InboxSnippet
 import com.bennybar.luli_for_reddit.feature.inbox.icon
@@ -55,6 +45,22 @@ import kotlin.math.abs
 import kotlin.math.sign
 import com.bennybar.luli_for_reddit.ui.theme.ScaledText
 import com.bennybar.luli_for_reddit.ui.theme.TextKind
+import androidx.compose.material.icons.outlined.Block
+import androidx.compose.material.icons.outlined.Bookmark
+import androidx.compose.material.icons.outlined.BookmarkBorder
+import androidx.compose.material.icons.outlined.CheckCircle
+import androidx.compose.material.icons.outlined.ContentCopy
+import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.outlined.Flag
+import androidx.compose.material.icons.outlined.Image
+import androidx.compose.material.icons.outlined.Palette
+import androidx.compose.material.icons.outlined.RemoveCircle
+import androidx.compose.material.icons.outlined.Report
+import androidx.compose.material.icons.outlined.SelectAll
+import androidx.compose.material.icons.outlined.Share
+import androidx.compose.material.icons.outlined.Shield
+import androidx.compose.material.icons.outlined.Translate
 import androidx.compose.material.icons.outlined.EmojiEvents
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -2262,22 +2268,22 @@ private fun ColumnScope.CommentMenuItems(
     val groups = buildList<@Composable ColumnScope.() -> Unit> {
         if (isOwn) {
             add {
-                DropdownMenuItem(text = { Text("Edit") }, leadingIcon = { Icon(Icons.Rounded.Edit, null) }, onClick = { pick { actions.edit(c) } })
-                DropdownMenuItem(text = { Text("Delete") }, leadingIcon = { Icon(Icons.Rounded.Delete, null) }, onClick = { pick { actions.delete(c) } })
+                DropdownMenuItem(text = { Text("Edit") }, leadingIcon = { Icon(Icons.Outlined.Edit, null) }, onClick = { pick { actions.edit(c) } })
+                DropdownMenuItem(text = { Text("Delete") }, leadingIcon = { Icon(Icons.Outlined.Delete, null) }, onClick = { pick { actions.delete(c) } })
             }
         }
         add {
-            if (withSave) DropdownMenuItem(text = { Text(if (c.saved) "Unsave" else "Save") }, leadingIcon = { Icon(if (c.saved) Icons.Rounded.Bookmark else Icons.Rounded.BookmarkBorder, null) }, onClick = { pick { actions.toggleSave(c) } })
+            if (withSave) DropdownMenuItem(text = { Text(if (c.saved) "Unsave" else "Save") }, leadingIcon = { Icon(if (c.saved) Icons.Outlined.Bookmark else Icons.Outlined.BookmarkBorder, null) }, onClick = { pick { actions.toggleSave(c) } })
             DropdownMenuItem(
                 text = { Text(if (c.fullname in actions.translatedComments) "Show original" else "Translate") },
-                leadingIcon = { Icon(Icons.Rounded.Translate, null) },
+                leadingIcon = { Icon(Icons.Outlined.Translate, null) },
                 onClick = { pick { actions.translate(c) } },
             )
-            DropdownMenuItem(text = { Text("Copy text") }, leadingIcon = { Icon(Icons.Rounded.ContentCopy, null) }, onClick = { pick { copyToClipboard(c.body) } })
+            DropdownMenuItem(text = { Text("Copy text") }, leadingIcon = { Icon(Icons.Outlined.ContentCopy, null) }, onClick = { pick { copyToClipboard(c.body) } })
             // Part of it (#198), as iOS's: long press stays collapse.
             DropdownMenuItem(
                 text = { Text("Select text") },
-                leadingIcon = { Icon(Icons.Rounded.SelectAll, null) },
+                leadingIcon = { Icon(Icons.Outlined.SelectAll, null) },
                 onClick = {
                     pick {
                         // Quote (#337): reply to this comment with the selection quoted.
@@ -2289,31 +2295,31 @@ private fun ColumnScope.CommentMenuItems(
                     }
                 },
             )
-            if (c.permalink.isNotEmpty()) DropdownMenuItem(text = { Text("Share") }, leadingIcon = { Icon(Icons.Rounded.Share, null) }, onClick = { pick { actions.share(c) } })
-            DropdownMenuItem(text = { Text("Share as image") }, leadingIcon = { Icon(Icons.Rounded.Image, null) }, onClick = { pick { actions.shareImage(c) } })
+            if (c.permalink.isNotEmpty()) DropdownMenuItem(text = { Text("Share") }, leadingIcon = { Icon(Icons.Outlined.Share, null) }, onClick = { pick { actions.share(c) } })
+            DropdownMenuItem(text = { Text("Share as image") }, leadingIcon = { Icon(Icons.Outlined.Image, null) }, onClick = { pick { actions.shareImage(c) } })
         }
         if (!isOwn && c.author != "[deleted]") {
             add {
-                DropdownMenuItem(text = { Text("Report") }, leadingIcon = { Icon(Icons.Rounded.Flag, null) }, onClick = { pick { actions.report(c) } }) // #221, as iOS
-                DropdownMenuItem(text = { Text("Colour ${userName(c.author)}") }, leadingIcon = { Icon(Icons.Rounded.Palette, null) }, onClick = { pick { actions.colour(c) } }) // #407
-                DropdownMenuItem(text = { Text("Block ${userName(c.author)}") }, leadingIcon = { Icon(Icons.Rounded.Block, null) }, onClick = { pick { actions.block(c) } })
+                DropdownMenuItem(text = { Text("Report") }, leadingIcon = { Icon(Icons.Outlined.Flag, null) }, onClick = { pick { actions.report(c) } }) // #221, as iOS
+                DropdownMenuItem(text = { Text("Colour ${userName(c.author)}") }, leadingIcon = { Icon(Icons.Outlined.Palette, null) }, onClick = { pick { actions.colour(c) } }) // #407
+                DropdownMenuItem(text = { Text("Block ${userName(c.author)}") }, leadingIcon = { Icon(Icons.Outlined.Block, null) }, onClick = { pick { actions.block(c) } })
             }
         }
         // Moderators of this community (the post says so) can act on comments too.
         if (actions.post?.canModPost == true) {
             add {
-                DropdownMenuItem(text = { Text("Approve") }, leadingIcon = { Icon(Icons.Rounded.CheckCircle, null) }, onClick = { pick { actions.mod(c, "Approved") { it.modApprove(c.fullname) } } })
-                DropdownMenuItem(text = { Text("Remove") }, leadingIcon = { Icon(Icons.Rounded.RemoveCircle, null) }, onClick = { pick { actions.mod(c, "Removed") { it.modRemove(c.fullname) } } })
+                DropdownMenuItem(text = { Text("Approve") }, leadingIcon = { Icon(Icons.Outlined.CheckCircle, null) }, onClick = { pick { actions.mod(c, "Approved") { it.modApprove(c.fullname) } } })
+                DropdownMenuItem(text = { Text("Remove") }, leadingIcon = { Icon(Icons.Outlined.RemoveCircle, null) }, onClick = { pick { actions.mod(c, "Removed") { it.modRemove(c.fullname) } } })
                 DropdownMenuItem(
                     text = { Text("Remove as spam") },
-                    leadingIcon = { Icon(Icons.Rounded.Report, null) },
+                    leadingIcon = { Icon(Icons.Outlined.Report, null) },
                     onClick = { pick { actions.mod(c, "Removed as spam") { it.modRemove(c.fullname, spam = true) } } },
                 )
                 if (isOwn) {
                     val distinguished = c.distinguished == "moderator"
                     DropdownMenuItem(
                         text = { Text(if (distinguished) "Undistinguish" else "Distinguish as mod") },
-                        leadingIcon = { Icon(Icons.Rounded.Shield, null) },
+                        leadingIcon = { Icon(Icons.Outlined.Shield, null) },
                         onClick = {
                             pick {
                                 actions.mod(c, if (distinguished) "Undistinguished" else "Distinguished") {
@@ -2806,6 +2812,13 @@ internal class CommunityLift(private val listState: LazyListState, private val d
         if (listState.firstVisibleItemIndex > 0) 1f
         else (listState.firstVisibleItemScrollOffset / distancePx).coerceIn(0f, 1f)
 
+    /** The header's letter size against the bar's (#417), when both are known in sp. */
+    fun fontRatio(): Float? {
+        val h = headerStyle.fontSize
+        val b = barStyle.fontSize
+        return if (h.isSp && b.isSp && b.value > 0f) h.value / b.value else null
+    }
+
     fun from(part: LiftPart) = if (part == LiftPart.NAME) headerName else headerIcon
     fun to(part: LiftPart) = if (part == LiftPart.NAME) barName else barIcon
     /** Both ends known: the part can travel. Else the old fade is the fallback. */
@@ -2900,7 +2913,7 @@ private fun CommunityTraveller(post: Post, lift: CommunityLift, calm: Boolean) {
                 else -> {
                     // Room to spare: the two styles' letters aren't exactly in proportion, and
                     // a name that fits in both places mustn't get an ellipsis on the way.
-                    val k = a.size.height.toFloat() / b.size.height
+                    val k = lift.fontRatio() ?: (a.size.height.toFloat() / b.size.height)
                     (maxOf(a.size.width / k, b.size.width.toFloat()) * 1.25f).roundToInt().coerceAtLeast(1)
                 }
             }
@@ -2970,14 +2983,22 @@ private fun CommunityTraveller(post: Post, lift: CommunityLift, calm: Boolean) {
         Text(
             name,
             Modifier.travel(LiftPart.NAME).graphicsLayer {
-                // The bar's text is taller than the header's: start it at the header's height.
+                // The bar's text is bigger than the header's: start it at the header's letter
+                // size, centred in the header's line, and grow it to the bar's (#417). Scaling
+                // by the lines' heights instead started it too big (the header's 15sp sits in
+                // a 24sp line, the bar's 22sp in a 28sp one), so it shrank as it landed.
                 val a = lift.headerName
                 val b = lift.barName
-                if (a != null && b != null && b.size.height > 0) {
+                if (a != null && b != null && b.size.height > 0 && a.size.height > 0) {
                     transformOrigin = TransformOrigin(0f, 0f)
-                    val k = a.size.height.toFloat() / b.size.height
+                    val p = lift.progress()
+                    val from = lift.fontRatio() ?: (a.size.height.toFloat() / b.size.height)
+                    val glyph = from + (1f - from) * p // the letters' size, against the bar's
+                    val outer = 1f + (b.size.height.toFloat() / a.size.height - 1f) * p // travel()'s
+                    val k = glyph / outer
                     scaleX = k
                     scaleY = k
+                    translationY = (a.size.height - b.size.height * k) / 2f
                 }
             },
             color = if (from.isSpecified && to.isSpecified) androidx.compose.ui.graphics.lerp(from, to, step) else Color.Unspecified,

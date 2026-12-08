@@ -55,6 +55,13 @@ class Release(val version: String, val date: String, val highlights: List<String
  */
 val CHANGELOG = listOf(
     Release(
+        "2.0.159", "Dec 8, 2026",
+        listOf(
+            "Comment ⋯ menu: all icons in the outlined style (#420)",
+            "Post page: the community name no longer jumps in size as it slides up into the bar or back down (#417)",
+        ),
+    ),
+    Release(
         "2.0.158", "Dec 8, 2026",
         listOf(
             "\"N posts hidden\" at the end of a feed is now \"N posts hidden · Why?\": tap it to see what hid them (posts you hid, hidden communities, content filters, Hide NSFW…) with a button to show each again (#419)",
