@@ -2060,7 +2060,7 @@ private fun CommentTile(
 private fun Badge(text: String, bg: Color, fg: Color, size: androidx.compose.ui.unit.TextUnit) {
     Text(
         text,
-        Modifier.clip(CircleShape).background(bg).padding(horizontal = 6.dp, vertical = 1.dp),
+        Modifier.clip(CircleShape).background(bg).padding(horizontal = 6.dp, vertical = 3.dp),
         fontSize = size,
         fontWeight = FontWeight.ExtraBold,
         color = fg,
@@ -2147,7 +2147,7 @@ internal fun FlairChip(flair: UserFlair, modifier: Modifier = Modifier) {
             // Lightly tinted, as post flairs are (#131).
             Modifier.widthIn(max = 200.dp).clip(CircleShape)
                 .then(if (cut) Modifier.clickable { full = true } else Modifier)
-                .background(cs.secondaryContainer).padding(horizontal = 7.dp, vertical = 1.dp),
+                .background(cs.secondaryContainer).padding(horizontal = 7.dp, vertical = 3.dp),
             fontSize = 11.sp,
             color = cs.onSecondaryContainer,
             style = SlimChipText,

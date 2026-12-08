@@ -524,7 +524,7 @@ private struct Tag: View {
             .font(.system(size: 10, weight: .bold))
             .foregroundStyle(tint)
             .padding(.horizontal, 6)
-            .padding(.vertical, 1)
+            .padding(.vertical, 3)
             .background(tint.opacity(0.14), in: .capsule) // a pill, as coloured names (#415)
             .fixedSize()
     }
@@ -577,7 +577,7 @@ struct FlairChip: View {
         .font(.caption2)
         .foregroundStyle(.secondary)
         .padding(.horizontal, 7)
-        .padding(.vertical, 1)
+        .padding(.vertical, 3)
         // A tinted pill, as coloured names (#415); grey was too faint.
         .background(.tint.opacity(0.16), in: .capsule)
         .frame(maxWidth: 180, alignment: .leading)
