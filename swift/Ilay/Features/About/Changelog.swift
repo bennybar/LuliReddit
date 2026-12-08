@@ -12,6 +12,10 @@ struct Release: Identifiable {
 /// 2.0 (the native app, with Reddit Home). Add the new release at the top
 /// with every release.
 let CHANGELOG = [
+    Release(version: "2.0.155", date: "Dec 8, 2026", highlights: [
+        "Colour a user from a comment's or post's ⋯ too; their name now sits on the full colour, in a darker or lighter shade of it; the picker takes a hex code (#407)",
+        "Settings › Posts & comments › OP and NEW badges: hide the badges beside commenters' names; NEW is no longer cut to \"NE\" at the end of a line (#412)",
+    ]),
     Release(version: "2.0.152", date: "Dec 7, 2026", highlights: [
         "Your flair in a community: each choice shows as the flair itself, with its emoji and colours; your flair shows the same way (#405)",
         "Colour a user: ⋯ on their profile › Colour user, and their name shows on that colour in comments and on posts; only on this device (#406)",

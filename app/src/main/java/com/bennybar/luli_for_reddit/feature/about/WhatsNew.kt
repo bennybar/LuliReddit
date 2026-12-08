@@ -55,6 +55,14 @@ class Release(val version: String, val date: String, val highlights: List<String
  */
 val CHANGELOG = listOf(
     Release(
+        "2.0.155", "Dec 8, 2026",
+        listOf(
+            "Colour a user from a comment's or post's ⋯ too; their name now sits on the full colour, in a darker or lighter shade of it, on a rounded pill in post lines; the picker has a shade square, a hue bar and a hex code (#407)",
+            "Settings › Posts & comments › OP and NEW badges: hide the badges beside commenters' names; NEW is no longer cut to \"NE\" at the end of a line (#412)",
+            "Search on History and Settings: room under the open search field, so the list doesn't run up against it (#409)",
+        ),
+    ),
+    Release(
         "2.0.154", "Dec 8, 2026",
         listOf(
             "After 2.0.152's menu bug: a one-time sheet lists what it may have done (posts hidden, communities hidden from the front page, filtered out or muted in For You) and undoes what you tick (#414, #410, #411)",
