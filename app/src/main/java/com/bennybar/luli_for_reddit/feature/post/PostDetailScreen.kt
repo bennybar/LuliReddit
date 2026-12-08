@@ -963,7 +963,7 @@ private fun CommentList(
         LocalCommunityLift provides actions.lift,
     ) {
         LazyColumn(
-            Modifier.fillMaxSize(),
+            Modifier.fillMaxSize().then(actions.lift?.let { l -> Modifier.placedAs { l.listTop = it.pos.y } } ?: Modifier),
             state = listState,
             // Room for the floating buttons, so the last comment clears them.
             contentPadding = PaddingValues(top = 6.dp, bottom = 160.dp),
@@ -1504,22 +1504,28 @@ private fun CalmPostHeader(
                     )
                     // The poster's picture on the community's, as on the cards (#306).
                     if (icons.postAvatars) {
-                        PosterBadge(p, 18.dp, cs.surface, Modifier.align(Alignment.BottomEnd).offset(3.dp, 3.dp))
+                        PosterBadge(
+                            p, 18.dp, cs.surface,
+                            Modifier.align(Alignment.BottomEnd).offset(3.dp, 3.dp)
+                                .then(if (lift != null) Modifier.placedAs { lift.headerBadge = it } else Modifier),
+                        )
                     }
                 }
                 Spacer(Modifier.width(12.dp))
             }
             Column(Modifier.weight(1f)) {
+                // Bolder (#417), and the bar's copy takes the same weight, so it doesn't jump as it lands.
+                val nameWeight = FontWeight.SemiBold
                 Text(
                     subredditName(p.subredditPrefixed.ifEmpty { p.subreddit }),
                     Modifier.liftedAway(lift, LiftPart.NAME).clickable { nav.openSubreddit(p.subreddit) },
                     fontSize = 15.sp,
-                    fontWeight = FontWeight.Medium,
+                    fontWeight = nameWeight,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
                 lift?.let { l ->
-                    val style = LocalTextStyle.current.withColor(LocalContentColor.current).copy(fontSize = 15.sp, fontWeight = FontWeight.Medium)
+                    val style = LocalTextStyle.current.withColor(LocalContentColor.current).copy(fontSize = 15.sp, fontWeight = nameWeight)
                     SideEffect { l.headerStyle = style }
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -2027,7 +2033,7 @@ private fun CommentTile(
 private fun Badge(text: String, bg: Color, fg: Color, size: androidx.compose.ui.unit.TextUnit) {
     Text(
         text,
-        Modifier.clip(RoundedCornerShape(5.dp)).background(bg).padding(horizontal = 5.dp, vertical = 1.dp),
+        Modifier.clip(CircleShape).background(bg).padding(horizontal = 6.dp, vertical = 1.dp),
         fontSize = size,
         fontWeight = FontWeight.ExtraBold,
         color = fg,
@@ -2094,7 +2100,7 @@ internal fun Modifier.voteGlow(color: Color?, rtl: Boolean, fadeTop: Boolean = f
 
 /**
  * A user's flair in this community, next to their name (#31): its text, with its emoji drawn
- * inline. Slim and neutral (#415), so it isn't taken for a post flair or the OP badge.
+ * inline. A slim pill, as coloured names (#415); grey was too faint, so it's in the accent again.
  */
 @Composable
 internal fun FlairChip(flair: UserFlair, modifier: Modifier = Modifier) {
@@ -2112,11 +2118,11 @@ internal fun FlairChip(flair: UserFlair, modifier: Modifier = Modifier) {
         Text(
             text,
             // Lightly tinted, as post flairs are (#131).
-            Modifier.widthIn(max = 200.dp).clip(RoundedCornerShape(5.dp))
+            Modifier.widthIn(max = 200.dp).clip(CircleShape)
                 .then(if (cut) Modifier.clickable { full = true } else Modifier)
-                .background(cs.surfaceContainerHighest).padding(horizontal = 5.dp, vertical = 1.dp),
+                .background(cs.secondaryContainer).padding(horizontal = 7.dp, vertical = 1.dp),
             fontSize = 11.sp,
-            color = cs.onSurfaceVariant,
+            color = cs.onSecondaryContainer,
             style = SlimChipText,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
@@ -2767,6 +2773,9 @@ internal class CommunityLift(private val listState: LazyListState, private val d
     var barName by mutableStateOf<Placed?>(null)
     var barIcon by mutableStateOf<Placed?>(null)
     var origin by mutableStateOf(Offset.Zero)
+    /** The poster's picture on the header's icon, and the list's top (the bar's bottom), for the traveller (#417). */
+    var headerBadge by mutableStateOf<Placed?>(null)
+    var listTop by mutableStateOf(0f)
 
     fun progress(): Float =
         if (listState.firstVisibleItemIndex > 0) 1f
@@ -2835,6 +2844,8 @@ private fun CommunityInBar(post: Post, lift: CommunityLift, calm: Boolean) {
         Text(
             subredditName(post.subredditPrefixed.ifEmpty { post.subreddit }),
             Modifier.placedAs { lift.barName = it }.landed(LiftPart.NAME),
+            // The header's weight, as the traveller has (#417): the bar's own flashed in as it landed.
+            fontWeight = lift.headerStyle.fontWeight,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
@@ -2897,6 +2908,32 @@ private fun CommunityTraveller(post: Post, lift: CommunityLift, calm: Boolean) {
                 imageUrl = lift.iconUrl?.takeIf { settings.subredditIcons },
                 modifier = Modifier.travel(LiftPart.ICON),
             )
+            // The poster's picture stays over the icon as it goes up (#417): a copy of the
+            // header's, where it is, cut off under the bar as the real one is.
+            if (settings.postAvatars) {
+                PosterBadge(
+                    post, 18.dp, cs.surface,
+                    Modifier.graphicsLayer {
+                        val p = lift.progress()
+                        val b = lift.headerBadge
+                        if (b == null || p <= 0f || p >= 1f || !lift.travels(LiftPart.ICON)) {
+                            alpha = 0f
+                            return@graphicsLayer
+                        }
+                        alpha = 1f
+                        translationX = b.pos.x - lift.origin.x
+                        translationY = b.pos.y - lift.origin.y
+                        val cut = lift.listTop - b.pos.y
+                        if (cut > 0f) {
+                            clip = true
+                            shape = object : androidx.compose.ui.graphics.Shape {
+                                override fun createOutline(size: androidx.compose.ui.geometry.Size, layoutDirection: LayoutDirection, density: androidx.compose.ui.unit.Density) =
+                                    androidx.compose.ui.graphics.Outline.Rectangle(androidx.compose.ui.geometry.Rect(0f, cut, size.width, size.height))
+                            }
+                        }
+                    },
+                )
+            }
         }
         val name = subredditName(post.subredditPrefixed.ifEmpty { post.subreddit })
         // One text, in the bar's style, started at the header's height: two copies fading

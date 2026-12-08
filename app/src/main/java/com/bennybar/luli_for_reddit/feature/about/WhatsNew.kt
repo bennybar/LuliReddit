@@ -55,6 +55,16 @@ class Release(val version: String, val date: String, val highlights: List<String
  */
 val CHANGELOG = listOf(
     Release(
+        "2.0.157", "Dec 8, 2026",
+        listOf(
+            "User flairs and the OP badge are fully rounded pills, and flairs are in the accent colour again: the grey was too faint (#415)",
+            "Image viewer: its top bar sits at the same height as every other screen's (#416)",
+            "Image viewer: no more Open in browser button (the post page still has one), and Share uses the usual share icon (#416)",
+            "Galleries: a Download all button at the bottom of the viewer saves every image in order (#416)",
+            "Post page: as the community goes up into the bar, the poster's picture stays on top of its icon, and the name keeps one bolder weight all the way (#417)",
+        ),
+    ),
+    Release(
         "2.0.156", "Dec 8, 2026",
         listOf(
             "Image viewer: double-tap and hold, then slide down to zoom in or up to zoom out (one-finger zoom)",

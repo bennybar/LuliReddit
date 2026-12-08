@@ -212,7 +212,8 @@ struct PostHeaderView: View {
                     nav.openSubreddit(post.subreddit)
                 } label: {
                     Text(verbatim: subredditName(post.subredditPrefixed.nilIfEmpty ?? post.subreddit, prefix: app.settings.value.subredditPrefix))
-                        .font(.subheadline.weight(.medium))
+                        // The bar's weight (.headline), so it doesn't change as it goes up (#417).
+                        .font(.subheadline.weight(.semibold))
                         .lineLimit(1)
                 }
                 .buttonStyle(.plain)

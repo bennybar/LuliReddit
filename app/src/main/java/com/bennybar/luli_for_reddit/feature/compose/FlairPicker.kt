@@ -9,7 +9,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -134,7 +134,7 @@ fun FlairTemplateChip(f: Flair) {
         else -> Color(0xFF1C1B1F)
     }
     val label = f.label
-    val modifier = Modifier.widthIn(max = 280.dp).background(bg ?: cs.surfaceContainerHighest, RoundedCornerShape(8.dp)).padding(horizontal = 10.dp, vertical = 4.dp)
+    val modifier = Modifier.widthIn(max = 280.dp).background(bg ?: cs.surfaceContainerHighest, CircleShape).padding(horizontal = 10.dp, vertical = 4.dp)
     if (label == null) {
         Text(f.text, modifier, fontSize = 13.sp, color = fg, maxLines = 2, overflow = TextOverflow.Ellipsis)
     } else {

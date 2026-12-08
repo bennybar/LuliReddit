@@ -125,6 +125,92 @@ internal fun savedFileName(title: String?, ts: Long): String {
 }
 
 /**
+ * Fetches [url] to a temp file and copies it into [folder], else the gallery's "Ilay"
+ * album. True if it went into [folder].
+ */
+private suspend fun fetchAndStore(
+    url: String,
+    isVideo: Boolean,
+    title: String?,
+    folder: MediaFolder?,
+    onProgress: (Long, Long) -> Unit,
+): Boolean {
+    val clean = url.substringBefore('?')
+    var ext = if ('.' in clean.substringAfterLast('/')) clean.substringAfterLast('.').lowercase() else ""
+    // An HLS playlist is saved as its mp4 (#261).
+    if (ext.isEmpty() || ext.length > 4 || ext == "m3u8") ext = if (isVideo) "mp4" else "jpg"
+    val ts = System.currentTimeMillis()
+    val tmp = File(app.context.cacheDir, "luli_$ts.$ext")
+    try {
+        // Reddit's own videos: with their sound (stored as a separate file).
+        if (isVideo && android.net.Uri.parse(url).host == "v.redd.it") {
+            downloadRedditVideo(url, tmp, onProgress)
+        } else {
+            downloadTo(url, tmp, onProgress)
+        }
+        val mime = mimeFor(ext, isVideo)
+        // Named after the post (#212); the folder / gallery adds " (1)" to a repeat.
+        val name = "${savedFileName(title, ts)}.$ext"
+        if (folder != null && app.media.saveToFolder(folder, tmp, name, mime)) return true
+        insertIntoGallery(tmp, name, mime, isVideo)
+        return false
+    } finally {
+        tmp.delete()
+    }
+}
+
+/**
+ * Download all (#416): a gallery's images, one after another, in its order, under one
+ * dialog counting them, and one message at the end rather than one per image.
+ */
+internal suspend fun saveAllMedia(urls: List<String>, title: String? = null) {
+    val nav = app.navigatorOrNull ?: return
+    val folder = app.media.folder.value
+    val progress = MutableStateFlow(0L to 0L)
+    val index = MutableStateFlow(0)
+    val finished = MutableStateFlow(false)
+    val job = app.scope.launch(Dispatchers.IO) {
+        var inFolder = 0
+        var failed = 0
+        try {
+            urls.forEachIndexed { i, url ->
+                index.value = i
+                progress.value = 0L to 0L
+                try {
+                    if (fetchAndStore(url, false, title, folder) { got, total -> progress.value = got to total }) inFolder++
+                } catch (e: IOException) {
+                    if (!isActive) throw CancellationException()
+                    failed++
+                }
+            }
+            finished.value = true
+            val saved = urls.size - failed
+            val where = if (inFolder == saved && folder != null) folder.name else "your gallery"
+            nav.showSnackbar(
+                if (failed == 0) "Saved $saved images to $where"
+                else "Saved $saved of ${urls.size} images to $where; $failed couldn't be downloaded",
+            )
+        } catch (e: CancellationException) {
+            finished.value = true
+            nav.showSnackbar("Download cancelled after ${index.value} of ${urls.size}")
+            throw e
+        }
+    }
+    job.invokeOnCompletion { finished.value = true }
+    app.scope.launch {
+        Overlays.show<Unit> { done ->
+            LaunchedEffect(Unit) {
+                finished.first { it }
+                done(null)
+            }
+            val i by index.collectAsStateWithLifecycle()
+            SavingDialog(progress, onCancel = { job.cancel() }, verb = "Saving ${i + 1} of ${urls.size}")
+        }
+    }
+    job.join()
+}
+
+/**
  * The download behind [saveMediaToGallery]: fetches [url] to a temp file,
  * then copies it into the picked folder, else the gallery's "Ilay" album:
  * Pictures/Ilay for images *and* videos, as the Flutter build's gal plugin
@@ -139,31 +225,12 @@ internal suspend fun saveMedia(url: String, isVideo: Boolean, title: String? = n
     val finished = MutableStateFlow(false)
 
     val job = app.scope.launch(Dispatchers.IO) {
-        val clean = url.substringBefore('?')
-        var ext = if ('.' in clean.substringAfterLast('/')) clean.substringAfterLast('.').lowercase() else ""
-        // An HLS playlist is saved as its mp4 (#261).
-        if (ext.isEmpty() || ext.length > 4 || ext == "m3u8") ext = if (isVideo) "mp4" else "jpg"
-        val ts = System.currentTimeMillis()
-        val tmp = File(app.context.cacheDir, "luli_$ts.$ext")
         try {
-            // Reddit's own videos: with their sound (stored as a separate file).
-            if (isVideo && android.net.Uri.parse(url).host == "v.redd.it") {
-                downloadRedditVideo(url, tmp) { got, total -> progress.value = got to total }
-            } else {
-                downloadTo(url, tmp) { got, total -> progress.value = got to total }
-            }
-            val mime = mimeFor(ext, isVideo)
-            // Named after the post (#212); the folder / gallery adds " (1)" to a repeat.
-            val name = "${savedFileName(title, ts)}.$ext"
-            if (folder != null && app.media.saveToFolder(folder, tmp, name, mime)) {
-                finished.value = true
-                nav.showSnackbar("Saved to ${folder.name}")
-                return@launch
-            }
-            insertIntoGallery(tmp, name, mime, isVideo)
+            val inFolder = fetchAndStore(url, isVideo, title, folder) { got, total -> progress.value = got to total }
             finished.value = true
             nav.showSnackbar(
-                if (folder == null) "Saved to your gallery"
+                if (inFolder) "Saved to ${folder!!.name}"
+                else if (folder == null) "Saved to your gallery"
                 else "Couldn't open ${folder.name}, so saved to your gallery. Pick the folder again in Settings.",
             )
         } catch (e: CancellationException) {
@@ -176,8 +243,6 @@ internal suspend fun saveMedia(url: String, isVideo: Boolean, title: String? = n
         } catch (e: Exception) {
             finished.value = true
             nav.showSnackbar("Could not save: ${e.message ?: e}")
-        } finally {
-            tmp.delete()
         }
     }
 

@@ -111,6 +111,6 @@ struct FlairTemplateLabel: View {
         .foregroundStyle(bg == nil ? AnyShapeStyle(.secondary) : AnyShapeStyle(flair.lightText ? Color.white : Color.black.opacity(0.85)))
         .padding(.horizontal, 8)
         .padding(.vertical, 3)
-        .background(bg.map(AnyShapeStyle.init) ?? AnyShapeStyle(Color(.tertiarySystemFill)), in: .rect(cornerRadius: 6))
+        .background(bg.map(AnyShapeStyle.init) ?? AnyShapeStyle(Color(.tertiarySystemFill)), in: .capsule)
     }
 }

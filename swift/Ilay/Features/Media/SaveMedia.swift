@@ -158,23 +158,8 @@ func savedFileName(_ title: String?, ts: Int) -> String {
     }
     let progress = SavingProgress()
     let job = Task.detached { () -> String in
-        let clean = url.split(separator: "?", omittingEmptySubsequences: false).first.map(String.init) ?? url
-        let last = clean.split(separator: "/").last.map(String.init) ?? ""
-        var ext = last.contains(".") ? (last.split(separator: ".").last.map { $0.lowercased() } ?? "") : ""
-        // An HLS playlist is saved as its mp4 (#261).
-        if ext.isEmpty || ext.count > 4 || ext == "m3u8" { ext = isVideo ? "mp4" : "jpg" }
-        let ts = Int(Date().timeIntervalSince1970 * 1000)
-        let tmp = FileManager.default.temporaryDirectory.appending(path: "luli_\(ts).\(ext)")
-        defer { try? FileManager.default.removeItem(at: tmp) }
         do {
-            // Reddit's own videos: with their sound (stored as a separate file).
-            if isVideo, URL(string: url)?.host == "v.redd.it" {
-                try await downloadRedditVideo(url, out: tmp, onProgress: progress.report)
-            } else {
-                try await downloadTo(url, dest: tmp, onProgress: progress.report)
-            }
-            try Task.checkCancellation()
-            try await insertIntoPhotos(tmp, name: "\(savedFileName(title, ts: ts)).\(ext)", isVideo: isVideo, toAlbum: toAlbum)
+            try await fetchAndStore(url, isVideo: isVideo, title: title, toAlbum: toAlbum, progress: progress)
             return "Saved to Photos"
         } catch is CancellationError {
             return "Download cancelled"
@@ -190,10 +175,70 @@ func savedFileName(_ title: String?, ts: Int) -> String {
     nav.showSnackbar(message)
 }
 
+/// Fetches `url` to a temp file named `luli_<ts>`, then puts it in Photos, named by `savedFileName`.
+private func fetchAndStore(_ url: String, isVideo: Bool, title: String?, toAlbum: Bool, progress: SavingProgress) async throws {
+    let clean = url.split(separator: "?", omittingEmptySubsequences: false).first.map(String.init) ?? url
+    let last = clean.split(separator: "/").last.map(String.init) ?? ""
+    var ext = last.contains(".") ? (last.split(separator: ".").last.map { $0.lowercased() } ?? "") : ""
+    // An HLS playlist is saved as its mp4 (#261).
+    if ext.isEmpty || ext.count > 4 || ext == "m3u8" { ext = isVideo ? "mp4" : "jpg" }
+    let ts = Int(Date().timeIntervalSince1970 * 1000)
+    let tmp = FileManager.default.temporaryDirectory.appending(path: "luli_\(ts).\(ext)")
+    defer { try? FileManager.default.removeItem(at: tmp) }
+    // Reddit's own videos: with their sound (stored as a separate file).
+    if isVideo, URL(string: url)?.host == "v.redd.it" {
+        try await downloadRedditVideo(url, out: tmp, onProgress: progress.report)
+    } else {
+        try await downloadTo(url, dest: tmp, onProgress: progress.report)
+    }
+    try Task.checkCancellation()
+    try await insertIntoPhotos(tmp, name: "\(savedFileName(title, ts: ts)).\(ext)", isVideo: isVideo, toAlbum: toAlbum)
+}
+
+/// Download all (#416): a gallery's images, one after another, in its order, under one
+/// dialog counting them, and one message at the end rather than one per image.
+@MainActor func saveAllMedia(_ urls: [String], title: String? = nil) async {
+    let nav = app.navigator
+    let toAlbum: Bool
+    do {
+        toAlbum = try await photosAccessForAlbum()
+    } catch {
+        nav.showSnackbar("Could not save: \(error.localizedDescription)")
+        return
+    }
+    let progress = SavingProgress()
+    let total = urls.count
+    let job = Task.detached { () -> String in
+        var failed = 0
+        for (i, url) in urls.enumerated() {
+            progress.report(0, 0)
+            progress.setStep("Saving \(i + 1) of \(total)")
+            do {
+                try await fetchAndStore(url, isVideo: false, title: title, toAlbum: toAlbum, progress: progress)
+            } catch {
+                if Task.isCancelled || error is CancellationError { return "Download cancelled after \(i) of \(total)" }
+                failed += 1
+            }
+        }
+        return failed == 0 ? "Saved \(total) images to Photos"
+            : "Saved \(total - failed) of \(total) images to Photos; \(failed) couldn't be downloaded"
+    }
+    let dialog = SavingDialog.show(progress, verb: "Saving") { job.cancel() }
+    let message = await job.value
+    await dialog.close()
+    nav.showSnackbar(message)
+}
+
 /// (received, total) of the running download, for its dialog.
 @MainActor @Observable final class SavingProgress {
     private(set) var received: Int64 = 0
     private(set) var total: Int64 = 0
+    /// In place of the dialog's verb: which of several it's on ("Saving 3 of 12").
+    private(set) var step: String?
+
+    nonisolated func setStep(_ step: String) {
+        DispatchQueue.main.async { MainActor.assumeIsolated { self.step = step } }
+    }
 
     nonisolated func report(_ received: Int64, _ total: Int64) {
         DispatchQueue.main.async {
@@ -242,6 +287,7 @@ private struct SavingDialogContent: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
+            let verb = progress.step ?? verb
             Text(progress.total > 0 ? "\(verb)… \(mb(progress.received)) / \(mb(progress.total)) MB" : "\(verb)…")
                 .font(.headline)
                 .monospacedDigit()

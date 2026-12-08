@@ -101,7 +101,7 @@ struct DismissBackground: View {
     }
 }
 
-/// Floating controls (close + download + share + open) on system glass over a scrim.
+/// Floating controls (back + download + share) on system glass over a scrim.
 struct ViewerControls: View {
     let title: String?
     let sourceUrl: String?
@@ -130,9 +130,8 @@ struct ViewerControls: View {
                     ViewerButton(icon: "square.and.arrow.up", label: "Share") {
                         app.navigator.share(sourceUrl)
                     }
-                    ViewerButton(icon: "safari", label: "Open in browser") {
-                        openExternally(sourceUrl)
-                    }
+                    // No "Open in browser" (#416): for a picture it only opened the bare file;
+                    // the post page has its own.
                 }
             }
         }
@@ -221,6 +220,25 @@ struct ImageViewer: View {
             .opacity(controlsVisible ? 1 : 0)
             .allowsHitTesting(controlsVisible)
             .animation(.easeOut(duration: 0.15), value: controlsVisible)
+            // Download all (#416): a pill at the bottom, saving every image in order.
+            if isGallery, urls.count > 1 {
+                Button {
+                    Task { await saveAllMedia(urls, title: title) }
+                } label: {
+                    Label("Download all", systemImage: "arrow.down.to.line")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 18)
+                        .padding(.vertical, 10)
+                }
+                .buttonStyle(.plain)
+                .glassEffect(.regular.interactive(), in: .capsule)
+                .padding(.bottom, 20)
+                .frame(maxHeight: .infinity, alignment: .bottom)
+                .opacity(controlsVisible ? 1 : 0)
+                .allowsHitTesting(controlsVisible)
+                .animation(.easeOut(duration: 0.15), value: controlsVisible)
+            }
         }
         .accessibilityAction(.escape) { state.close() }
         .onChange(of: page) { onPage?(page) }

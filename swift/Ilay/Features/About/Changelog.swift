@@ -12,6 +12,12 @@ struct Release: Identifiable {
 /// 2.0 (the native app, with Reddit Home). Add the new release at the top
 /// with every release.
 let CHANGELOG = [
+    Release(version: "2.0.157", date: "Dec 8, 2026", highlights: [
+        "User flairs and the OP badge are fully rounded pills, and flairs are in the accent colour again: the grey was too faint (#415)",
+        "Image viewer: no more Open in browser button (the post page still has one) (#416)",
+        "Galleries: a Download all button at the bottom of the viewer saves every image in order (#416)",
+        "Post page: the community's name is bolder, the same weight as in the bar it goes up into (#417)",
+    ]),
     Release(version: "2.0.156", date: "Dec 8, 2026", highlights: [
         "Image viewer: double-tap and hold, then slide down to zoom in or up to zoom out (one-finger zoom)",
         "User flairs are now a neutral grey, so they aren't taken for post flairs or the OP badge (#415)",

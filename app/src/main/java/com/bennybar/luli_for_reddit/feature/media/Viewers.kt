@@ -29,14 +29,16 @@ import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Download
-import androidx.compose.material.icons.rounded.IosShare
+import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -192,7 +194,7 @@ internal fun RoundBtn(icon: ImageVector, description: String, onTap: () -> Unit)
     }
 }
 
-/** Floating translucent controls (close + download + share + open) over a scrim. */
+/** Floating translucent controls (back + download + share) over a scrim. */
 @Composable
 internal fun ViewerControls(
     title: String?,
@@ -212,11 +214,16 @@ internal fun ViewerControls(
             .background(Brush.verticalGradient(listOf(Color(0x99000000), Color(0x00000000)))),
     ) {
         Row(
-            // Immersive mode hides the status bar, but keep clear of a camera cutout (the
-            // status bar's own insets stay as if it showed: keepStatusBarSpace).
+            // Immersive mode hides the status bar, but the bar keeps its room (its insets stay
+            // as if it showed: withStatusBarShown), so the buttons sit where every other
+            // screen's bar does (#416); and clear of a camera cutout.
             Modifier
-                .windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
-                .padding(horizontal = 8.dp, vertical = 4.dp),
+                .windowInsetsPadding(
+                    WindowInsets.statusBars.union(WindowInsets.displayCutout)
+                        .only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal),
+                )
+                .padding(horizontal = 8.dp)
+                .height(64.dp), // a top app bar's height, as the screens behind it (#416)
             verticalAlignment = Alignment.CenterVertically,
         ) {
             if (!enabled) return@Row
@@ -241,13 +248,9 @@ internal fun ViewerControls(
                 }
                 Spacer(Modifier.width(4.dp))
             }
-            if (sourceUrl != null) {
-                RoundBtn(Icons.Rounded.IosShare, "Share") { nav.share(sourceUrl) }
-                Spacer(Modifier.width(4.dp))
-                RoundBtn(Icons.AutoMirrored.Rounded.OpenInNew, "Open in browser") {
-                    openExternally(nav.context, sourceUrl)
-                }
-            }
+            // No "Open in browser" (#416): for a picture it only opened the bare file; the post
+            // page has its own. Share is the icon post cards use.
+            if (sourceUrl != null) RoundBtn(Icons.Rounded.Share, "Share") { nav.share(sourceUrl) }
         }
     }
 }
@@ -372,6 +375,22 @@ internal fun GalleryViewer(route: MediaViewer.Gallery, progress: () -> Float = {
                 downloadUrl = urls[i],
                 enabled = enabled,
             )
+            // Download all (#416): a pill at the bottom, saving every image in order.
+            if (enabled && urls.size > 1) {
+                val scope = rememberCoroutineScope()
+                Box(Modifier.fillMaxSize().then(m).navigationBarsPadding().padding(bottom = 20.dp), contentAlignment = Alignment.BottomCenter) {
+                    Row(
+                        Modifier.clip(CircleShape).background(Color(0xD9303030))
+                            .clickable(onClickLabel = "Download all images") { scope.launch { saveAllMedia(urls, route.title) } }
+                            .padding(horizontal = 18.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(Icons.Rounded.Download, null, Modifier.size(20.dp), tint = Color.White)
+                        Spacer(Modifier.width(8.dp))
+                        Text("Download all", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                    }
+                }
+            }
         },
         progress = progress,
     )
