@@ -49,9 +49,9 @@ class MenuEntry(
     val danger: Boolean = false,
     val leading: (@Composable () -> Unit)? = null,
     val trailing: (@Composable () -> Unit)? = null,
-    val onClick: (() -> Unit)? = null,
     /** Drawn in place of the title's text (a flair chip, #405); [title] is still its name. */
     val titleContent: (@Composable () -> Unit)? = null,
+    val onClick: (() -> Unit)? = null,
 )
 
 class MenuGroupScope internal constructor() {
@@ -65,10 +65,11 @@ class MenuGroupScope internal constructor() {
         danger: Boolean = false,
         leading: (@Composable () -> Unit)? = null,
         trailing: (@Composable () -> Unit)? = null,
-        onClick: (() -> Unit)? = null,
+        // Before onClick: `item("…") { … }`'s block must stay the tap, not a title (#414).
         titleContent: (@Composable () -> Unit)? = null,
+        onClick: (() -> Unit)? = null,
     ) {
-        entries += MenuEntry(title, icon, subtitle, selected, danger, leading, trailing, onClick, titleContent)
+        entries += MenuEntry(title, icon, subtitle, selected, danger, leading, trailing, titleContent, onClick)
     }
 }
 
