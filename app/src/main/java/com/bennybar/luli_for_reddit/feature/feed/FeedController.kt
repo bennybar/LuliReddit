@@ -254,24 +254,35 @@ class FeedController(val key: String) {
         _ui.value = FeedUi.Data(cur.copy(posts = before + cur.posts.filter { it.id !in had }))
     }
 
-    private suspend fun fetch(after: String? = null): Listing<Post> {
+    /** The last page kept under 40% of its posts once read ones were hidden (#408). */
+    private var thinPages = false
+
+    /**
+     * [big]: the list shows few of the posts it has (filters, hidden communities): the next
+     * pages come 100 at a time rather than 25, one request in place of four (#408).
+     */
+    private suspend fun fetch(after: String? = null, big: Boolean = false): Listing<Post> {
+        // Only past the first page: the first one's cached copy is filed under 25.
+        val limit = if (after != null && (big || thinPages)) 100 else 25
+        val raw = fetchRaw(after, limit)
+        var page = dropRead(raw)
+        thinPages = raw.items.isNotEmpty() && page.items.size * 10 < raw.items.size * 4
         // A page that was all read comes back empty, and an empty page never
         // asks for the next one: try a few more before giving up.
-        var page = dropRead(fetchRaw(after))
         var tries = 0
-        while (page.items.isEmpty() && page.after != null && tries++ < 3) page = dropRead(fetchRaw(page.after))
+        while (page.items.isEmpty() && page.after != null && tries++ < 3) page = dropRead(fetchRaw(page.after, 100))
         return page
     }
 
-    private suspend fun fetchRaw(after: String?): Listing<Post> {
+    private suspend fun fetchRaw(after: String?, limit: Int = 25): Listing<Post> {
         val loaded = current?.posts ?: emptyList()
         // Reddit Home (falls back to For You itself, with a notice) and For
         // You are ranked/loaded by the For You module.
         if (redditHome) return app.forYou.redditHome.page(after, loaded)
         if (forYou) return app.forYou.engine.page(after, loaded)
         val m = multi
-        if (m != null) return repo.getMultiPosts(m.first, m.second, sort = sort, time = time, after = after)
-        return repo.getPosts(subreddit = subreddit, sort = sort, time = time, after = after)
+        if (m != null) return repo.getMultiPosts(m.first, m.second, sort = sort, time = time, after = after, limit = limit)
+        return repo.getPosts(subreddit = subreddit, sort = sort, time = time, after = after, limit = limit)
     }
 
     private suspend fun cachedFirstPage(): Listing<Post>? {
@@ -525,7 +536,8 @@ class FeedController(val key: String) {
         pendingAfter = null
     }
 
-    fun loadMore() {
+    /** [catchUp]: the list shows few of its posts, see [fetch]'s big. */
+    fun loadMore(catchUp: Boolean = false) {
         val cur = current ?: return
         if (!cur.hasMore || cur.loadingMore) return
         // Paging off a cached page would be overwritten by the fresh one.
@@ -537,7 +549,7 @@ class FeedController(val key: String) {
                 // A restored page (no cursor): fetch a first page and continue
                 // from it, skipping posts already shown.
                 val restored = cur.after == RESTORED_PAGE
-                val listing = fetch(after = if (restored) null else cur.after)
+                val listing = fetch(after = if (restored) null else cur.after, big = catchUp)
                 if (gen != generation) return@launch // the list was replaced meanwhile
                 // Append to the latest state, which may carry a staged "New posts" page.
                 val latest = current ?: cur

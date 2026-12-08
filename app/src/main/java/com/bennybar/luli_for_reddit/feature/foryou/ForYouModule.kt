@@ -653,7 +653,7 @@ class ForYouEngine internal constructor(private val c: AppContainer, private val
         val topInterest = (engagedOther.take(3) + engagedSubd.take(2) + engagedOther.drop(3) + engagedSubd.drop(2)).take(5)
         val communities = if (firstPage) candidateCommunities(known?.second ?: emptySet(), topInterest) else emptyList()
         val subsF = if (known == null && firstPage && user.isNotEmpty()) {
-            async { orNull { repo.getSubscribedSubreddits() } ?: emptyList<Subreddit>() }
+            async { orNull { repo.getSubscribedSubreddits() } }
         } else {
             if (known != null && firstPage && user.isNotEmpty()) {
                 c.scope.launch(Dispatchers.IO) { orNull { repo.getSubscribedSubreddits() }?.let { saveSubsSnapshot(user, it) } }
@@ -681,8 +681,11 @@ class ForYouEngine internal constructor(private val c: AppContainer, private val
         } else none
 
         val (favourites, subscribed) = known ?: run {
-            val mySubs = subsF?.await() ?: emptyList()
-            if (mySubs.isNotEmpty()) saveSubsSnapshot(user, mySubs)
+            // At most as long as the other secondary sources (it had no limit), and an answer
+            // of none is saved too: an account without subscriptions waited on every first page.
+            val answer = subsF?.let { withTimeoutOrNull(2_500L) { it.await() } }
+            if (answer != null) saveSubsSnapshot(user, answer)
+            val mySubs = answer ?: emptyList()
             mySubs.filter { it.userHasFavorited }.mapTo(LinkedHashSet()) { it.name.lowercase() } to
                 mySubs.mapTo(HashSet()) { it.name.lowercase() }
         }
@@ -708,6 +711,8 @@ class ForYouEngine internal constructor(private val c: AppContainer, private val
         val s = c.settings.value
         val blend = s.forYouFeed && s.blendHome && s.redditHomeAllowed
         val homeBatch = if (blend && (firstPage || prev.containsKey("home"))) m.redditHome.blendBatch(firstPage) else null
+        // Its 2.5s count from here, not from when everything else is in.
+        val homeDeadline = android.os.SystemClock.elapsedRealtime() + 2_500L
 
         val best = bestF.await()
         val rising = risingF.await()
@@ -724,13 +729,16 @@ class ForYouEngine internal constructor(private val c: AppContainer, private val
         // Blend: Reddit's Home batch first, so a post it also recommends counts
         // as Reddit's pick whichever source found it too (de-duplication used
         // to keep whichever came first and drop the Home signal). Wait at most
-        // 2.5s once the other sources are in (it was 10–12s, on every page) —
+        // 2.5s from the page's start (it was 10–12s, on every page) —
         // the first page shows the loading deck meanwhile, as Home does; a batch
         // still loading joins the next page instead.
         val near = nearF.await()
         val favourite = favouriteF.await()
         val explore = exploreF.await()
-        val homeResult = homeBatch?.let { b -> withTimeoutOrNull(2_500L) { b.await() } }
+        val homeResult = homeBatch?.let { b ->
+            val left = homeDeadline - android.os.SystemClock.elapsedRealtime()
+            if (b.isCompleted || left > 0) withTimeoutOrNull(left.coerceAtLeast(1L)) { b.await() } else null
+        }
         val homeLoading = homeBatch != null && !homeBatch.isCompleted
         if (homeLoading) m.redditHome.blendKeep(homeBatch!!)
         val home = (homeResult as? RedditHomeEngine.BlendResult.Posts)?.posts

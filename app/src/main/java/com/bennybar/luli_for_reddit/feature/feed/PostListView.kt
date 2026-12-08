@@ -589,7 +589,7 @@ private fun FeedList(
     // bound in case nothing ever matches.
     LaunchedEffect(posts.size, state.hasMore, state.loadingMore, state.posts.size) {
         // (Not after a failed page: that would retry in a loop. The footer offers Retry.)
-        if (posts.size < 10 && state.hasMore && !state.loadingMore && !state.moreFailed && state.posts.size < 250) controller.loadMore()
+        if (posts.size < 10 && state.hasMore && !state.loadingMore && !state.moreFailed && state.posts.size < 250) controller.loadMore(catchUp = true)
     }
 
     // Page early, 10 cards from the end (a fast flick covers several cards in

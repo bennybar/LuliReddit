@@ -162,7 +162,8 @@ data class Post(
                 title = (d["title"].str() ?: "").trim(),
                 subreddit = d["subreddit"].str() ?: "",
                 subredditPrefixed = d["subreddit_name_prefixed"].str() ?: "",
-                subredditIcon = subredditIcon,
+                // Without sr_detail (one community's own listing): the icon it had before.
+                subredditIcon = subredditIcon ?: SubredditIcons.icon(d["subreddit"].str() ?: ""),
                 author = d["author"].str() ?: "[deleted]",
                 authorFullname = d["author_fullname"].str() ?: "",
                 authorIcon = d["author_icon"].str()?.takeIf { it.startsWith("http") },

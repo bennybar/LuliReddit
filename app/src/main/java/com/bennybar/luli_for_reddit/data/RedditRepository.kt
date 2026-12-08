@@ -225,9 +225,11 @@ class RedditRepository(val client: RedditClient) {
         return fullnames.mapNotNull { byId[it] }
     }
 
-    private fun postsQuery(sort: PostSort, time: TopTime, after: String?, limit: Int): Map<String, Any?> =
-        // sr_detail: each post carries its subreddit's icon for the card.
-        linkedMapOf<String, Any?>("limit" to limit, "sr_detail" to true).apply {
+    private fun postsQuery(sort: PostSort, time: TopTime, after: String?, limit: Int, srDetail: Boolean = true): Map<String, Any?> =
+        // sr_detail: each post carries its subreddit's icon for the card. About half a listing's
+        // size: left out where every post is from the one community (its icon is remembered).
+        linkedMapOf<String, Any?>("limit" to limit).apply {
+            if (srDetail) put("sr_detail", true)
             if (after != null) put("after", after)
             if (sort.needsTime) put("t", time.param)
         }
@@ -242,7 +244,7 @@ class RedditRepository(val client: RedditClient) {
     ): Listing<Post> {
         val base = if (subreddit == null) "" else "/r/$subreddit"
         return orGql({
-            val res = client.getResult("$base/${sort.path}", postsQuery(sort, time, after, limit))
+            val res = client.getResult("$base/${sort.path}", postsQuery(sort, time, after, limit, srDetail = !isOneCommunity(subreddit)))
             parse { parsePostListing(res.json, res.fromCache) }
         }) {
             // Reddit's app loads a feed page as post ids, then the posts by id
@@ -261,6 +263,10 @@ class RedditRepository(val client: RedditClient) {
         }
     }
 
+    /** One community's own listing (not the frontpage, r/a+b, r/popular or r/all): its posts share one icon. */
+    private fun isOneCommunity(subreddit: String?): Boolean =
+        subreddit != null && '+' !in subreddit && subreddit.lowercase() !in setOf("popular", "all", "friends", "mod")
+
     /** The last cached first page for exactly this feed, or null (to paint instantly). */
     suspend fun cachedPosts(
         subreddit: String? = null,
@@ -269,7 +275,7 @@ class RedditRepository(val client: RedditClient) {
         limit: Int = 25,
     ): Listing<Post>? {
         val base = if (subreddit == null) "" else "/r/$subreddit"
-        val json = client.cached("$base/${sort.path}", postsQuery(sort, time, null, limit)) ?: return null
+        val json = client.cached("$base/${sort.path}", postsQuery(sort, time, null, limit, srDetail = !isOneCommunity(subreddit))) ?: return null
         val listing = parse { parsePostListing(json, fromCache = true) }
         return listing.takeIf { it.items.isNotEmpty() }
     }
@@ -372,7 +378,8 @@ class RedditRepository(val client: RedditClient) {
     }
 
     suspend fun getSubredditAbout(name: String): Subreddit =
-        Subreddit.fromData(client.get("/r/$name/about")["data"]!!)
+        // Its icon is remembered for the cards: its own listing comes without it.
+        Subreddit.fromData(client.get("/r/$name/about")["data"]!!).also { SubredditIcons.remember(it.name, it.iconUrl, overwrite = false) }
 
     /**
      * Explore's "Popular communities": Reddit's list of them, loaded at most once a day
@@ -538,6 +545,7 @@ class RedditRepository(val client: RedditClient) {
     /** Drops the in-memory subscription cache (e.g. on account switch). */
     fun clearSubsCache() {
         subsCache = null
+        subsLoading = null // one in flight was for before
         subsCacheAt = 0
     }
 
@@ -550,6 +558,17 @@ class RedditRepository(val client: RedditClient) {
         if (!force && subsCacheEnabled && cached != null &&
             System.currentTimeMillis() - subsCacheAt < subsCacheTtlMillis
         ) return cached
+        // One request at a time: For You and the Posts tab both ask at a cold start. A forced
+        // reload starts its own.
+        if (!force) subsLoading?.takeIf { it.isActive }?.let { return it.await() }
+        val loading = scope.async { loadSubscriptions() }
+        if (!force) subsLoading = loading
+        return loading.await()
+    }
+
+    private var subsLoading: kotlinx.coroutines.Deferred<List<Subreddit>>? = null
+
+    private suspend fun loadSubscriptions(): List<Subreddit> {
         val result = mutableListOf<Subreddit>()
         var after: String? = null
         // Reddit caps at 100/page; loop a few pages for heavy subscribers.
@@ -572,6 +591,7 @@ class RedditRepository(val client: RedditClient) {
     suspend fun setSubredditFavorite(subredditName: String, favorite: Boolean) {
         client.post("/api/favorite", mapOf("sr_name" to subredditName, "make_favorite" to "$favorite"))
         subsCache = null // favourite flag changed
+        subsLoading = null
     }
 
     // --- Moderation (requires mod permission on the thing's subreddit) ---
@@ -678,6 +698,7 @@ class RedditRepository(val client: RedditClient) {
     suspend fun setSubscribed(subredditName: String, subscribe: Boolean) {
         client.post("/api/subscribe", mapOf("action" to if (subscribe) "sub" else "unsub", "sr_name" to subredditName))
         subsCache = null // subscription set changed
+        subsLoading = null
     }
 
     suspend fun setSaved(fullname: String, saved: Boolean) {
