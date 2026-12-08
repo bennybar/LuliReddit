@@ -55,6 +55,15 @@ class Release(val version: String, val date: String, val highlights: List<String
  */
 val CHANGELOG = listOf(
     Release(
+        "2.0.158", "Dec 8, 2026",
+        listOf(
+            "\"N posts hidden\" at the end of a feed is now \"N posts hidden · Why?\": tap it to see what hid them (posts you hid, hidden communities, content filters, Hide NSFW…) with a button to show each again (#419)",
+            "Post page: videos play by themselves, as in the feed, under Settings › Autoplay (#418)",
+            "A spoiler or NSFW video or GIF starts playing once you reveal it, in the feed and on the post page (#418)",
+            "Comment ⋯ menu: an icon beside every entry, and Colour / Block follow the setting that hides \"u/\" (#420)",
+        ),
+    ),
+    Release(
         "2.0.157", "Dec 8, 2026",
         listOf(
             "User flairs and the OP badge are fully rounded pills, and flairs are in the accent colour again: the grey was too faint (#415)",

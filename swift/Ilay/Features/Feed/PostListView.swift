@@ -466,6 +466,7 @@ private enum FeedItem: Hashable {
         footer.failed = new.ui.state?.moreFailed ?? false
         footer.retry = { [weak controller = new.controller] in controller?.loadMore() }
         footer.hidden = new.visibility.posts.count - visibleIds.count
+        footer.showWhy = { [visibility = new.visibility] in Task { await showHiddenPosts(visibility) } }
 
         // The list being replaced (sort / feed change): the new one starts at the top.
         let loading = new.ui.isLoading

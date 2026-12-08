@@ -201,8 +201,8 @@ import SwiftUI
         } else if c.author != "[deleted]" {
             groups.append(group([
                 item("Report", "flag") { [self] in report(c) },
-                item("Colour u/\(c.author)", "paintpalette") { Task { await pickUserColor(c.author) } }, // #407
-                item("Block u/\(c.author)", "hand.raised", destructive: true) { [self] in block(c) },
+                item("Colour \(userName(c.author, prefix: app.settings.value.subredditPrefix))", "paintpalette") { Task { await pickUserColor(c.author) } }, // #407
+                item("Block \(userName(c.author, prefix: app.settings.value.subredditPrefix))", "hand.raised", destructive: true) { [self] in block(c) },
             ]))
         }
         // Moderators of this community (the post says so) can act on comments too.

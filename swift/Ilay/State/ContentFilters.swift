@@ -44,16 +44,23 @@ struct ContentFilters: Equatable, Sendable, Copyable {
 
     /// Whether [p] is hidden. A filtered subreddit still shows on its own page
     /// ([viewingSubreddit]) — the filter keeps it out of everything else.
-    func hides(_ p: Post, viewingSubreddit: String? = nil) -> Bool {
-        if hideNsfw && p.over18 { return true }
+    func hides(_ p: Post, viewingSubreddit: String? = nil) -> Bool { rule(p, viewingSubreddit: viewingSubreddit) != nil }
+
+    /// The filter that hides [p], as (type, value): ("nsfw", ""), ("subreddit", name),
+    /// ("keyword", word), ("domain", d) or ("flair", f); nil if none does. Named for
+    /// "N posts hidden" (#419), which says which filter hid what.
+    func rule(_ p: Post, viewingSubreddit: String? = nil) -> (type: String, value: String)? {
+        if hideNsfw && p.over18 { return ("nsfw", "") }
         let sub = p.subreddit.lowercased()
-        if subreddits.contains(sub), viewingSubreddit?.lowercased() != sub { return true }
-        if keywordRegex?.contains(p.title) == true { return true }
+        if subreddits.contains(sub), viewingSubreddit?.lowercased() != sub { return ("subreddit", sub) }
+        if let m = keywordRegex?.firstMatch(p.title) {
+            return ("keyword", keywords.first { $0.caseInsensitiveCompare(m.value) == .orderedSame } ?? m.value.lowercased())
+        }
         let domain = p.domain.lowercased()
-        if domains.contains(where: { !$0.isEmpty && domain.contains($0) }) { return true }
+        if let d = domains.first(where: { !$0.isEmpty && domain.contains($0) }) { return ("domain", d) }
         let flair = (p.linkFlairText ?? "").lowercased()
-        if !flair.isEmpty, flairs.contains(where: { !$0.isEmpty && flair.contains($0) }) { return true }
-        return false
+        if !flair.isEmpty, let f = flairs.first(where: { !$0.isEmpty && flair.contains($0) }) { return ("flair", f) }
+        return nil
     }
 }
 

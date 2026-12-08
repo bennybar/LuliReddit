@@ -21,6 +21,15 @@ func playsInline(_ p: Post) -> Bool {
     }
 }
 
+/// What plays in place of `p`'s picture: a GIF's mp4, a video's own stream; nil if it
+/// doesn't play inline. The post page (#418), and a card once its spoiler is revealed.
+func inlineClip(_ p: Post) -> String? {
+    guard playsInline(p) else { return nil }
+    if p.type == .gif { return p.gifMp4Url }
+    let url = postVideoUrl(p)
+    return url.isEmpty || url.lowercased().hasSuffix(".gif") ? nil : url
+}
+
 /// A video post Ilay can't play itself: a YouTube / Vimeo / other embed with no
 /// Reddit-hosted copy or direct file. It opens in its own app or the browser (it used
 /// to land on a "can't be played" error screen).

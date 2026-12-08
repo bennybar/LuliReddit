@@ -126,6 +126,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import com.bennybar.luli_for_reddit.settings.PostDisplay
 import com.bennybar.luli_for_reddit.nav.Route
 import com.bennybar.luli_for_reddit.ui.Overlays
+import com.bennybar.luli_for_reddit.ui.userName
 import com.bennybar.luli_for_reddit.ui.friendlyError
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.buildJsonObject
@@ -592,8 +593,8 @@ private fun PostActionsSheet(post: Post, onComment: (() -> Unit)?, onSort: (susp
             }
             MenuGroup {
                 act(Icons.Outlined.Flag, "Report") { showReportDialog(post.fullname, post.subreddit) }
-                if (post.author != "[deleted]") act(Icons.Outlined.Palette, "Colour u/${post.author}") { com.bennybar.luli_for_reddit.ui.pickUserColor(post.author) } // #407
-                act(Icons.Rounded.Block, "Block u/${post.author}") { confirmBlockUser(post.author) }
+                if (post.author != "[deleted]") act(Icons.Outlined.Palette, "Colour ${userName(post.author)}") { com.bennybar.luli_for_reddit.ui.pickUserColor(post.author) } // #407
+                act(Icons.Rounded.Block, "Block ${userName(post.author)}") { confirmBlockUser(post.author) }
             }
             if (post.canModPost) {
                 MenuLabel("Moderate")

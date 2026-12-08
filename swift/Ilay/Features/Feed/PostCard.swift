@@ -952,6 +952,12 @@ private struct CardMedia: View {
         case .none, .thumbnail:
             EmptyView()
         case let .image(url, height, pixels, play, pill):
+            // A spoiler / NSFW video once revealed plays as the others (#418).
+            if row.blur, RevealedMedia.shared.contains(row.id), autoplayNow(app.settings.value), let clip = inlineClip(row.post) {
+                InlineVideo(url: clip, height: height, poster: url?.absoluteString, page: row.post.url, silent: row.post.type == .gif, onTap: a.openMedia)
+                    .clipShape(.rect(cornerRadius: radius))
+                    .zoomSource()
+            } else {
             // No `.id(row.id)`: it rebuilt the image view on every cell reuse. NsfwBlur
             // keys its reveal by `id` instead.
             NsfwBlur(blur: row.blur, blurredImageUrl: row.post.blurredPreviewUrl, label: row.blurLabel, id: row.id, radius: radius) {
@@ -967,6 +973,7 @@ private struct CardMedia: View {
                         .zoomSource()
                 }
                 .buttonStyle(.plain)
+            }
             }
         case let .video(url, poster, height):
             InlineVideo(url: url, height: height, poster: poster, page: row.post.url, silent: row.post.type == .gif, onTap: a.openMedia)

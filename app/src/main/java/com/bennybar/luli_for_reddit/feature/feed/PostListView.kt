@@ -695,11 +695,16 @@ private fun FeedList(
                     else -> Text("— end —", color = muted)
                 }
                 if (hidden > 0) {
+                    // Tap: why, and a way to show them again (#419).
+                    val scope = rememberCoroutineScope()
                     Text(
-                        "$hidden ${if (hidden == 1) "post" else "posts"} hidden",
-                        Modifier.padding(top = 8.dp),
-                        color = muted,
-                        fontSize = 12.5.sp,
+                        "$hidden ${if (hidden == 1) "post" else "posts"} hidden · Why?",
+                        Modifier.padding(top = 4.dp).clip(CircleShape)
+                            .clickable(onClickLabel = "See why posts are hidden") { scope.launch { showHiddenPosts(feedKey, state.posts) } }
+                            .padding(horizontal = 12.dp, vertical = 6.dp),
+                        color = MaterialTheme.colorScheme.primary,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Medium,
                     )
                 }
             }
@@ -739,17 +744,60 @@ internal fun rememberShownPosts(feedKey: String, posts: List<Post>): List<Post> 
     val viewing = if (feedKey.isEmpty() || feedKey.startsWith("m::")) null else feedKey
 
     return remember(posts, seen, hiddenIds, dismissedIds, hiddenSubs, filters, viewing) {
-        var list = posts
-        if (seen != null) list = list.filter { !(it.feedReason != null && it.id in seen) }
-        // Posts hidden this session (Hide / swipe-to-hide).
-        if (hiddenIds.isNotEmpty()) list = list.filter { it.id !in hiddenIds }
-        if (dismissedIds.isNotEmpty()) list = list.filter { it.id !in dismissedIds }
-        if (hiddenSubs.isNotEmpty()) list = list.filter { it.subreddit.lowercase() !in hiddenSubs }
-        // User content filters (keywords / domains / flairs / subreddits).
-        if (!filters.isEmpty) list = list.filter { !filters.hides(it, viewingSubreddit = viewing) }
+        val rules = HideRules(seen, hiddenIds, dismissedIds, hiddenSubs, filters, viewing)
         // A page boundary can repeat a post that moved up meanwhile; the list
         // needs unique keys.
-        list.distinctBy { it.id }
+        posts.filter { rules.why(it) == null }.distinctBy { it.id }
+    }
+}
+
+/** Why a feed leaves a post out (#419): the rules [rememberShownPosts] applies, in its order. */
+internal sealed interface HiddenWhy {
+    data object Read : HiddenWhy
+    data object HiddenByYou : HiddenWhy
+    data object Dismissed : HiddenWhy
+    data class HiddenSub(val sub: String) : HiddenWhy
+    data class Filter(val type: String, val value: String) : HiddenWhy
+}
+
+internal class HideRules(
+    private val seen: Set<String>?,
+    private val hiddenIds: Set<String>,
+    private val dismissedIds: Set<String>,
+    private val hiddenSubs: Set<String>,
+    private val filters: com.bennybar.luli_for_reddit.state.ContentFilters,
+    private val viewing: String?,
+) {
+    fun why(p: Post): HiddenWhy? = when {
+        // For You's read posts, when auto-hidden.
+        seen != null && p.feedReason != null && p.id in seen -> HiddenWhy.Read
+        // Posts you hid (Hide / swipe-to-hide).
+        p.id in hiddenIds -> HiddenWhy.HiddenByYou
+        p.id in dismissedIds -> HiddenWhy.Dismissed
+        p.subreddit.lowercase() in hiddenSubs -> HiddenWhy.HiddenSub(p.subreddit.lowercase())
+        // User content filters (keywords / domains / flairs / subreddits).
+        filters.isEmpty -> null
+        else -> filters.rule(p, viewingSubreddit = viewing)?.let { (t, v) -> HiddenWhy.Filter(t, v) }
+    }
+
+    companion object {
+        /** The rules as they stand, for [feedKey] (what [rememberShownPosts] watches, read once). */
+        fun now(feedKey: String): HideRules {
+            val settings = app.settings.value
+            val isFrontpage = feedKey.isEmpty()
+            val engines = isFrontpage && !settings.postsTabAll
+            val homeMode = engines && settings.redditHomeAllowed && settings.redditHomeFeed
+            val deckMode = engines && (homeMode || settings.forYouFeed)
+            val homeFeed = isFrontpage || feedKey == settings.postsTabKey
+            return HideRules(
+                seen = if (settings.autoHideReadForYou && !homeMode) app.history.ids.value else null,
+                hiddenIds = app.hiddenPosts.ids.value,
+                dismissedIds = if (isFrontpage && deckMode) app.dismissedPosts.ids.value else emptySet(),
+                hiddenSubs = if (homeFeed) app.hiddenHomeSubs.ids.value else emptySet(),
+                filters = app.contentFilters.value,
+                viewing = if (feedKey.isEmpty() || feedKey.startsWith("m::")) null else feedKey,
+            )
+        }
     }
 }
 

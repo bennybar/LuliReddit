@@ -24,6 +24,7 @@ import androidx.compose.ui.text.Placeholder
 import androidx.compose.ui.text.PlaceholderVerticalAlign
 import com.bennybar.luli_for_reddit.model.UserFlair
 import com.bennybar.luli_for_reddit.feature.media.GalleryM3Carousel
+import com.bennybar.luli_for_reddit.feature.media.RevealedMedia
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.Role
@@ -664,8 +665,8 @@ private fun BannerMedia(p: Post, a: PostActions, s: Settings, height: Dp) {
         return
     }
     val url = feedImageUrl(p, s)
-    // Inline autoplay for videos (when enabled and not NSFW-blurred).
-    if (playsInline(p) && !blur && autoplayNow(s)) {
+    // Inline autoplay for videos (when enabled and not NSFW-blurred, or once revealed, #418).
+    if (playsInline(p) && (!blur || p.id in RevealedMedia.ids) && autoplayNow(s)) {
         val vurl = postVideoUrl(p)
         if (vurl.isNotEmpty() && !vurl.lowercase().endsWith(".gif")) {
             // The full-screen player grows out of the clip and back (#326).
@@ -987,7 +988,7 @@ private fun MediaPreview(p: Post, a: PostActions, s: Settings, radius: Dp = 16.d
     val aspect = if (w != null && h != null && h > 0) w.toFloat() / h else 16f / 9f
     // Inline autoplay for videos (when enabled and not NSFW-blurred), as in
     // the Cards and Calm layouts — Default only ever showed the poster.
-    if (playsInline(p) && !blurOf(p, s) && autoplayNow(s)) {
+    if (playsInline(p) && (!blurOf(p, s) || p.id in RevealedMedia.ids) && autoplayNow(s)) {
         val vurl = postVideoUrl(p)
         if (vurl.isNotEmpty() && !vurl.lowercase().endsWith(".gif")) {
             // The full-screen player grows out of the clip and back (#326).
@@ -1678,8 +1679,8 @@ private fun CalmMedia(p: Post, a: PostActions, s: Settings, shape: androidx.comp
             return@BoxWithConstraints
         }
         val url = feedImageUrl(p, s)
-        // Inline autoplay for videos (when enabled and not NSFW-blurred).
-        if (playsInline(p) && !blur && autoplayNow(s)) {
+        // Inline autoplay for videos (when enabled and not NSFW-blurred, or once revealed, #418).
+        if (playsInline(p) && (!blur || p.id in RevealedMedia.ids) && autoplayNow(s)) {
             val vurl = postVideoUrl(p)
             if (vurl.isNotEmpty() && !vurl.lowercase().endsWith(".gif")) {
                 // The full-screen player grows out of the clip and back (#326).

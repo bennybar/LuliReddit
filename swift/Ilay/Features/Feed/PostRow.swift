@@ -382,16 +382,30 @@ struct FeedVisibility: Equatable {
     func visible() -> [Post] {
         var list = posts
         if !crossposts.isEmpty { list = list.map { Crossposts.merged($0, in: crossposts) } }
-        if let seen { list = list.filter { !($0.feedReason != nil && seen.contains($0.id)) } }
-        if !hiddenIds.isEmpty { list = list.filter { !hiddenIds.contains($0.id) } }
-        if !dismissedIds.isEmpty { list = list.filter { !dismissedIds.contains($0.id) } }
-        if !hiddenSubs.isEmpty { list = list.filter { !hiddenSubs.contains($0.subreddit.lowercased()) } }
-        // User content filters (keywords / domains / flairs / subreddits).
-        if !filters.isEmpty { list = list.filter { !filters.hides($0, viewingSubreddit: viewing) } }
+        list = list.filter { why($0) == nil }
         // A page boundary can repeat a post that moved up meanwhile; the list needs unique keys.
         var ids = Set<String>()
         return list.filter { ids.insert($0.id).inserted }
     }
+
+    /// Why it leaves [p] out, nil if it doesn't (#419: "N posts hidden" says why).
+    func why(_ p: Post) -> HiddenWhy? {
+        if let seen, p.feedReason != nil, seen.contains(p.id) { return .read }
+        // Posts hidden (Hide / swipe-to-hide).
+        if hiddenIds.contains(p.id) { return .hiddenByYou }
+        if dismissedIds.contains(p.id) { return .dismissed }
+        let sub = p.subreddit.lowercased()
+        if hiddenSubs.contains(sub) { return .hiddenSub(sub) }
+        // User content filters (keywords / domains / flairs / subreddits).
+        if !filters.isEmpty, let r = filters.rule(p, viewingSubreddit: viewing) { return .filter(r.type, r.value) }
+        return nil
+    }
+}
+
+enum HiddenWhy: Hashable {
+    case read, hiddenByYou, dismissed
+    case hiddenSub(String)
+    case filter(String, String)
 }
 
 /// When a card has really been seen. A card flung past mid-scroll wasn't: counting it

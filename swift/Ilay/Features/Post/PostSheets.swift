@@ -495,8 +495,8 @@ private struct PostActionsSheet: View {
                         item("text.badge.plus", "Add r/\(post.subreddit) to a custom feed") { await showAddToCustomFeed(post.subreddit) }
                     }
                     item("flag", "Report") { await showReportDialog(post.fullname, subreddit: post.subreddit) }
-                    if post.author != "[deleted]" { item("paintpalette", "Colour u/\(post.author)") { await pickUserColor(post.author) } } // #407
-                    item("hand.raised", "Block u/\(post.author)", role: .destructive) { await confirmBlockUser(post.author) }
+                    if post.author != "[deleted]" { item("paintpalette", "Colour \(userName(post.author, prefix: app.settings.value.subredditPrefix))") { await pickUserColor(post.author) } } // #407
+                    item("hand.raised", "Block \(userName(post.author, prefix: app.settings.value.subredditPrefix))", role: .destructive) { await confirmBlockUser(post.author) }
                 }
                 if post.canModPost {
                     Section("Moderate") {

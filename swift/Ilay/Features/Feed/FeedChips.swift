@@ -309,6 +309,8 @@ struct HomeStatusStrip: View {
     var failed = false // the next page failed to load
     var hidden = 0
     @ObservationIgnored var retry: () -> Void = {}
+    /// "Why?" (#419): which rules hid what, and a way to show them again.
+    @ObservationIgnored var showWhy: () -> Void = {}
 }
 
 struct FeedFooter: View {
@@ -328,9 +330,16 @@ struct FeedFooter: View {
                 Text("— end —").foregroundStyle(.secondary)
             }
             if model.hidden > 0 {
-                Text("\(model.hidden) \(model.hidden == 1 ? "post" : "posts") hidden")
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
+                Button(action: model.showWhy) {
+                    Text("\(model.hidden) \(model.hidden == 1 ? "post" : "posts") hidden · Why?")
+                        .font(.footnote.weight(.medium))
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 6)
+                        .contentShape(.capsule)
+                }
+                .buttonStyle(.plain)
+                .foregroundStyle(.tint)
+                .accessibilityHint("Shows why posts are hidden")
             }
         }
         .frame(maxWidth: .infinity, minHeight: 44)

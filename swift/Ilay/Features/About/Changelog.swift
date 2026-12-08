@@ -12,6 +12,12 @@ struct Release: Identifiable {
 /// 2.0 (the native app, with Reddit Home). Add the new release at the top
 /// with every release.
 let CHANGELOG = [
+    Release(version: "2.0.158", date: "Dec 8, 2026", highlights: [
+        "\"N posts hidden\" at the end of a feed is now \"N posts hidden · Why?\": tap it to see what hid them (posts you hid, hidden communities, content filters, Hide NSFW…) with a button to show each again (#419)",
+        "Post page: videos play by themselves, as in the feed, under Settings › Autoplay (#418)",
+        "A spoiler or NSFW video or GIF starts playing once you reveal it, in the feed and on the post page (#418)",
+        "Colour / Block / Open in the ⋯ menus follow the setting that hides \"u/\" (#420)",
+    ]),
     Release(version: "2.0.157", date: "Dec 8, 2026", highlights: [
         "User flairs and the OP badge are fully rounded pills, and flairs are in the accent colour again: the grey was too faint (#415)",
         "Image viewer: no more Open in browser button (the post page still has one) (#416)",

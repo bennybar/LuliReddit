@@ -14,6 +14,9 @@ import com.bennybar.luli_for_reddit.feature.feed.CalmCountGroup
 import com.bennybar.luli_for_reddit.feature.feed.calmSegmentShape
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.foundation.Image
+import com.bennybar.luli_for_reddit.feature.media.RevealedMedia
+import com.bennybar.luli_for_reddit.feature.media.playsInline
+import com.bennybar.luli_for_reddit.feature.media.postVideoUrl
 import com.bennybar.luli_for_reddit.feature.media.CommentVideoStills
 import androidx.compose.material3.FilledTonalIconToggleButton
 import androidx.compose.animation.AnimatedContent
@@ -22,6 +25,16 @@ import androidx.compose.animation.scaleOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material.icons.rounded.SelectAll
+import androidx.compose.material.icons.rounded.Image
+import androidx.compose.material.icons.rounded.Flag
+import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material.icons.rounded.Block
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.RemoveCircle
+import androidx.compose.material.icons.rounded.Report
+import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.Add
 import com.bennybar.luli_for_reddit.feature.inbox.InboxSnippet
 import com.bennybar.luli_for_reddit.feature.inbox.icon
@@ -1758,12 +1771,20 @@ private fun PostMedia(p: Post, nav: AppNavigator, radius: androidx.compose.ui.un
     val w = p.previewWidth
     val h = p.previewHeight
     val aspect = if (w != null && h != null && h > 0) (w.toFloat() / h).coerceIn(0.5f, 2f) else 16f / 9f
-    // A GIF moves here as in the feed, through Reddit's mp4 of it, instead of one still frame (#323).
-    val gifClip = p.gifMp4Url
-    if (p.type == PostType.GIF && gifClip != null && !blur && autoplayNow(blurNsfw)) {
+    // A GIF moves here as in the feed, through Reddit's mp4 of it, instead of one still frame
+    // (#323), and a video plays as in the feed (#418), under Settings › Autoplay; a spoiler
+    // or NSFW one once revealed.
+    val clip = when (p.type) {
+        PostType.GIF -> p.gifMp4Url
+        PostType.VIDEO -> if (playsInline(p)) postVideoUrl(p).takeIf { it.isNotEmpty() && !it.lowercase().endsWith(".gif") } else null
+        else -> null
+    }
+    if (clip != null && (!blur || p.id in RevealedMedia.ids) && autoplayNow(blurNsfw)) {
         // The full-screen player grows out of it and back (#326).
         BoxWithConstraints(Modifier.padding(bottom = 12.dp).fillMaxWidth().mediaSource(p.id, shape).clip(shape)) {
-            InlineVideo(gifClip, height = maxWidth / aspect, onTap = { openMedia(p, nav) }, poster = url, silent = true)
+            androidx.compose.runtime.key(p.id) {
+                InlineVideo(clip, height = maxWidth / aspect, onTap = { openMedia(p, nav) }, poster = url, page = p.url, silent = p.type == PostType.GIF)
+            }
         }
         return
     }
@@ -2241,20 +2262,22 @@ private fun ColumnScope.CommentMenuItems(
     val groups = buildList<@Composable ColumnScope.() -> Unit> {
         if (isOwn) {
             add {
-                DropdownMenuItem(text = { Text("Edit") }, onClick = { pick { actions.edit(c) } })
-                DropdownMenuItem(text = { Text("Delete") }, onClick = { pick { actions.delete(c) } })
+                DropdownMenuItem(text = { Text("Edit") }, leadingIcon = { Icon(Icons.Rounded.Edit, null) }, onClick = { pick { actions.edit(c) } })
+                DropdownMenuItem(text = { Text("Delete") }, leadingIcon = { Icon(Icons.Rounded.Delete, null) }, onClick = { pick { actions.delete(c) } })
             }
         }
         add {
-            if (withSave) DropdownMenuItem(text = { Text(if (c.saved) "Unsave" else "Save") }, onClick = { pick { actions.toggleSave(c) } })
+            if (withSave) DropdownMenuItem(text = { Text(if (c.saved) "Unsave" else "Save") }, leadingIcon = { Icon(if (c.saved) Icons.Rounded.Bookmark else Icons.Rounded.BookmarkBorder, null) }, onClick = { pick { actions.toggleSave(c) } })
             DropdownMenuItem(
                 text = { Text(if (c.fullname in actions.translatedComments) "Show original" else "Translate") },
+                leadingIcon = { Icon(Icons.Rounded.Translate, null) },
                 onClick = { pick { actions.translate(c) } },
             )
-            DropdownMenuItem(text = { Text("Copy text") }, onClick = { pick { copyToClipboard(c.body) } })
+            DropdownMenuItem(text = { Text("Copy text") }, leadingIcon = { Icon(Icons.Rounded.ContentCopy, null) }, onClick = { pick { copyToClipboard(c.body) } })
             // Part of it (#198), as iOS's: long press stays collapse.
             DropdownMenuItem(
                 text = { Text("Select text") },
+                leadingIcon = { Icon(Icons.Rounded.SelectAll, null) },
                 onClick = {
                     pick {
                         // Quote (#337): reply to this comment with the selection quoted.
@@ -2266,29 +2289,31 @@ private fun ColumnScope.CommentMenuItems(
                     }
                 },
             )
-            if (c.permalink.isNotEmpty()) DropdownMenuItem(text = { Text("Share") }, onClick = { pick { actions.share(c) } })
-            DropdownMenuItem(text = { Text("Share as image") }, onClick = { pick { actions.shareImage(c) } })
+            if (c.permalink.isNotEmpty()) DropdownMenuItem(text = { Text("Share") }, leadingIcon = { Icon(Icons.Rounded.Share, null) }, onClick = { pick { actions.share(c) } })
+            DropdownMenuItem(text = { Text("Share as image") }, leadingIcon = { Icon(Icons.Rounded.Image, null) }, onClick = { pick { actions.shareImage(c) } })
         }
         if (!isOwn && c.author != "[deleted]") {
             add {
-                DropdownMenuItem(text = { Text("Report") }, onClick = { pick { actions.report(c) } }) // #221, as iOS
-                DropdownMenuItem(text = { Text("Colour u/${c.author}") }, onClick = { pick { actions.colour(c) } }) // #407
-                DropdownMenuItem(text = { Text("Block u/${c.author}") }, onClick = { pick { actions.block(c) } })
+                DropdownMenuItem(text = { Text("Report") }, leadingIcon = { Icon(Icons.Rounded.Flag, null) }, onClick = { pick { actions.report(c) } }) // #221, as iOS
+                DropdownMenuItem(text = { Text("Colour ${userName(c.author)}") }, leadingIcon = { Icon(Icons.Rounded.Palette, null) }, onClick = { pick { actions.colour(c) } }) // #407
+                DropdownMenuItem(text = { Text("Block ${userName(c.author)}") }, leadingIcon = { Icon(Icons.Rounded.Block, null) }, onClick = { pick { actions.block(c) } })
             }
         }
         // Moderators of this community (the post says so) can act on comments too.
         if (actions.post?.canModPost == true) {
             add {
-                DropdownMenuItem(text = { Text("Approve") }, onClick = { pick { actions.mod(c, "Approved") { it.modApprove(c.fullname) } } })
-                DropdownMenuItem(text = { Text("Remove") }, onClick = { pick { actions.mod(c, "Removed") { it.modRemove(c.fullname) } } })
+                DropdownMenuItem(text = { Text("Approve") }, leadingIcon = { Icon(Icons.Rounded.CheckCircle, null) }, onClick = { pick { actions.mod(c, "Approved") { it.modApprove(c.fullname) } } })
+                DropdownMenuItem(text = { Text("Remove") }, leadingIcon = { Icon(Icons.Rounded.RemoveCircle, null) }, onClick = { pick { actions.mod(c, "Removed") { it.modRemove(c.fullname) } } })
                 DropdownMenuItem(
                     text = { Text("Remove as spam") },
+                    leadingIcon = { Icon(Icons.Rounded.Report, null) },
                     onClick = { pick { actions.mod(c, "Removed as spam") { it.modRemove(c.fullname, spam = true) } } },
                 )
                 if (isOwn) {
                     val distinguished = c.distinguished == "moderator"
                     DropdownMenuItem(
                         text = { Text(if (distinguished) "Undistinguish" else "Distinguish as mod") },
+                        leadingIcon = { Icon(Icons.Rounded.Shield, null) },
                         onClick = {
                             pick {
                                 actions.mod(c, if (distinguished) "Undistinguished" else "Distinguished") {

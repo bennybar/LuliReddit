@@ -2,7 +2,9 @@ package com.bennybar.luli_for_reddit.state
 
 import com.bennybar.luli_for_reddit.model.Post
 import com.bennybar.luli_for_reddit.model.PostType
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -26,6 +28,19 @@ class ContentFiltersTest {
         type = PostType.LINK,
         over18 = nsfw,
     )
+
+    /** "N posts hidden · Why?" (#419) names the filter that hid each post, NSFW first. */
+    @Test
+    fun ruleNamesTheFilterThatHides() {
+        val f = ContentFilters(keywords = listOf("Cat"), subreddits = listOf("pics"), domains = listOf("example.com"), hideNsfw = true)
+        assertEquals("nsfw" to "", f.rule(post("anything", nsfw = true)))
+        assertEquals("subreddit" to "pics", f.rule(post("a cat", sub = "pics")))
+        assertEquals("keyword" to "Cat", f.rule(post("My CAT sleeps", sub = "aww")))
+        assertEquals("domain" to "example.com", f.rule(post("Dogs", sub = "aww")))
+        // Its own page still shows a filtered community's posts.
+        assertEquals("domain" to "example.com", f.rule(post("Dogs", sub = "pics"), viewingSubreddit = "pics"))
+        assertNull(ContentFilters().rule(post("Dogs")))
+    }
 
     @Test
     fun keywordsMatchWholeWordsOnlyInAnyScript() {
