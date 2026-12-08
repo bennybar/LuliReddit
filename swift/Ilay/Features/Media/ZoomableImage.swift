@@ -164,6 +164,39 @@ final class ZoomableImage: UIScrollView, UIScrollViewDelegate {
         }
     }
 
+    // One-finger zoom: the tapped point (in the image) and where it sits on screen.
+    private var slideAnchor: CGPoint = .zero
+    private var slideOnScreen: CGPoint = .zero
+    private var slideStartScale: CGFloat = 1
+
+    /// The second tap of a double-tap went down at `point` and stays down: sliding zooms.
+    func beginSlideZoom(at point: CGPoint) {
+        slideAnchor = imageView.convert(point, from: self)
+        slideOnScreen = CGPoint(x: point.x - contentOffset.x, y: point.y - contentOffset.y)
+        slideStartScale = zoomScale
+        panGestureRecognizer.isEnabled = false
+    }
+
+    /// Down zooms in, up zooms out (as Google Maps and Photos): `dy` points doubles or halves
+    /// it per 120, about the tapped point.
+    func slideZoom(dy: CGFloat) {
+        guard imageSize != nil, minimumZoomScale > 0 else { return }
+        scaleState = .zoomed
+        zoomScale = min(max(slideStartScale * pow(2, dy / 120), minimumZoomScale), maximumZoomScale)
+        let p = imageView.convert(slideAnchor, to: self)
+        let minX = -contentInset.left, minY = -contentInset.top
+        let maxX = max(minX, contentSize.width - bounds.width), maxY = max(minY, contentSize.height - bounds.height)
+        contentOffset = CGPoint(x: min(max(p.x - slideOnScreen.x, minX), maxX), y: min(max(p.y - slideOnScreen.y, minY), maxY))
+    }
+
+    func endSlideZoom() {
+        panGestureRecognizer.isEnabled = true
+        if zoomScale / minimumZoomScale < 1.02 {
+            zoomScale = minimumZoomScale
+            scaleState = .initial
+        }
+    }
+
     /// A page the pager has left starts over.
     func resetZoom() {
         guard zoomScale != minimumZoomScale else { return }
@@ -246,17 +279,40 @@ final class ZoomablePager: DismissableContentView, UIScrollViewDelegate {
         // A swipe from the very edge is the back gesture, not a page.
         scroll.panGestureRecognizer.require(toFail: edgePan)
 
-        let doubleTap = UITapGestureRecognizer(target: self, action: #selector(doubleTapped))
-        doubleTap.numberOfTapsRequired = 2
-        addGestureRecognizer(doubleTap)
-        singleTap.require(toFail: doubleTap)
+        // Double-tap, and double-tap-hold-slide (one-finger zoom): a tap, then a press held
+        // from the start. Released without sliding it's the double-tap.
+        tapThenPress.numberOfTapsRequired = 1
+        tapThenPress.minimumPressDuration = 0
+        tapThenPress.addTarget(self, action: #selector(tapThenPressed))
+        addGestureRecognizer(tapThenPress)
+        singleTap.require(toFail: tapThenPress)
     }
+
+    private let tapThenPress = UILongPressGestureRecognizer()
+    private var pressStart: CGPoint = .zero
+    private var sliding = false
+
+    override var blocksDismiss: Bool { tapThenPress.state == .began || tapThenPress.state == .changed }
 
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
-    @objc private func doubleTapped(_ gesture: UITapGestureRecognizer) {
+    @objc private func tapThenPressed(_ gesture: UILongPressGestureRecognizer) {
         guard let page = pages[index] else { return }
-        page.doubleTapped(at: gesture.location(in: page))
+        let y = gesture.location(in: self).y
+        switch gesture.state {
+        case .began:
+            pressStart = gesture.location(in: self)
+            sliding = false
+            page.beginSlideZoom(at: gesture.location(in: page))
+        case .changed:
+            if !sliding, abs(y - pressStart.y) > 10 { sliding = true }
+            if sliding { page.slideZoom(dy: y - pressStart.y) }
+        case .ended:
+            page.endSlideZoom()
+            if !sliding { page.doubleTapped(at: gesture.location(in: page)) }
+        default:
+            page.endSlideZoom()
+        }
     }
 
     override func layoutSubviews() {

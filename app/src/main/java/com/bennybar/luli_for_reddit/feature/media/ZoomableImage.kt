@@ -8,7 +8,10 @@ import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.calculateCentroid
 import androidx.compose.foundation.gestures.calculatePan
 import androidx.compose.foundation.gestures.calculateZoom
-import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.waitForUpOrCancellation
+import androidx.compose.ui.input.pointer.PointerEventPass
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlin.math.pow
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
@@ -47,7 +50,7 @@ import kotlin.math.max
 import kotlin.math.min
 
 /**
- * A full-resolution image with pinch / double-tap zoom and pan (the
+ * A full-resolution image with pinch / double-tap / one-finger zoom and pan (the
  * PhotoView behaviour of the Flutter build): min scale = contained, max =
  * 4 × covered. While not zoomed, single-finger drags are left alone so a
  * parent pager can page and the viewer can swipe-to-dismiss; while zoomed,
@@ -127,41 +130,83 @@ internal fun ZoomableImage(
             .fillMaxSize()
             .onSizeChanged { container = it }
             .pointerInput(url) {
-                detectTapGestures(
-                    onTap = { onTap() },
-                    onDoubleTap = {
-                        // PhotoView's nextScaleState: step through the cycle,
-                        // skipping states that land on the current scale.
-                        fun same(a: Float, b: Float) = abs(a - b) < 0.001f
-                        val current = scaleState
-                        var next = current.next()
-                        var nextScale = scaleFor(next)
-                        if (current != ScaleState.Zoomed) {
-                            val original = scaleFor(current)
-                            var prevScale: Float
-                            nextScale = original
-                            next = current
-                            do {
-                                prevScale = nextScale
-                                next = next.next()
-                                nextScale = scaleFor(next)
-                            } while (same(prevScale, nextScale) && next != current)
-                            if (same(original, nextScale)) return@detectTapGestures
+                // Tap, double-tap, and double-tap-hold-slide (one-finger zoom, as in Google
+                // Maps and Photos): on the second tap, sliding down zooms in and up zooms out,
+                // about where it was tapped; released without sliding, it's a double-tap.
+                val slop = viewConfiguration.touchSlop
+                val perDoubling = 120.dp.toPx() // the slide that doubles (or halves) the zoom
+                awaitEachGesture {
+                    awaitFirstDown(requireUnconsumed = false)
+                    if (waitForUpOrCancellation() == null) return@awaitEachGesture
+                    val second = withTimeoutOrNull(viewConfiguration.doubleTapTimeoutMillis) {
+                        awaitFirstDown(requireUnconsumed = false)
+                    }
+                    if (second == null) {
+                        onTap()
+                        return@awaitEachGesture
+                    }
+                    // Initial pass: while sliding, the pan / pinch handler below sees it consumed.
+                    var sliding = false
+                    val anchor = second.position
+                    val startScale = scale
+                    while (true) {
+                        val event = awaitPointerEvent(PointerEventPass.Initial)
+                        if (event.changes.size > 1) return@awaitEachGesture // a second finger: pinch
+                        val change = event.changes.first()
+                        if (!change.pressed) break
+                        val dy = change.position.y - anchor.y
+                        if (!sliding && abs(dy) > slop) sliding = true
+                        if (sliding) {
+                            change.consume()
+                            val newScale = (startScale * 2f.pow(dy / perDoubling)).coerceIn(1f, maxScale())
+                            offset = clamp(offsetFor(anchor, scale, newScale, offset), newScale)
+                            scale = newScale
+                            scaleState = ScaleState.Zoomed
                         }
-                        scaleState = next
-                        val fromScale = scale
-                        val fromOffset = offset
-                        val toScale = nextScale
-                        // PhotoView re-centres on every scale-state change.
-                        val toOffset = Offset.Zero
-                        scope.launch {
-                            animate(0f, 1f, animationSpec = tween(220)) { t, _ ->
-                                scale = fromScale + (toScale - fromScale) * t
-                                offset = fromOffset + (toOffset - fromOffset) * t
-                            }
+                    }
+                    if (sliding) {
+                        if (scale < 1.02f) {
+                            scale = 1f
+                            offset = Offset.Zero
+                            scaleState = ScaleState.Initial
                         }
-                    },
-                )
+                        return@awaitEachGesture
+                    }
+                    // A double-tap, applied once the release has also reached the pan / pinch
+                    // handler below (its Main pass): it resets an unzoomed image's state to
+                    // Initial as the finger lifts, which would undo a state set before it.
+                    awaitPointerEvent(PointerEventPass.Main)
+                    // PhotoView's nextScaleState, stepping through the cycle,
+                    // skipping states that land on the current scale.
+                    fun same(a: Float, b: Float) = abs(a - b) < 0.001f
+                    val current = scaleState
+                    var next = current.next()
+                    var nextScale = scaleFor(next)
+                    if (current != ScaleState.Zoomed) {
+                        val original = scaleFor(current)
+                        var prevScale: Float
+                        nextScale = original
+                        next = current
+                        do {
+                            prevScale = nextScale
+                            next = next.next()
+                            nextScale = scaleFor(next)
+                        } while (same(prevScale, nextScale) && next != current)
+                        if (same(original, nextScale)) return@awaitEachGesture
+                    }
+                    scaleState = next
+                    val fromScale = scale
+                    val fromOffset = offset
+                    val toScale = nextScale
+                    // PhotoView re-centres on every scale-state change.
+                    val toOffset = Offset.Zero
+                    scope.launch {
+                        animate(0f, 1f, animationSpec = tween(220)) { t, _ ->
+                            scale = fromScale + (toScale - fromScale) * t
+                            offset = fromOffset + (toOffset - fromOffset) * t
+                        }
+                    }
+                }
             }
             .pointerInput(url) {
                 awaitEachGesture {

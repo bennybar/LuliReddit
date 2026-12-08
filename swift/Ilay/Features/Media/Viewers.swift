@@ -52,6 +52,9 @@ class DismissableContentView: UIView, UIGestureRecognizerDelegate {
         contentRoot.center = CGPoint(x: bounds.midX, y: bounds.midY)
     }
 
+    /// True while a subclass's own vertical gesture (one-finger zoom) owns the drag.
+    var blocksDismiss: Bool { false }
+
     func tappedContent() {
         state.showControls.toggle()
     }
@@ -83,7 +86,7 @@ class DismissableContentView: UIView, UIGestureRecognizerDelegate {
 
     override func gestureRecognizerShouldBegin(_ gesture: UIGestureRecognizer) -> Bool {
         guard gesture === pan else { return true }
-        guard !state.zoomed else { return false }
+        guard !state.zoomed, !blocksDismiss else { return false }
         let v = pan.velocity(in: self)
         return abs(v.y) > abs(v.x)
     }
