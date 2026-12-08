@@ -311,10 +311,15 @@ private struct PosterHeader: View {
                 .buttonStyle(.plain)
                 .accessibilityLabel(row.authorLabel)
             VStack(alignment: .leading, spacing: 1) {
-                Button(action: a.openAuthor) {
-                    Text(row.authorLabel).font(.subheadline.weight(.medium)).foregroundStyle(userPillText(row.post.author) ?? .primary).lineLimit(1).userPill(row.post.author)
+                HStack(spacing: 6) {
+                    Button(action: a.openAuthor) {
+                        Text(row.authorLabel).font(.subheadline.weight(.medium)).foregroundStyle(userPillText(row.post.author) ?? .primary).lineLimit(1).userPill(row.post.author)
+                    }
+                    .buttonStyle(.plain)
+                    .layoutPriority(1)
+                    // The poster's flair in this community (#415).
+                    if let flair = row.post.authorFlair, app.settings.value.userFlairsPosts { FlairChip(flair: flair) }
                 }
-                .buttonStyle(.plain)
                 Button(action: a.openSubreddit) {
                     Text(row.subredditLabel).font(.footnote).foregroundStyle(.secondary).lineLimit(1)
                 }
@@ -641,16 +646,21 @@ private struct CalmHeader: View {
                     }
                     .buttonStyle(.plain)
                 } else {
-                    Button(action: a.openAuthor) {
-                        HStack(spacing: 0) {
-                            Text(row.authorLabel).userPill(row.post.author)
-                            Text(" · \(row.timeLabel)")
+                    HStack(spacing: 6) {
+                        Button(action: a.openAuthor) {
+                            HStack(spacing: 0) {
+                                Text(row.authorLabel).userPill(row.post.author)
+                                Text(" · \(row.timeLabel)")
+                            }
+                            .font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                            .accessibilityElement(children: .ignore)
+                            .accessibilityLabel("\(row.authorLabel) · \(row.timeLabel)")
                         }
-                        .font(.caption).foregroundStyle(.secondary).lineLimit(1)
-                        .accessibilityElement(children: .ignore)
-                        .accessibilityLabel("\(row.authorLabel) · \(row.timeLabel)")
+                        .buttonStyle(.plain)
+                        .layoutPriority(1)
+                        // The poster's flair in this community (#415); it gives way to the name.
+                        if let flair = row.post.authorFlair, app.settings.value.userFlairsPosts { FlairChip(flair: flair) }
                     }
-                    .buttonStyle(.plain)
                 }
             }
             Spacer(minLength: 0)

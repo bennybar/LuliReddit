@@ -55,6 +55,15 @@ class Release(val version: String, val date: String, val highlights: List<String
  */
 val CHANGELOG = listOf(
     Release(
+        "2.0.156", "Dec 8, 2026",
+        listOf(
+            "Image viewer: double-tap and hold, then slide down to zoom in or up to zoom out (one-finger zoom)",
+            "Slimmer OP badge and user flairs; flairs are now a neutral grey, so they aren't taken for post flairs or the OP badge (#415)",
+            "User flairs on post cards too, beside the poster's name; Settings › Posts & comments › User flairs in comments / on posts turn them off (#415)",
+            "A comment that's new since your last visit shows a small dot at the end of its header instead of a NEW label (#415)",
+        ),
+    ),
+    Release(
         "2.0.155", "Dec 8, 2026",
         listOf(
             "Colour a user from a comment's or post's ⋯ too; their name now sits on the full colour, in a darker or lighter shade of it, on a rounded pill in post lines; the picker has a shade square, a hue bar and a hex code (#407)",

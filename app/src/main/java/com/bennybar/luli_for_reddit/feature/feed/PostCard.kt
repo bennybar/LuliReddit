@@ -1596,15 +1596,22 @@ private fun CalmHeader(p: Post, a: PostActions, s: Settings) {
                     )
                 }
             } else {
-                Text(
-                    nameThen(userName(p.author), " · ${timeAgo(p.createdUtc)}", userColor(p.author)),
-                    Modifier.clickable(onClick = a::openAuthor),
-                    inlineContent = namePillContent(userName(p.author), userColor(p.author), 12.sp),
-                    fontSize = 12.sp,
-                    color = cs.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        nameThen(userName(p.author), " · ${timeAgo(p.createdUtc)}", userColor(p.author)),
+                        Modifier.clickable(onClick = a::openAuthor),
+                        inlineContent = namePillContent(userName(p.author), userColor(p.author), 12.sp),
+                        fontSize = 12.sp,
+                        color = cs.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    // The poster's flair in this community (#415); it gives way to the name.
+                    p.authorFlair?.takeIf { s.userFlairsPosts }?.let {
+                        Spacer(Modifier.width(6.dp))
+                        com.bennybar.luli_for_reddit.feature.post.FlairChip(it, Modifier.weight(1f, fill = false))
+                    }
+                }
             }
         }
         if (p.stickied) Icon(Icons.Rounded.PushPin, null, Modifier.size(16.dp), tint = cs.primary)
@@ -2069,15 +2076,22 @@ private fun PosterHeader(p: Post, a: PostActions, s: Settings) {
         )
         Spacer(Modifier.width(10.dp))
         Column(Modifier.weight(1f)) {
-            Text(
-                userName(p.author),
-                Modifier.clickable(onClick = a::openAuthor).userPill(userColor(p.author)),
-                fontSize = 13.5.sp,
-                fontWeight = FontWeight.Medium,
-                color = userColor(p.author)?.let(::userPillText) ?: cs.onSurface,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    userName(p.author),
+                    Modifier.clickable(onClick = a::openAuthor).userPill(userColor(p.author)),
+                    fontSize = 13.5.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = userColor(p.author)?.let(::userPillText) ?: cs.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                // The poster's flair in this community (#415); it gives way to the name.
+                p.authorFlair?.takeIf { s.userFlairsPosts }?.let {
+                    Spacer(Modifier.width(6.dp))
+                    com.bennybar.luli_for_reddit.feature.post.FlairChip(it, Modifier.weight(1f, fill = false))
+                }
+            }
             Text(
                 subredditName(p.subredditPrefixed.ifEmpty { p.subreddit }, s.subredditPrefix),
                 Modifier.clickable(onClick = a::openSubreddit),

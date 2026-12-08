@@ -96,6 +96,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Label
+import androidx.compose.material.icons.outlined.Sell
 import androidx.compose.material.icons.rounded.VerticalAlignTop
 import androidx.compose.material.icons.rounded.Translate
 import androidx.compose.material.icons.rounded.DoNotDisturbOn
@@ -1180,8 +1181,18 @@ fun SettingsList(
         )
         switch(
             "OP and NEW badges",
-            "Beside commenters' names: the post's author, and comments added since your last visit",
+            "Beside commenters' names: the post's author, and a dot on comments added since your last visit",
             Icons.Outlined.Label, s.commentBadges, ctrl::setCommentBadges,
+        )
+        switch(
+            "User flairs in comments",
+            "A commenter's flair in that community, beside their name",
+            Icons.Outlined.Sell, s.userFlairsComments, ctrl::setUserFlairsComments,
+        )
+        switch(
+            "User flairs on posts",
+            "The poster's flair beside their name, on post cards and the post page",
+            Icons.Outlined.Sell, s.userFlairsPosts, ctrl::setUserFlairsPosts,
         )
         divider("posts")
 

@@ -24,8 +24,9 @@ export ANDROID_HOME="$HOME/Library/Android/sdk"   # local.properties is gitignor
 ```
 Release: `./gradlew :app:assembleRelease` (versionCode scheme 20000+build: it must stay above the Flutter per-ABI codes, abi*1000+build, e.g. 2051) (needs `key.properties` + the .jks at
 the repo root; both gitignored).
-Emulator: `~/Library/Android/sdk/emulator/emulator -avd Pixel_9_Pro_XL`,
-adb at `~/Library/Android/sdk/platform-tools/adb`.
+Emulator: the remote one on bennybar2 (see ~/.claude/CLAUDE.md): `~/.local/bin/remote-emu up`,
+then `adb -s 127.0.0.1:15557` (x86_64: install `ilay-X-x86_64.apk`); **`remote-emu down` when done**.
+adb at `~/Library/Android/sdk/platform-tools/adb`. Local AVDs only as a fallback.
 
 Stack: AGP 9.4 (built-in Kotlin), Kotlin 2.4, Compose BOM 2026.09 +
 Material 3 1.5 (Expressive), Navigation Compose (type-safe routes), OkHttp 5,

@@ -207,7 +207,7 @@ struct CommentRowView: View {
             // Over the name's priority: the name truncates, not "NEW" to "NE" (#412).
             if row.isOp, app.settings.value.commentBadges { Tag("OP", tint: env.accent).layoutPriority(2) }
             if c.stickied { Image(systemName: "pin.fill").font(.caption2).foregroundStyle(.green).accessibilityLabel("Pinned") }
-            if let flair = c.authorFlair { FlairChip(flair: flair) }
+            if let flair = c.authorFlair, app.settings.value.userFlairsComments { FlairChip(flair: flair) }
             Text(verbatim: "· \(timeAgo(c.createdUtc))")
                 .font(.footnote)
                 .foregroundStyle(.secondary)
@@ -222,8 +222,11 @@ struct CommentRowView: View {
                     .lineLimit(1)
                     .layoutPriority(1)
             }
-            if row.isNew, app.settings.value.commentBadges { Tag("NEW", tint: .orange).layoutPriority(2) }
             Spacer(minLength: 0)
+            // New since your last visit: a dot at the row's end (#415), in place of a "NEW" label.
+            if row.isNew, app.settings.value.commentBadges {
+                Circle().fill(.orange).frame(width: 8, height: 8).accessibilityLabel("New")
+            }
             if row.collapsed {
                 if env.calm {
                     GlassPill(symbol: "arrow.up.and.line.horizontal.and.arrow.down", label: "Expand", haptic: true) { actions.toggle(c) }
@@ -575,7 +578,8 @@ struct FlairChip: View {
         .foregroundStyle(.secondary)
         .padding(.horizontal, 5)
         .padding(.vertical, 1)
-        .background(.tint.opacity(0.16), in: .rect(cornerRadius: 4)) // tinted, as post flairs (#131)
+        // Neutral (#415): a tint read as a post flair or the OP badge.
+        .background(Color(.tertiarySystemFill), in: .rect(cornerRadius: 4))
         .frame(maxWidth: 180, alignment: .leading)
         .fixedSize(horizontal: false, vertical: true)
     }

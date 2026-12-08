@@ -1374,7 +1374,7 @@ private fun PostHeader(post: Post, fresh: Boolean, translate: (@Composable (Dp) 
                 fontSize = 12.sp,
                 color = cs.onSurfaceVariant,
             )
-            p.authorFlair?.let {
+            p.authorFlair?.takeIf { settings.userFlairsPosts }?.let {
                 Spacer(Modifier.width(6.dp))
                 FlairChip(it)
             }
@@ -1532,7 +1532,7 @@ private fun CalmPostHeader(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
-                    p.authorFlair?.let {
+                    p.authorFlair?.takeIf { settings.userFlairsPosts }?.let {
                         Spacer(Modifier.width(6.dp))
                         FlairChip(it)
                     }
@@ -1937,7 +1937,7 @@ private fun CommentTile(
                 // does, so a NEW badge at the end isn't cut to "NE" (#412).
                 Row(
                     Modifier
-                        .then(if (comment.authorFlair == null) Modifier.weight(1f, fill = false) else Modifier)
+                        .then(if (comment.authorFlair == null || !settings.userFlairsComments) Modifier.weight(1f, fill = false) else Modifier)
                         .clickable(enabled = comment.author != "[deleted]") { nav.openUser(comment.author) },
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -1963,7 +1963,7 @@ private fun CommentTile(
                     Spacer(Modifier.width(6.dp))
                     Icon(Icons.Rounded.PushPin, "Pinned", Modifier.size(14.dp), tint = cs.primary)
                 }
-                comment.authorFlair?.let {
+                comment.authorFlair?.takeIf { settings.userFlairsComments }?.let {
                     Spacer(Modifier.width(6.dp))
                     FlairChip(it, Modifier.weight(1f, fill = false))
                 }
@@ -1979,12 +1979,12 @@ private fun CommentTile(
                         maxLines = 1,
                     )
                 }
-                if (isNew && settings.commentBadges) {
-                    Spacer(Modifier.width(6.dp))
-                    Badge("NEW", cs.tertiaryContainer, cs.onTertiaryContainer, 10.5.sp)
-                }
+                // New since your last visit: a dot at the row's end (#415), before a collapsed one's ↕.
+                val newDot = isNew && settings.commentBadges
+                if (newDot || collapsed) Spacer(Modifier.weight(1f))
+                if (newDot) NewDot()
                 if (collapsed) {
-                    Spacer(Modifier.weight(1f))
+                    if (newDot) Spacer(Modifier.width(6.dp))
                     Icon(Icons.Rounded.UnfoldMore, "Expand", Modifier.size(16.dp), tint = cs.onSurfaceVariant)
                 }
             }
@@ -2027,11 +2027,34 @@ private fun CommentTile(
 private fun Badge(text: String, bg: Color, fg: Color, size: androidx.compose.ui.unit.TextUnit) {
     Text(
         text,
-        Modifier.clip(RoundedCornerShape(6.dp)).background(bg).padding(horizontal = 6.dp, vertical = 1.dp),
+        Modifier.clip(RoundedCornerShape(5.dp)).background(bg).padding(horizontal = 5.dp, vertical = 1.dp),
         fontSize = size,
         fontWeight = FontWeight.ExtraBold,
         color = fg,
         maxLines = 1,
+        style = SlimChipText,
+    )
+}
+
+/**
+ * A chip's own line height, hugging its text (#415): the inherited one (24sp, for body
+ * text) made OP and flair chips about twice the height of their words.
+ */
+internal val SlimChipText = androidx.compose.ui.text.TextStyle(
+    lineHeight = 14.sp,
+    lineHeightStyle = androidx.compose.ui.text.style.LineHeightStyle(
+        androidx.compose.ui.text.style.LineHeightStyle.Alignment.Center,
+        androidx.compose.ui.text.style.LineHeightStyle.Trim.Both,
+    ),
+)
+
+/** A comment added since your last visit (#415): a small dot at the header's end, in place of a "NEW" label. */
+@Composable
+private fun NewDot() {
+    val cs = MaterialTheme.colorScheme
+    Box(
+        Modifier.padding(start = 6.dp).size(8.dp).clip(CircleShape).background(cs.tertiary)
+            .semantics { contentDescription = "New" },
     )
 }
 
@@ -2069,9 +2092,12 @@ internal fun Modifier.voteGlow(color: Color?, rtl: Boolean, fadeTop: Boolean = f
     }
 }
 
-/** A user's flair in this community, next to their name (#31): its text, with its emoji drawn inline. */
+/**
+ * A user's flair in this community, next to their name (#31): its text, with its emoji drawn
+ * inline. Slim and neutral (#415), so it isn't taken for a post flair or the OP badge.
+ */
 @Composable
-private fun FlairChip(flair: UserFlair, modifier: Modifier = Modifier) {
+internal fun FlairChip(flair: UserFlair, modifier: Modifier = Modifier) {
     val cs = MaterialTheme.colorScheme
     val (text, emoji) = com.bennybar.luli_for_reddit.feature.feed.rememberFlairText(flair)
     // Beside a long name there may be next to no room left: then no chip, rather than an
@@ -2086,11 +2112,12 @@ private fun FlairChip(flair: UserFlair, modifier: Modifier = Modifier) {
         Text(
             text,
             // Lightly tinted, as post flairs are (#131).
-            Modifier.widthIn(max = 200.dp).clip(RoundedCornerShape(6.dp))
+            Modifier.widthIn(max = 200.dp).clip(RoundedCornerShape(5.dp))
                 .then(if (cut) Modifier.clickable { full = true } else Modifier)
-                .background(cs.secondaryContainer).padding(horizontal = 6.dp, vertical = 1.dp),
+                .background(cs.surfaceContainerHighest).padding(horizontal = 5.dp, vertical = 1.dp),
             fontSize = 11.sp,
-            color = cs.onSecondaryContainer,
+            color = cs.onSurfaceVariant,
+            style = SlimChipText,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             inlineContent = emoji,
@@ -2490,7 +2517,7 @@ private fun CalmCommentRow(
                 // does, so a NEW badge at the end isn't cut to "NE" (#412).
                 Row(
                     Modifier
-                        .then(if (comment.authorFlair == null) Modifier.weight(1f, fill = false) else Modifier)
+                        .then(if (comment.authorFlair == null || !settings.userFlairsComments) Modifier.weight(1f, fill = false) else Modifier)
                         .clickable(enabled = comment.author != "[deleted]") { nav.openUser(comment.author) },
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -2516,7 +2543,7 @@ private fun CalmCommentRow(
                     Spacer(Modifier.width(6.dp))
                     Icon(Icons.Rounded.PushPin, "Pinned", Modifier.size(14.dp), tint = cs.primary)
                 }
-                comment.authorFlair?.let {
+                comment.authorFlair?.takeIf { settings.userFlairsComments }?.let {
                     Spacer(Modifier.width(6.dp))
                     FlairChip(it, Modifier.weight(1f, fill = false))
                 }
@@ -2532,12 +2559,12 @@ private fun CalmCommentRow(
                         maxLines = 1,
                     )
                 }
-                if (isNew && settings.commentBadges) {
-                    Spacer(Modifier.width(6.dp))
-                    Badge("NEW", cs.tertiaryContainer, cs.onTertiaryContainer, 10.5.sp)
-                }
+                // New since your last visit: a dot at the row's end (#415), before a collapsed one's pill.
+                val newDot = isNew && settings.commentBadges
+                if (newDot || collapsed) Spacer(Modifier.weight(1f))
+                if (newDot) NewDot()
                 if (collapsed) {
-                    Spacer(Modifier.weight(1f))
+                    if (newDot) Spacer(Modifier.width(6.dp))
                     CollapsePill(Icons.Rounded.UnfoldMore, "Expand", toggle)
                 }
             }

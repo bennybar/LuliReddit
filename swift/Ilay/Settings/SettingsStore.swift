@@ -141,6 +141,8 @@ final class SettingsStore {
         s.threadJumpMine = b("threadJumpMine", s.threadJumpMine)
         s.threadJumpNew = b("threadJumpNew", s.threadJumpNew)
         s.commentBadges = b("commentBadges", s.commentBadges)
+        s.userFlairsComments = b("userFlairsComments", s.userFlairsComments)
+        s.userFlairsPosts = b("userFlairsPosts", s.userFlairsPosts)
         s.threadJumpNext = b("threadJumpNext", s.threadJumpNext)
         s.threadButtonsHideOnScroll = b("threadButtonsHideOnScroll", s.threadButtonsHideOnScroll)
         s.resumeThreads = b("resumeThreads", s.resumeThreads)
@@ -367,6 +369,8 @@ final class SettingsStore {
     func setThreadJumpMine(_ v: Bool) { p.setBool("threadJumpMine", v); set { $0.threadJumpMine = v } }
     func setThreadJumpNew(_ v: Bool) { p.setBool("threadJumpNew", v); set { $0.threadJumpNew = v } }
     func setCommentBadges(_ v: Bool) { p.setBool("commentBadges", v); set { $0.commentBadges = v } }
+    func setUserFlairsComments(_ v: Bool) { p.setBool("userFlairsComments", v); set { $0.userFlairsComments = v } }
+    func setUserFlairsPosts(_ v: Bool) { p.setBool("userFlairsPosts", v); set { $0.userFlairsPosts = v } }
     func setThreadJumpNext(_ v: Bool) { p.setBool("threadJumpNext", v); set { $0.threadJumpNext = v } }
     func setThreadButtonsHideOnScroll(_ v: Bool) { p.setBool("threadButtonsHideOnScroll", v); set { $0.threadButtonsHideOnScroll = v } }
     func setResumeThreads(_ v: Bool) { p.setBool("resumeThreads", v); set { $0.resumeThreads = v } }

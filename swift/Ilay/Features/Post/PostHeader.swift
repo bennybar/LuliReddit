@@ -232,7 +232,7 @@ struct PostHeaderView: View {
                         .accessibilityLabel(Text(verbatim: "\(userName(post.author, prefix: app.settings.value.subredditPrefix)) · \(timeAgo(post.createdUtc))"))
                     }
                     .buttonStyle(.plain)
-                    if let flair = post.authorFlair { FlairChip(flair: flair) }
+                    if let flair = post.authorFlair, app.settings.value.userFlairsPosts { FlairChip(flair: flair) }
                 }
             }
             Spacer(minLength: 0)
