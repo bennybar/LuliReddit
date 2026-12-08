@@ -3,6 +3,7 @@ package com.bennybar.luli_for_reddit.feature.feed
 import com.bennybar.luli_for_reddit.ui.subredditName
 import com.bennybar.luli_for_reddit.ui.Loading
 import kotlinx.coroutines.launch
+import androidx.compose.material.icons.outlined.Chat
 import androidx.compose.material.icons.rounded.BookmarkRemove
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.offset
@@ -32,7 +33,6 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.ModeComment
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -238,7 +238,7 @@ private fun SavedComment(comment: Comment) {
     ) {
         Column(Modifier.padding(12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Outlined.ModeComment, null, Modifier.size(14.dp), tint = cs.primary)
+                Icon(Icons.Outlined.Chat, null, Modifier.size(14.dp), tint = cs.primary)
                 Spacer(Modifier.width(6.dp))
                 Text(
                     "${subredditName(comment.subreddit)} · u/${comment.author} · ${compactNumber(comment.score)}",

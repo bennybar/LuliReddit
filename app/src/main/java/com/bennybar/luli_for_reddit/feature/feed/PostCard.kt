@@ -13,6 +13,10 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.runtime.LaunchedEffect
 import com.bennybar.luli_for_reddit.ui.theme.ScaledText
 import com.bennybar.luli_for_reddit.ui.theme.TextKind
+import androidx.compose.material.icons.outlined.PlayCircle
+import androidx.compose.material.icons.outlined.TheaterComedy
+import androidx.compose.material.icons.outlined.Forum
+import androidx.compose.material.icons.outlined.Chat
 import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.graphics.RectangleShape
@@ -62,7 +66,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.HelpOutline
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.outlined.BrokenImage
-import androidx.compose.material.icons.outlined.ModeComment
 import androidx.compose.material.icons.rounded.ArrowDownward
 import androidx.compose.material.icons.rounded.ArrowUpward
 import androidx.compose.material.icons.outlined.Info
@@ -81,7 +84,6 @@ import androidx.compose.material.icons.rounded.PlayCircleFilled
 import androidx.compose.material.icons.rounded.PushPin
 import androidx.compose.material.icons.rounded.Repeat
 import androidx.compose.material.icons.rounded.Sell
-import androidx.compose.material.icons.rounded.SentimentSatisfied
 import androidx.compose.material.icons.rounded.Share
 import com.bennybar.luli_for_reddit.feature.media.shareAsMedia
 import com.bennybar.luli_for_reddit.feature.media.canShareAsMedia
@@ -1101,7 +1103,7 @@ private fun ActionsRow(p: Post, a: PostActions) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         VotePill(score, likes, onUp = { a.vote(1) }, onDown = { a.vote(-1) })
         Spacer(Modifier.width(8.dp))
-        CountChip(Icons.Outlined.ModeComment, compactNumber(numComments), onClick = a::openDetail)
+        CountChip(Icons.Outlined.Chat, compactNumber(numComments), onClick = a::openDetail)
         Spacer(Modifier.weight(1f))
         ReadToggle(p, a)
         IconButton(onClick = a::toggleSave) {
@@ -1124,7 +1126,7 @@ private fun SlimActionsRow(p: Post, a: PostActions) {
     Row(Modifier.padding(top = 6.dp, bottom = 2.dp), verticalAlignment = Alignment.CenterVertically) {
         VotePill(live.score, live.likes, onUp = { a.vote(1) }, onDown = { a.vote(-1) }, slim = true)
         Spacer(Modifier.width(6.dp))
-        CountChip(Icons.Outlined.ModeComment, compactNumber(live.numComments), onClick = a::openDetail, slim = true)
+        CountChip(Icons.Outlined.Chat, compactNumber(live.numComments), onClick = a::openDetail, slim = true)
         Spacer(Modifier.weight(1f))
         CalmGhost(
             if (seen) Icons.Rounded.CheckCircle else Icons.Rounded.CheckCircleOutline,
@@ -1356,7 +1358,7 @@ private fun CalmCardsCard(p: Post, a: PostActions, s: Settings, dim: Modifier, g
                 Row(Modifier.padding(start = 10.dp, top = 8.dp, end = 6.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                     CalmActionGroup(live, a, withComments = false)
                     Spacer(Modifier.width(8.dp))
-                    CalmButtonGroup(listOf(CalmButton(Icons.Outlined.ModeComment, compactNumber(live.numComments), null, null, a::openDetail)))
+                    CalmButtonGroup(listOf(CalmButton(Icons.Outlined.Chat, compactNumber(live.numComments), null, null, a::openDetail)))
                     Spacer(Modifier.weight(1f))
                     CalmShareSave(live, a)
                 }
@@ -1439,7 +1441,7 @@ private fun CalmActionGroup(live: CalmLive, a: PostActions, withComments: Boolea
     val buttons = buildList {
         add(CalmButton(Icons.Rounded.ArrowUpward, compactNumber(live.score), "Upvote", if (up) votes.up else null, { a.vote(1) }, labelTint = if (down) votes.down else null))
         add(CalmButton(Icons.Rounded.ArrowDownward, null, "Downvote", if (down) votes.down else null, { a.vote(-1) }))
-        if (withComments) add(CalmButton(Icons.Outlined.ModeComment, compactNumber(live.numComments), null, null, a::openDetail))
+        if (withComments) add(CalmButton(Icons.Outlined.Chat, compactNumber(live.numComments), null, null, a::openDetail))
     }
     CalmButtonGroup(buttons)
 }
@@ -1718,12 +1720,12 @@ private fun CalmMedia(p: Post, a: PostActions, s: Settings, shape: androidx.comp
 private fun flairIcon(text: String): ImageVector {
     val t = text.lowercase()
     return when {
-        "discuss" in t -> Icons.Outlined.ModeComment
+        "discuss" in t -> Icons.Outlined.Forum
         "question" in t || "help" in t -> Icons.AutoMirrored.Rounded.HelpOutline
         "news" in t -> Icons.Rounded.Newspaper
-        "meme" in t || "humor" in t || "funny" in t -> Icons.Rounded.SentimentSatisfied
-        t == "oc" || "image" in t || "photo" in t || "art" in t -> Icons.Rounded.Image
-        "video" in t -> Icons.Rounded.PlayArrow
+        "meme" in t || "humor" in t || "funny" in t -> Icons.Outlined.TheaterComedy
+        t == "oc" || "image" in t || "photo" in t || "art" in t -> Icons.Outlined.Image
+        "video" in t -> Icons.Outlined.PlayCircle
         else -> Icons.Rounded.Sell
     }
 }
@@ -2134,7 +2136,7 @@ private fun CompactActions(p: Post, a: PostActions) {
     Row(Modifier.padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
         VotePill(live.score, live.likes, onUp = { a.vote(1) }, onDown = { a.vote(-1) })
         Spacer(Modifier.width(8.dp))
-        CountChip(Icons.Outlined.ModeComment, compactNumber(live.numComments), onClick = a::openDetail)
+        CountChip(Icons.Outlined.Chat, compactNumber(live.numComments), onClick = a::openDetail)
         Spacer(Modifier.weight(1f))
         CalmGhost(
             if (live.saved) Icons.Rounded.Bookmark else Icons.Rounded.BookmarkBorder,

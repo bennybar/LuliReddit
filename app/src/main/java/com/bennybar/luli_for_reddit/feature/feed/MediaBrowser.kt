@@ -1,6 +1,7 @@
 package com.bennybar.luli_for_reddit.feature.feed
 
 import com.bennybar.luli_for_reddit.feature.media.SpeedButton
+import androidx.compose.material.icons.outlined.Chat
 import androidx.compose.material.icons.rounded.Replay
 import android.content.Context
 import android.view.TextureView
@@ -38,7 +39,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.VolumeOff
 import androidx.compose.material.icons.automirrored.rounded.VolumeUp
-import androidx.compose.material.icons.outlined.ModeComment
 import androidx.compose.material.icons.rounded.Bookmark
 import androidx.compose.material.icons.rounded.BookmarkBorder
 import androidx.compose.material.icons.rounded.MoreVert
@@ -621,7 +621,7 @@ private fun PostOverlay(p: Post, video: BrowserVideo?, modifier: Modifier) {
                     .semantics(mergeDescendants = true) { contentDescription = "${compactNumber(numComments)} comments" },
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Icon(Icons.Outlined.ModeComment, null, Modifier.size(18.dp), tint = white)
+                Icon(Icons.Outlined.Chat, null, Modifier.size(18.dp), tint = white)
                 Spacer(Modifier.width(6.dp))
                 Text(compactNumber(numComments), color = white)
             }

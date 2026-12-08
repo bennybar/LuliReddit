@@ -25,6 +25,7 @@ import androidx.compose.animation.scaleOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.material.icons.outlined.Chat
 import androidx.compose.material.icons.rounded.Add
 import com.bennybar.luli_for_reddit.feature.inbox.InboxSnippet
 import com.bennybar.luli_for_reddit.feature.inbox.icon
@@ -134,7 +135,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.Reply
 import androidx.compose.material.icons.automirrored.rounded.Sort
-import androidx.compose.material.icons.outlined.ModeComment
 import androidx.compose.material.icons.rounded.AddCircleOutline
 import androidx.compose.material.icons.rounded.AddComment
 import androidx.compose.material.icons.rounded.Link
@@ -295,6 +295,7 @@ import com.bennybar.luli_for_reddit.feature.feed.CalmVoteGroup
 import com.bennybar.luli_for_reddit.feature.feed.LetterAvatar
 import com.bennybar.luli_for_reddit.feature.feed.avatarTones
 import com.bennybar.luli_for_reddit.model.Subreddit
+import com.bennybar.luli_for_reddit.model.SubredditIcons
 import com.bennybar.luli_for_reddit.settings.PostDisplay
 import com.bennybar.luli_for_reddit.settings.Settings
 import com.bennybar.luli_for_reddit.settings.SwipeAction
@@ -303,6 +304,7 @@ import com.bennybar.luli_for_reddit.ui.Overlays
 import com.bennybar.luli_for_reddit.ui.friendlyError
 import com.bennybar.luli_for_reddit.ui.theme.LocalVoteColors
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.flow.first
@@ -520,13 +522,15 @@ fun PostDetailScreen(subreddit: String, postId: String, focusCommentId: String?)
                     IconButton(onClick = { nav.pop() }) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back") }
                 },
                 // Comment search (#341): the 🔍 opens the bar's field, as on Settings and History.
-                search = barSearch.takeIf { thread != null },
+                // Both from the start, while the comments load (#424).
+                search = barSearch.takeIf { thread != null || initialPost != null },
                 actions = {
-                    if (thread != null) {
+                    val post = thread?.post ?: initialPost
+                    if (post != null) {
                         // Sort and your post's Edit are by the post itself (#402), so a long community
                         // name has room here; Sort is in ⋯ too, for when the post is scrolled away.
                         IconButton(onClick = {
-                            showPostActionsSheet(thread.post, onComment = actions::replyToPost, onSort = {
+                            showPostActionsSheet(post, onComment = actions::replyToPost, onSort = {
                                 pickOption(COMMENT_SORTS.map { PickOption(it.first, it.second) }, vm.currentSort)?.let(vm::changeSort)
                             })
                         }) { Icon(Icons.Rounded.MoreVert, "More") }
@@ -611,8 +615,8 @@ fun PostDetailScreen(subreddit: String, postId: String, focusCommentId: String?)
                 }
                 // Paint the post we already have (from the feed) while comments load. The thread's
                 // list state: reading down the post meanwhile isn't thrown back to the top (#388).
-                else -> LazyColumn(Modifier.fillMaxSize(), state = listState) {
-                    if (initialPost != null) item(key = "header") { PostHeader(initialPost, fresh = false) }
+                else -> LazyColumn(Modifier.fillMaxSize(), state = listState, contentPadding = PaddingValues(top = 6.dp)) { // as CommentList's (#424)
+                    if (initialPost != null) item(key = "header") { PostHeader(initialPost, fresh = false, vm = actions.vm) } // its sort at once (#424)
                     item(key = "loading") {
                         Box(Modifier.fillMaxWidth().padding(40.dp), contentAlignment = Alignment.Center) { Loading() }
                     }
@@ -1449,7 +1453,7 @@ private fun PostHeader(post: Post, fresh: Boolean, translate: (@Composable (Dp) 
                     .padding(start = 12.dp, end = if (vm != null) 0.dp else 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Icon(Icons.Outlined.ModeComment, null, Modifier.size(18.dp), tint = cs.onSurfaceVariant)
+                Icon(Icons.Outlined.Chat, null, Modifier.size(18.dp), tint = cs.onSurfaceVariant)
                 Spacer(Modifier.width(8.dp))
                 Text(compactNumber(numComments), style = MaterialTheme.typography.labelLarge)
                 if (vm != null) {
@@ -1494,16 +1498,19 @@ private fun CalmPostHeader(
     val nav = LocalNavigator.current
     val signedIn = app.session.username.isNotEmpty()
     val settings by app.settings.state.collectAsState()
-    // Icon + membership come from the subreddit's about (fetched once the
-    // thread is in; the feed's copy shown while loading skips it).
-    val about by androidx.compose.runtime.produceState<Subreddit?>(null, p.subreddit, fresh) {
-        if (fresh) value = runCatching { app.repository.getSubredditAbout(p.subreddit) }.getOrNull()
+    // Membership (and the icon, when the feed hadn't one) come from the subreddit's about,
+    // asked at once, while the comments load too (#424): the loading page's header and the
+    // loaded one share the one request.
+    val about by androidx.compose.runtime.produceState<Subreddit?>(null, p.subreddit) {
+        value = CommunityAbout.get(p.subreddit).await()
     }
+    // The card's icon, already loaded, so it shows at once rather than reloading (#424).
+    val iconUrl = p.subredditIcon ?: SubredditIcons.icon(p.subreddit) ?: about?.iconUrl
     var joinedOverride by remember(p.subreddit) { mutableStateOf<Boolean?>(null) }
     val joined = joinedOverride ?: about?.userIsSubscriber
     // The bar's copy of the community (#348) uses this icon too: no second request for it.
     val lift = LocalCommunityLift.current
-    LaunchedEffect(lift, about) { about?.let { lift?.iconUrl = it.iconUrl } }
+    LaunchedEffect(lift, iconUrl) { iconUrl?.let { lift?.iconUrl = it } }
 
     Column(Modifier.fillMaxWidth().then(glow).padding(start = 20.dp, top = 4.dp, end = 20.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -1516,7 +1523,7 @@ private fun CalmPostHeader(
                         size = 40.dp,
                         container = cs.secondaryContainer,
                         content = cs.onSecondaryContainer,
-                        imageUrl = about?.iconUrl?.takeIf { icons.subredditIcons },
+                        imageUrl = iconUrl?.takeIf { icons.subredditIcons },
                         // It goes up into the bar as the page scrolls (#348); the poster's
                         // picture on it stays with the post.
                         modifier = Modifier.liftedAway(lift, LiftPart.ICON).clickable { nav.openSubreddit(p.subreddit) },
@@ -1654,10 +1661,10 @@ private fun CalmPostHeader(
             if (vm != null) {
                 // The comments' sort joined to their count (#402): it was in the bar.
                 CommentSortMenu(vm) { open ->
-                    CalmCountGroup(Icons.Outlined.ModeComment, compactNumber(numComments), Icons.AutoMirrored.Rounded.Sort, "Sort comments", open, height = 40.dp, iconSize = 18.dp, hPad = 14.dp)
+                    CalmCountGroup(Icons.Outlined.Chat, compactNumber(numComments), Icons.AutoMirrored.Rounded.Sort, "Sort comments", open, height = 40.dp, iconSize = 18.dp, hPad = 14.dp)
                 }
             } else {
-                CalmPill(Icons.Outlined.ModeComment, compactNumber(numComments), onClick = null, height = 40.dp, iconSize = 18.dp, hPad = 14.dp)
+                CalmPill(Icons.Outlined.Chat, compactNumber(numComments), onClick = null, height = 40.dp, iconSize = 18.dp, hPad = 14.dp)
             }
             Spacer(Modifier.weight(1f))
             translate?.invoke(20.dp)
@@ -3224,5 +3231,21 @@ internal fun SampleCommentThread(comments: List<Comment>, opAuthor: String, sett
                 CommentTile(c, highlighted = false, isNew = false, isOwn = false, opAuthor = opAuthor, collapsed = false, settings = settings, actions = actions)
             }
         }
+    }
+}
+
+/**
+ * A community's about for the post page (#424), shared by the header shown while the comments
+ * load and the loaded one, so opening a post asks once. Kept a minute: membership can change.
+ */
+private object CommunityAbout {
+    private val asked = HashMap<String, Pair<Long, kotlinx.coroutines.Deferred<Subreddit?>>>()
+
+    fun get(name: String): kotlinx.coroutines.Deferred<Subreddit?> = synchronized(this) {
+        val key = name.lowercase()
+        val now = System.currentTimeMillis()
+        asked[key]?.takeIf { now - it.first < 60_000 }?.second
+            ?: app.scope.async { runCatching { app.repository.getSubredditAbout(name) }.getOrNull() }
+                .also { asked[key] = now to it }
     }
 }
