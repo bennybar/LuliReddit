@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The launch screen (#425): the orb starts at the orbit's lower left and swings along its
+     front into place, quickly, so starting isn't held up. -->
+<animated-vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:drawable="@drawable/ic_splash">
+    <target android:name="orb">
+        <aapt:attr name="android:animation">
+            <objectAnimator
+                android:duration="450"
+                android:interpolator="@android:interpolator/fast_out_slow_in"
+                android:propertyXName="translateX"
+                android:propertyYName="translateY"
+                android:pathData="M27.15,61 A31,10 0 0,0 85,56" />
+        </aapt:attr>
+    </target>
+</animated-vector>

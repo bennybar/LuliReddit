@@ -1,20 +1,26 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- The launch screen's mark (#397): the monochrome icon in the app's violet, on the plain background. -->
+<!-- The launch screen's mark (#397), in the icon's shades (#425): the L violet, the orb
+     lightest, the orbit lighter in front of the L and darker behind it. The orb is drawn on
+     the orbit's own (tilted) plane, at its right end, so ic_splash_animated can run it along
+     the orbit into place. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp" android:height="108dp"
-    android:tint="@color/splash_mark"
     android:viewportWidth="108" android:viewportHeight="108">
     <!-- Scaled to stay inside the adaptive-icon safe zone (moon included). -->
     <group android:pivotX="54" android:pivotY="54" android:scaleX="0.9" android:scaleY="0.9">
         <group android:pivotX="54" android:pivotY="56" android:rotation="-20">
             <clip-path android:pathData="M0,0h108v56h-108z" />
-            <path android:pathData="M23,56 a31,10 0 1,0 62,0 a31,10 0 1,0 -62,0" android:fillColor="#00000000" android:strokeColor="#FFFFFF" android:strokeWidth="3" android:strokeAlpha="1" />
+            <path android:pathData="M23,56 a31,10 0 1,0 62,0 a31,10 0 1,0 -62,0" android:fillColor="#00000000" android:strokeColor="@color/splash_orbit_back" android:strokeWidth="3" />
         </group>
-        <path android:pathData="M46,38 V70 H64" android:fillColor="#00000000" android:strokeColor="#FFFFFF" android:strokeWidth="9" android:strokeLineCap="round" android:strokeLineJoin="round" />
+        <path android:pathData="M46,38 V70 H64" android:fillColor="#00000000" android:strokeColor="@color/splash_mark" android:strokeWidth="9" android:strokeLineCap="round" android:strokeLineJoin="round" />
         <group android:pivotX="54" android:pivotY="56" android:rotation="-20">
             <clip-path android:pathData="M0,56h108v52h-108z" />
-            <path android:pathData="M23,56 a31,10 0 1,0 62,0 a31,10 0 1,0 -62,0" android:fillColor="#00000000" android:strokeColor="#FFFFFF" android:strokeWidth="3" />
+            <path android:pathData="M23,56 a31,10 0 1,0 62,0 a31,10 0 1,0 -62,0" android:fillColor="#00000000" android:strokeColor="@color/splash_orbit_front" android:strokeWidth="3" />
         </group>
-        <path android:pathData="M77.6,45.4 a5.5,5.5 0 1,0 11,0 a5.5,5.5 0 1,0 -11,0" android:fillColor="#FFFFFF" />
+        <group android:pivotX="54" android:pivotY="56" android:rotation="-20">
+            <group android:name="orb" android:translateX="85" android:translateY="56">
+                <path android:pathData="M-5.5,0 a5.5,5.5 0 1,0 11,0 a5.5,5.5 0 1,0 -11,0" android:fillColor="@color/splash_orb" />
+            </group>
+        </group>
     </group>
 </vector>

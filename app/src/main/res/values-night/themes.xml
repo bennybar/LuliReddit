@@ -2,14 +2,20 @@
 <resources>
     <!-- The launch screen's mark (#397). -->
     <color name="splash_mark">#C7B8FF</color>
+    <!-- Its shades (#425): the orb lightest, the orbit lighter in front of the L, darker behind. -->
+    <color name="splash_orb">#E6DEFF</color>
+    <color name="splash_orbit_front">#D6CAFF</color>
+    <color name="splash_orbit_back">#8F7AD8</color>
     <style name="Theme.Ilay.Starting" parent="Theme.SplashScreen">
         <item name="windowSplashScreenBackground">#19171E</item>
-        <item name="windowSplashScreenAnimatedIcon">@drawable/ic_splash</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/ic_splash_animated</item>
+        <item name="windowSplashScreenAnimationDuration">450</item>
         <item name="postSplashScreenTheme">@style/Theme.Ilay</item>
     </style>
     <style name="Theme.Ilay" parent="android:Theme.Material.NoActionBar">
         <item name="android:windowSplashScreenBackground">#19171E</item>
-        <item name="android:windowSplashScreenAnimatedIcon">@drawable/ic_splash</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/ic_splash_animated</item>
+        <item name="android:windowSplashScreenAnimationDuration">450</item>
         <item name="android:windowBackground">#141218</item>
         <item name="android:statusBarColor">@android:color/transparent</item>
         <item name="android:navigationBarColor">@android:color/transparent</item>
