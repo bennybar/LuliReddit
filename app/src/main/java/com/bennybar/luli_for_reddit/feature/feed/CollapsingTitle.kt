@@ -96,6 +96,9 @@ class CollapsingTitle(private val atTop: () -> Boolean) : NestedScrollConnection
     internal var rangePx = 1f
     internal var extra by mutableStateOf(extraFor(HeaderHeight.MEDIUM))
 
+    /** Kept folded, e.g. while the bar's search is open: nothing opens it (#423). */
+    internal var held = false
+
     /** How far it's folded as drawn: always folded when there's no room to open into. */
     internal val shown: Float get() = if (extra == 0.dp) 1f else progress
 
@@ -110,7 +113,7 @@ class CollapsingTitle(private val atTop: () -> Boolean) : NestedScrollConnection
         val now = progress * rangePx
         val next = when {
             y < 0f -> (now - y).coerceAtMost(rangePx)
-            y > 0f && now > 0f && atTop() -> (now - y).coerceAtLeast(0f)
+            y > 0f && now > 0f && !held && atTop() -> (now - y).coerceAtLeast(0f)
             else -> return Offset.Zero
         }
         progress = next / rangePx
@@ -136,7 +139,7 @@ class CollapsingTitle(private val atTop: () -> Boolean) : NestedScrollConnection
      */
     override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity {
         // A real fling only: a finger that stopped at the top leaves it where it is.
-        if (available.y > 300f && progress > 0f && rangePx > 0f && atTop()) {
+        if (available.y > 300f && progress > 0f && rangePx > 0f && !held && atTop()) {
             animate(progress, 0f, initialVelocity = -available.y / rangePx, animationSpec = spring(stiffness = Spring.StiffnessMediumLow)) { v, _ ->
                 progress = v.coerceIn(0f, 1f)
             }
@@ -173,7 +176,7 @@ fun rememberCollapsingTitle(extra: Dp? = null, atTop: () -> Boolean): Collapsing
     // Brought to the top without a finger (a re-tap, Back, a reload): open with it.
     LaunchedEffect(state) {
         snapshotFlow { latest() }.filter { it }.collect {
-            if (state.progress > 0f && System.currentTimeMillis() - state.scrolledAt > 400) state.expand()
+            if (state.progress > 0f && !state.held && System.currentTimeMillis() - state.scrolledAt > 400) state.expand()
         }
     }
     return state

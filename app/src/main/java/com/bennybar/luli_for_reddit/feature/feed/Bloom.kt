@@ -352,7 +352,11 @@ fun BloomTopBar(
         return
     }
     androidx.activity.compose.BackHandler(enabled = search.open) { search.close() }
-    LaunchedEffect(search.open) { if (search.open) collapsing?.fold() }
+    // Folded while searching, and kept so: a short result list is "at the top" too (#423).
+    LaunchedEffect(search.open, collapsing) {
+        collapsing?.held = search.open
+        if (search.open) collapsing?.fold()
+    }
     // Settings › Top bar › Full: the page's bar is the tabs' Full one (#285), a round search
     // bar between the ☰ / ← and the page's buttons, in place of its title.
     val full = collapsing == null && titleContent == null &&
