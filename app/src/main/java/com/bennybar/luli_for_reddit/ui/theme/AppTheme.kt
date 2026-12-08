@@ -8,6 +8,7 @@ import com.materialkolor.scheme.SchemeFruitSalad
 import com.materialkolor.scheme.SchemeVibrant
 import com.materialkolor.scheme.SchemeExpressive
 import android.app.WallpaperManager
+import android.content.Context
 import androidx.core.view.WindowCompat
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.runtime.SideEffect
@@ -263,6 +264,15 @@ object AppTheme {
     )
 }
 
+/**
+ * The wallpaper's main colour. Some phones don't tell apps (live wallpapers, some makers'
+ * launchers), so then the phone's own accent, made from it: without either, a palette style
+ * on wallpaper colours did nothing (#422).
+ */
+fun wallpaperSeed(context: Context): Int? =
+    runCatching { WallpaperManager.getInstance(context).getWallpaperColors(WallpaperManager.FLAG_SYSTEM)?.primaryColor?.toArgb() }.getOrNull()
+        ?: runCatching { context.getColor(android.R.color.system_accent1_500) }.getOrNull()
+
 /** Resolves the effective color scheme for [settings]. */
 @Composable
 fun rememberColorScheme(settings: Settings, dark: Boolean): ColorScheme {
@@ -272,9 +282,7 @@ fun rememberColorScheme(settings: Settings, dark: Boolean): ColorScheme {
     val style = choice.paletteStyle
     return remember(choice, settings.amoled, dark) {
         // Another palette style from the wallpaper: its main colour, through that style.
-        val wallpaper = if (choice.useDynamicColor && style != PaletteStyle.TONAL_SPOT) {
-            runCatching { WallpaperManager.getInstance(context).getWallpaperColors(WallpaperManager.FLAG_SYSTEM)?.primaryColor?.toArgb() }.getOrNull()
-        } else null
+        val wallpaper = if (choice.useDynamicColor && style != PaletteStyle.TONAL_SPOT) wallpaperSeed(context) else null
         var scheme = when {
             wallpaper != null -> AppTheme.fromSeed(Color(wallpaper), dark, style)
             choice.useDynamicColor && Build.VERSION.SDK_INT >= 31 ->

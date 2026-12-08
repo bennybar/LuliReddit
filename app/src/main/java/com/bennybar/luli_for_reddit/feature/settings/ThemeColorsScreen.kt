@@ -1,6 +1,5 @@
 package com.bennybar.luli_for_reddit.feature.settings
 
-import android.app.WallpaperManager
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -57,11 +56,11 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
-import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardCapitalization
@@ -78,6 +77,7 @@ import com.bennybar.luli_for_reddit.settings.ThemeMode
 import com.bennybar.luli_for_reddit.settings.colorChoice
 import com.bennybar.luli_for_reddit.ui.theme.AppTheme
 import com.bennybar.luli_for_reddit.ui.theme.isAppInDarkTheme
+import com.bennybar.luli_for_reddit.ui.theme.wallpaperSeed
 import kotlinx.coroutines.launch
 
 /** The accent presets: Bloom lavender (the default) first. */
@@ -181,9 +181,7 @@ internal fun colourTarget(editingDark: MutableState<Boolean?>): ColourTarget {
     val dark = isAppInDarkTheme(s)
     val context = LocalContext.current
     // The wallpaper's main colour, for the style previews when its colours are on.
-    val wallpaper = remember {
-        runCatching { WallpaperManager.getInstance(context).getWallpaperColors(WallpaperManager.FLAG_SYSTEM)?.primaryColor?.toArgb() }.getOrNull()
-    }
+    val wallpaper = remember { wallpaperSeed(context) }
     // "Different colours in dark mode" (#356): which mode's colours the controls pick,
     // shown in that mode's own swatches. Starts on the mode the app is in now.
     val editing = editingDark.value ?: dark
@@ -262,7 +260,7 @@ fun ThemeAccentSwatches(editingDark: MutableState<Boolean?>, modifier: Modifier 
                 }
             } else {
                 Box(
-                    Modifier.size(56.dp).background(cs.surfaceContainerHighest, CircleShape).clickable(onClick = pick),
+                    Modifier.size(56.dp).clip(CircleShape).background(cs.surfaceContainerHighest).clickable(onClick = pick),
                     contentAlignment = Alignment.Center,
                 ) { Icon(Icons.Rounded.Colorize, "Custom colour") }
             }
@@ -317,6 +315,7 @@ private fun SchemeSwatch(seed: Long, dark: Boolean, style: PaletteStyle, selecte
             .size(size)
             .border(BorderStroke(if (selected) 3.dp else 0.dp, if (selected) ring else Color.Transparent), CircleShape)
             .padding(if (selected) 5.dp else 0.dp)
+            .clip(CircleShape) // a round ripple (#422)
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
