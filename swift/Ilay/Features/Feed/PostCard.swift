@@ -312,7 +312,7 @@ private struct PosterHeader: View {
                 .accessibilityLabel(row.authorLabel)
             VStack(alignment: .leading, spacing: 1) {
                 Button(action: a.openAuthor) {
-                    Text(row.authorLabel).font(.subheadline.weight(.medium)).foregroundStyle(.primary).lineLimit(1).userPill(row.post.author)
+                    Text(row.authorLabel).font(.subheadline.weight(.medium)).foregroundStyle(userPillText(row.post.author) ?? .primary).lineLimit(1).userPill(row.post.author)
                 }
                 .buttonStyle(.plain)
                 Button(action: a.openSubreddit) {

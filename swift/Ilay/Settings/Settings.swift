@@ -384,6 +384,7 @@ struct Settings: Equatable, Sendable {
     var threadJumpOp: Bool = true // a thread's button for the original poster's comments (#126)
     var threadJumpMine: Bool = true // a thread's button for your own comments (#126)
     var threadJumpNew: Bool = true // the thread's "X new" comments stepper (#401)
+    var commentBadges: Bool = true // OP and NEW beside commenters' names (#412)
     var threadJumpNext: Bool = true // a thread's next top-level comment button (#121)
     var threadButtonsHideOnScroll = false // the thread's buttons step aside while you scroll (#210)
     var resumeThreads = true // reopening a thread scrolls back to where you left off (#179); off: from the top (#269)

@@ -1,6 +1,8 @@
 package com.bennybar.luli_for_reddit.feature.feed
 
-import com.bennybar.luli_for_reddit.ui.userSpan
+import com.bennybar.luli_for_reddit.ui.appendName
+import com.bennybar.luli_for_reddit.ui.namePillContent
+import com.bennybar.luli_for_reddit.ui.userPillText
 import com.bennybar.luli_for_reddit.ui.nameThen
 import com.bennybar.luli_for_reddit.ui.userColor
 import com.bennybar.luli_for_reddit.ui.userPill
@@ -769,13 +771,14 @@ private fun Header(p: Post, a: PostActions, s: Settings) {
                     append(subredditName(p.subredditPrefixed.ifEmpty { p.subreddit }, s.subredditPrefix))
                 }
                 append("  ·  ")
-                withLink(LinkAnnotation.Clickable("author") { a.openAuthor() }) { withStyle(userSpan(tint)) { append(userName(p.author, s.subredditPrefix)) } }
+                withLink(LinkAnnotation.Clickable("author") { a.openAuthor() }) { appendName(userName(p.author, s.subredditPrefix), tint) }
                 append("  ·  ${timeAgo(p.createdUtc)}")
             }
         }
         Text(
             text,
             Modifier.weight(1f).clickable(onClick = a::openSubreddit),
+            inlineContent = namePillContent(userName(p.author, s.subredditPrefix), tint, 13.sp, onClick = a::openAuthor),
             fontSize = 13.sp,
             color = cs.onSurfaceVariant,
             maxLines = 1,
@@ -1596,6 +1599,7 @@ private fun CalmHeader(p: Post, a: PostActions, s: Settings) {
                 Text(
                     nameThen(userName(p.author), " · ${timeAgo(p.createdUtc)}", userColor(p.author)),
                     Modifier.clickable(onClick = a::openAuthor),
+                    inlineContent = namePillContent(userName(p.author), userColor(p.author), 12.sp),
                     fontSize = 12.sp,
                     color = cs.onSurfaceVariant,
                     maxLines = 1,
@@ -2034,12 +2038,16 @@ private fun CompactMeta(p: Post, a: PostActions, s: Settings) {
                     append(subredditName(p.subredditPrefixed.ifEmpty { p.subreddit }, s.subredditPrefix))
                 }
                 append(" · ")
-                withLink(LinkAnnotation.Clickable("author", plain) { a.openAuthor() }) { withStyle(userSpan(tint)) { append(userName(p.author, s.subredditPrefix)) } }
+                withLink(LinkAnnotation.Clickable("author", plain) { a.openAuthor() }) { appendName(userName(p.author, s.subredditPrefix), tint) }
                 append(" · ${timeAgo(p.createdUtc)}")
                 if (p.type != PostType.SELF && p.domain.isNotEmpty() && !p.domain.startsWith("self.")) append(" · ${p.domain}")
             }
         }
-        Text(text, Modifier.weight(1f), fontSize = 12.5.sp, color = cs.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(
+            text, Modifier.weight(1f),
+            inlineContent = namePillContent(userName(p.author, s.subredditPrefix), tint, 12.5.sp, onClick = a::openAuthor),
+            fontSize = 12.5.sp, color = cs.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis,
+        )
         CompactTags(p)
     }
 }
@@ -2066,7 +2074,7 @@ private fun PosterHeader(p: Post, a: PostActions, s: Settings) {
                 Modifier.clickable(onClick = a::openAuthor).userPill(userColor(p.author)),
                 fontSize = 13.5.sp,
                 fontWeight = FontWeight.Medium,
-                color = cs.onSurface,
+                color = userColor(p.author)?.let(::userPillText) ?: cs.onSurface,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )

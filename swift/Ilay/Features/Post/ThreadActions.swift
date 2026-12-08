@@ -201,6 +201,7 @@ import SwiftUI
         } else if c.author != "[deleted]" {
             groups.append(group([
                 item("Report", "flag") { [self] in report(c) },
+                item("Colour u/\(c.author)", "paintpalette") { Task { await pickUserColor(c.author) } }, // #407
                 item("Block u/\(c.author)", "hand.raised", destructive: true) { [self] in block(c) },
             ]))
         }

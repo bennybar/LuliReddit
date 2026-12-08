@@ -196,7 +196,7 @@ struct CommentRowView: View {
                 if env.calm, !app.settings.value.commentAvatarsHidden { AuthorDot(name: c.author) }
                 Text(verbatim: c.author)
                     .font(.footnote.weight(env.calm ? .medium : .semibold))
-                    .foregroundStyle(nameColor)
+                    .foregroundStyle(userPillText(c.author) ?? nameColor)
                     .lineLimit(1)
                     .userPill(c.author)
             }
@@ -204,7 +204,8 @@ struct CommentRowView: View {
             .onTapGesture {
                 if c.author != "[deleted]" { app.navigator.openUser(c.author) }
             }
-            if row.isOp { Tag("OP", tint: env.accent) }
+            // Over the name's priority: the name truncates, not "NEW" to "NE" (#412).
+            if row.isOp, app.settings.value.commentBadges { Tag("OP", tint: env.accent).layoutPriority(2) }
             if c.stickied { Image(systemName: "pin.fill").font(.caption2).foregroundStyle(.green).accessibilityLabel("Pinned") }
             if let flair = c.authorFlair { FlairChip(flair: flair) }
             Text(verbatim: "· \(timeAgo(c.createdUtc))")
@@ -221,7 +222,7 @@ struct CommentRowView: View {
                     .lineLimit(1)
                     .layoutPriority(1)
             }
-            if row.isNew { Tag("NEW", tint: .orange) }
+            if row.isNew, app.settings.value.commentBadges { Tag("NEW", tint: .orange).layoutPriority(2) }
             Spacer(minLength: 0)
             if row.collapsed {
                 if env.calm {

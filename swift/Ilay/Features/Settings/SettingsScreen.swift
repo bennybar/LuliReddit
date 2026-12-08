@@ -541,6 +541,7 @@ struct SettingsCatalog {
         b.toggle("OP's comments button", "Jump between comments by the original poster in threads", s.threadJumpOp, set: ctrl.setThreadJumpOp)
         b.toggle("Your comments button", "Jump between your own comments in threads", s.threadJumpMine, set: ctrl.setThreadJumpMine)
         b.toggle("New comments button", "In a thread you've read before, the \"X new\" button that steps through the comments added since", s.threadJumpNew, set: ctrl.setThreadJumpNew)
+        b.toggle("OP and NEW badges", "Beside commenters' names: the post's author, and comments added since your last visit", s.commentBadges, set: ctrl.setCommentBadges)
         b.toggle("Tap a comment to collapse it", "Otherwise long-press. Comment text can't be selected while this is on", s.tapToCollapse, set: ctrl.setTapToCollapse)
         b.toggle("Collapse only the replies", "Collapsing a comment keeps its own text and hides its replies", s.collapseRepliesOnly, set: ctrl.setCollapseRepliesOnly)
         b.toggle(

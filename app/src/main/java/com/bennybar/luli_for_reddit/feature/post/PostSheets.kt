@@ -36,6 +36,7 @@ import androidx.compose.material.icons.automirrored.outlined.TextSnippet
 import androidx.compose.material.icons.automirrored.rounded.Send
 import androidx.compose.material.icons.outlined.CheckCircleOutline
 import androidx.compose.material.icons.outlined.ContentCopy
+import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material.icons.outlined.DownloadForOffline
 import androidx.compose.material.icons.outlined.FilterAlt
 import androidx.compose.material.icons.outlined.Flag
@@ -591,6 +592,7 @@ private fun PostActionsSheet(post: Post, onComment: (() -> Unit)?, onSort: (susp
             }
             MenuGroup {
                 act(Icons.Outlined.Flag, "Report") { showReportDialog(post.fullname, post.subreddit) }
+                if (post.author != "[deleted]") act(Icons.Outlined.Palette, "Colour u/${post.author}") { com.bennybar.luli_for_reddit.ui.pickUserColor(post.author) } // #407
                 act(Icons.Rounded.Block, "Block u/${post.author}") { confirmBlockUser(post.author) }
             }
             if (post.canModPost) {

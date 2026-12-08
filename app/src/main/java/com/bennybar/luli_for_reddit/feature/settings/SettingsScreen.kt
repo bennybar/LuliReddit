@@ -95,6 +95,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Label
 import androidx.compose.material.icons.rounded.VerticalAlignTop
 import androidx.compose.material.icons.rounded.Translate
 import androidx.compose.material.icons.rounded.DoNotDisturbOn
@@ -1176,6 +1177,11 @@ fun SettingsList(
             "New comments button",
             "In a thread you've read before, the \"X new\" button that steps through the comments added since",
             Icons.Rounded.FiberNew, s.threadJumpNew, ctrl::setThreadJumpNew,
+        )
+        switch(
+            "OP and NEW badges",
+            "Beside commenters' names: the post's author, and comments added since your last visit",
+            Icons.Outlined.Label, s.commentBadges, ctrl::setCommentBadges,
         )
         divider("posts")
 

@@ -3,6 +3,8 @@ package com.bennybar.luli_for_reddit.feature.post
 import androidx.compose.material3.ripple
 import com.bennybar.luli_for_reddit.ui.rememberPressShape
 import com.bennybar.luli_for_reddit.ui.nameThen
+import com.bennybar.luli_for_reddit.ui.namePillContent
+import com.bennybar.luli_for_reddit.ui.userPillText
 import com.bennybar.luli_for_reddit.ui.userColor
 import com.bennybar.luli_for_reddit.ui.userPill
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -904,6 +906,10 @@ private class ThreadActions(val vm: CommentsViewModel?, val nav: AppNavigator, v
         }
     }
 
+    fun colour(c: Comment) {
+        scope.launch { com.bennybar.luli_for_reddit.ui.pickUserColor(c.author) }
+    }
+
     fun block(c: Comment) {
         scope.launch { confirmBlockUser(c.author) }
     }
@@ -1364,6 +1370,7 @@ private fun PostHeader(post: Post, fresh: Boolean, translate: (@Composable (Dp) 
             Text(
                 nameThen(userName(p.author), " · ${timeAgo(p.createdUtc)}", userColor(p.author)),
                 Modifier.clickable { nav.openUser(p.author) },
+                inlineContent = namePillContent(userName(p.author), userColor(p.author), 12.sp) { nav.openUser(p.author) },
                 fontSize = 12.sp,
                 color = cs.onSurfaceVariant,
             )
@@ -1519,6 +1526,7 @@ private fun CalmPostHeader(
                     Text(
                         nameThen(userName(p.author), " · ${timeAgo(p.createdUtc)}", userColor(p.author)),
                         Modifier.clickable { nav.openUser(p.author) },
+                        inlineContent = namePillContent(userName(p.author), userColor(p.author), 12.5.sp) { nav.openUser(p.author) },
                         fontSize = 12.5.sp,
                         color = cs.onSurfaceVariant,
                         maxLines = 1,
@@ -1925,9 +1933,12 @@ private fun CommentTile(
             ) {
                 // Tapping the avatar/name opens the commenter's profile.
                 // The name is measured first and never gives way: the flair (weighted,
-                // so it gets what's left) is what truncates (#96).
+                // so it gets what's left) is what truncates (#96). Without a flair the name
+                // does, so a NEW badge at the end isn't cut to "NE" (#412).
                 Row(
-                    Modifier.clickable(enabled = comment.author != "[deleted]") { nav.openUser(comment.author) },
+                    Modifier
+                        .then(if (comment.authorFlair == null) Modifier.weight(1f, fill = false) else Modifier)
+                        .clickable(enabled = comment.author != "[deleted]") { nav.openUser(comment.author) },
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     if (!LocalHideAuthorDots.current) {
@@ -1939,12 +1950,12 @@ private fun CommentTile(
                         Modifier.userPill(userColor(comment.author)),
                         fontSize = 13.sp,
                         fontWeight = FontWeight.Bold,
-                        color = nameColor,
+                        color = userColor(comment.author)?.let(::userPillText) ?: nameColor,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
-                if (comment.author == opAuthor && comment.author != "[deleted]") {
+                if (settings.commentBadges && comment.author == opAuthor && comment.author != "[deleted]") {
                     Spacer(Modifier.width(6.dp))
                     Badge("OP", cs.primaryContainer, cs.onPrimaryContainer, 10.sp)
                 }
@@ -1968,7 +1979,7 @@ private fun CommentTile(
                         maxLines = 1,
                     )
                 }
-                if (isNew) {
+                if (isNew && settings.commentBadges) {
                     Spacer(Modifier.width(6.dp))
                     Badge("NEW", cs.tertiaryContainer, cs.onTertiaryContainer, 10.5.sp)
                 }
@@ -2228,6 +2239,7 @@ private fun ColumnScope.CommentMenuItems(
         if (!isOwn && c.author != "[deleted]") {
             add {
                 DropdownMenuItem(text = { Text("Report") }, onClick = { pick { actions.report(c) } }) // #221, as iOS
+                DropdownMenuItem(text = { Text("Colour u/${c.author}") }, onClick = { pick { actions.colour(c) } }) // #407
                 DropdownMenuItem(text = { Text("Block u/${c.author}") }, onClick = { pick { actions.block(c) } })
             }
         }
@@ -2474,9 +2486,12 @@ private fun CalmCommentRow(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 // The name is measured first and never gives way: the flair (weighted,
-                // so it gets what's left) is what truncates (#96).
+                // so it gets what's left) is what truncates (#96). Without a flair the name
+                // does, so a NEW badge at the end isn't cut to "NE" (#412).
                 Row(
-                    Modifier.clickable(enabled = comment.author != "[deleted]") { nav.openUser(comment.author) },
+                    Modifier
+                        .then(if (comment.authorFlair == null) Modifier.weight(1f, fill = false) else Modifier)
+                        .clickable(enabled = comment.author != "[deleted]") { nav.openUser(comment.author) },
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     if (!LocalHideAuthorDots.current) {
@@ -2488,12 +2503,12 @@ private fun CalmCommentRow(
                         Modifier.userPill(userColor(comment.author)),
                         fontSize = 13.sp,
                         fontWeight = FontWeight.Medium,
-                        color = nameColor,
+                        color = userColor(comment.author)?.let(::userPillText) ?: nameColor,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
-                if (isOp) {
+                if (isOp && settings.commentBadges) {
                     Spacer(Modifier.width(6.dp))
                     Badge("OP", cs.primaryContainer, cs.onPrimaryContainer, 10.sp)
                 }
@@ -2517,7 +2532,7 @@ private fun CalmCommentRow(
                         maxLines = 1,
                     )
                 }
-                if (isNew) {
+                if (isNew && settings.commentBadges) {
                     Spacer(Modifier.width(6.dp))
                     Badge("NEW", cs.tertiaryContainer, cs.onTertiaryContainer, 10.5.sp)
                 }

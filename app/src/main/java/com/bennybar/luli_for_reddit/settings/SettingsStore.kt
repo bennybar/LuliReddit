@@ -155,6 +155,7 @@ class SettingsStore(private val p: Prefs) {
             threadJumpOp = b("threadJumpOp", d.threadJumpOp),
             threadJumpMine = b("threadJumpMine", d.threadJumpMine),
             threadJumpNew = b("threadJumpNew", d.threadJumpNew),
+            commentBadges = b("commentBadges", d.commentBadges),
             threadJumpNext = b("threadJumpNext", d.threadJumpNext),
             threadButtonsHideOnScroll = b("threadButtonsHideOnScroll", d.threadButtonsHideOnScroll),
             resumeThreads = b("resumeThreads", d.resumeThreads),
@@ -403,6 +404,7 @@ class SettingsStore(private val p: Prefs) {
     fun setThreadJumpOp(v: Boolean) { p.setBool("threadJumpOp", v); set { it.copy(threadJumpOp = v) } }
     fun setThreadJumpMine(v: Boolean) { p.setBool("threadJumpMine", v); set { it.copy(threadJumpMine = v) } }
     fun setThreadJumpNew(v: Boolean) { p.setBool("threadJumpNew", v); set { it.copy(threadJumpNew = v) } }
+    fun setCommentBadges(v: Boolean) { p.setBool("commentBadges", v); set { it.copy(commentBadges = v) } }
     fun setThreadJumpNext(v: Boolean) { p.setBool("threadJumpNext", v); set { it.copy(threadJumpNext = v) } }
     fun setThreadButtonsHideOnScroll(v: Boolean) { p.setBool("threadButtonsHideOnScroll", v); set { it.copy(threadButtonsHideOnScroll = v) } }
     fun setResumeThreads(v: Boolean) { p.setBool("resumeThreads", v); set { it.copy(resumeThreads = v) } }

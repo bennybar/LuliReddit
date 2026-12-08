@@ -364,6 +364,7 @@ data class Settings(
     val threadJumpOp: Boolean = true, // show OP comments jump button in thread toolbar
     val threadJumpMine: Boolean = true, // show your comments jump button in thread toolbar
     val threadJumpNew: Boolean = true, // the thread toolbar's "X new" comments stepper (#401)
+    val commentBadges: Boolean = true, // OP and NEW beside commenters' names (#412)
     val threadJumpNext: Boolean = true, // the thread toolbar's next top-level comment button (#121)
     val threadButtonsHideOnScroll: Boolean = false, // the thread's buttons step aside while you scroll (#210)
     val resumeThreads: Boolean = true, // reopening a thread scrolls back to where you left off (#179); off: from the top (#269)
