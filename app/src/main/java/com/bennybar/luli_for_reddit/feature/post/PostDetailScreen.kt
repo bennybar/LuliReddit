@@ -136,7 +136,6 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.Reply
 import androidx.compose.material.icons.automirrored.rounded.Sort
 import androidx.compose.material.icons.rounded.AddCircleOutline
-import androidx.compose.material.icons.rounded.AddComment
 import androidx.compose.material.icons.rounded.Link
 import androidx.compose.material.icons.rounded.ArrowDownward
 import androidx.compose.material.icons.rounded.ArrowUpward
@@ -459,7 +458,7 @@ fun PostDetailScreen(subreddit: String, postId: String, focusCommentId: String?)
     }
 
     val actions = remember(vm, nav) { ThreadActions(vm, nav, scope) }
-    actions.post = thread?.post
+    actions.post = thread?.post ?: initialPost // New comment works while the comments load (#424)
     actions.flat = flat
     actions.translatedComments = ui.commentTranslations.keys
     // Snapshot state on actions, so the post header (inside the list, which skips
@@ -544,10 +543,12 @@ fun PostDetailScreen(subreddit: String, postId: String, focusCommentId: String?)
             ThreadFabPosition.RIGHT -> FabPosition.End
         },
         floatingActionButton = {
-            if (thread != null) {
+            // From the start, while the comments load (#424); the jumps come with them.
+            val fabPost = thread?.post ?: initialPost
+            if (fabPost != null) {
                 // Settings › New comments button off (#401): no "X new" stepper.
                 val newCount = remember(flat, since, username, settings.threadJumpNew) { if (settings.threadJumpNew) flat.count(::isNew) else 0 }
-                val opAuthor = thread.post.author
+                val opAuthor = fabPost.author
                 val hasOp = remember(flat, opAuthor, settings.threadJumpOp) {
                     settings.threadJumpOp && opAuthor.isNotEmpty() && opAuthor != "[deleted]" && flat.any { !it.isMore && it.author == opAuthor }
                 }
@@ -558,7 +559,7 @@ fun PostDetailScreen(subreddit: String, postId: String, focusCommentId: String?)
                     newCount = newCount,
                     hasOp = hasOp,
                     hasMine = hasMine,
-                    hasComments = settings.threadJumpNext && thread.comments.isNotEmpty(), // the ↓ button (#121)
+                    hasComments = settings.threadJumpNext && thread?.comments?.isNotEmpty() == true, // the ↓ button (#121)
                     onPrevNew = { jumpNext(backwards = true, match = ::isNew) },
                     onNextNew = { jumpNext(match = ::isNew) },
                     onOp = { jumpNext { it.author == opAuthor } },
@@ -575,8 +576,8 @@ fun PostDetailScreen(subreddit: String, postId: String, focusCommentId: String?)
                     position = settings.threadFabPosition,
                     onComment = { actions.replyToPost() },
                     onTop = { scope.launch { listState.animateScrollToItem(0) } },
-                    onSummarize = if (!aiKey.isNullOrEmpty()) ({ showSummarySheet(thread.post, flat) }) else null,
-                    onAsk = if (!aiKey.isNullOrEmpty()) ({ showAskSheet(thread.post, flat) { id -> revealId = id } }) else null,
+                    onSummarize = if (thread != null && !aiKey.isNullOrEmpty()) ({ showSummarySheet(thread.post, flat) }) else null,
+                    onAsk = if (thread != null && !aiKey.isNullOrEmpty()) ({ showAskSheet(thread.post, flat) { id -> revealId = id } }) else null,
                     onNext = { jumpNext { it.depth == 0 } },
                     onPrev = {
                         haptic.performHapticFeedback(HapticFeedbackType.SegmentTick)
@@ -1294,7 +1295,7 @@ private fun ThreadToolbar(
         }
     }
     when (button) {
-        ThreadFab.NEW_COMMENT -> CollapsingFab(Icons.Rounded.AddComment, button.label, expanded, onClick = onComment)
+        ThreadFab.NEW_COMMENT -> CollapsingFab(NewCommentIcon, button.label, expanded, onClick = onComment)
         ThreadFab.SCROLL_TOP -> CollapsingFab(Icons.Rounded.VerticalAlignTop, button.label, expanded, onClick = onTop)
         ThreadFab.OFF -> {}
     }
@@ -1510,7 +1511,12 @@ private fun CalmPostHeader(
     // The card's icon, already loaded, so it shows at once rather than reloading (#424).
     val iconUrl = p.subredditIcon ?: SubredditIcons.icon(p.subreddit) ?: about?.iconUrl
     var joinedOverride by remember(p.subreddit) { mutableStateOf<Boolean?>(null) }
-    val joined = joinedOverride ?: about?.userIsSubscriber
+    // Until the about answers, the subscriptions already loaded say it: Join showed only
+    // with the comments, popping in beside the name (#424).
+    val known = remember(p.subreddit) {
+        app.repository.loadedSubscriptions?.let { subs -> subs.any { it.name.equals(p.subreddit, ignoreCase = true) } }
+    }
+    val joined = joinedOverride ?: about?.userIsSubscriber ?: known
     // The bar's copy of the community (#348) uses this icon too: no second request for it.
     val lift = LocalCommunityLift.current
     LaunchedEffect(lift, iconUrl) { iconUrl?.let { lift?.iconUrl = it } }

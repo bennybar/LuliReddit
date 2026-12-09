@@ -612,6 +612,9 @@ final class RedditRepository: Sendable {
         return (json["data"]["children"].arr() ?? []).compactMap { $0["data"].map(RedditUser.fromData) }
     }
 
+    /// The subscriptions loaded last, without asking Reddit; nil before.
+    var loadedSubscriptions: [Subreddit]? { state.withLock { $0.subsCache } }
+
     /// Drops the in-memory subscription cache (e.g. on account switch).
     func clearSubsCache() {
         state.withLock {

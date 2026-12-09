@@ -244,7 +244,10 @@ struct PostHeaderView: View {
 
     /// Join's state, when its button shows.
     private var joinShown: Bool? {
-        let joined = model.joinedOverride ?? model.about?.userIsSubscriber
+        // Until the about answers, the subscriptions already loaded say it: Join showed only
+        // with the comments, popping in beside the name (#424).
+        let known = app.repository.loadedSubscriptions.map { $0.contains { $0.name.caseInsensitiveCompare(post.subreddit) == .orderedSame } }
+        let joined = model.joinedOverride ?? model.about?.userIsSubscriber ?? known
         return !app.session.username.isEmpty && app.settings.value.postJoinButton ? joined : nil
     }
 

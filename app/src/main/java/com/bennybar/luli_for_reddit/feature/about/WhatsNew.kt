@@ -55,6 +55,15 @@ class Release(val version: String, val date: String, val highlights: List<String
  */
 val CHANGELOG = listOf(
     Release(
+        "2.0.163", "Dec 9, 2026",
+        listOf(
+            "The New comment button shows while the comments load, and works then too (#424)",
+            "Join shows at once on the post page from your loaded subscriptions, rather than popping in with the comments (#424)",
+            "The New comment icon is outlined, with its tail on the left like the other bubbles (#426)",
+            "Meme and humour flairs get a single smiling face icon (#426)",
+        ),
+    ),
+    Release(
         "2.0.162", "Dec 9, 2026",
         listOf(
             "The feed loads again by itself when the network comes back, if it couldn't reach Reddit when you opened the app (#428)",

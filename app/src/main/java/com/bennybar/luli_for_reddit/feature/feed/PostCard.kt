@@ -14,9 +14,9 @@ import androidx.compose.runtime.LaunchedEffect
 import com.bennybar.luli_for_reddit.ui.theme.ScaledText
 import com.bennybar.luli_for_reddit.ui.theme.TextKind
 import androidx.compose.material.icons.outlined.Sell
+import androidx.compose.material.icons.outlined.SentimentVerySatisfied
 import androidx.compose.material.icons.outlined.Newspaper
 import androidx.compose.material.icons.outlined.PlayCircle
-import androidx.compose.material.icons.outlined.TheaterComedy
 import androidx.compose.material.icons.outlined.Forum
 import androidx.compose.material.icons.outlined.Chat
 import androidx.compose.material.icons.outlined.VisibilityOff
@@ -1723,7 +1723,7 @@ private fun flairIcon(text: String): ImageVector {
         "discuss" in t -> Icons.Outlined.Forum
         "question" in t || "help" in t -> Icons.AutoMirrored.Rounded.HelpOutline
         "news" in t -> Icons.Outlined.Newspaper
-        "meme" in t || "humor" in t || "funny" in t -> Icons.Outlined.TheaterComedy
+        "meme" in t || "humor" in t || "funny" in t -> Icons.Outlined.SentimentVerySatisfied // one smiling face (#426)
         t == "oc" || "image" in t || "photo" in t || "art" in t -> Icons.Outlined.Image
         "video" in t -> Icons.Outlined.PlayCircle
         else -> Icons.Outlined.Sell

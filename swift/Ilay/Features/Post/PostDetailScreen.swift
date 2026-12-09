@@ -111,6 +111,7 @@ struct PostDetailScreen: View {
                 }
                 if initialPost == nil { initialPost = NavCache.get(postId) }
                 dwell.post = thread?.post ?? initialPost
+                if actions.post == nil { actions.post = initialPost }
             }
             .onDisappear {
                 // A pushed profile or subreddit covers the thread: learn from what was read so far.
@@ -134,7 +135,7 @@ struct PostDetailScreen: View {
     }
 
     private func syncActions() {
-        actions.post = thread?.post
+        actions.post = thread?.post ?? initialPost // New comment works while the comments load (#424)
         actions.flat = flat
         actions.translatedComments = Set(ui.commentTranslations.keys)
         actions.reveal = { revealId = $0 }
@@ -156,9 +157,10 @@ struct PostDetailScreen: View {
             let position = app.settings.value.threadFabPosition
             ZStack(alignment: position == .left ? .bottomLeading : position == .middle ? .bottom : .bottomTrailing) {
                 list.ignoresSafeArea()
-                    if let thread {
+                    // From the start, while the comments load (#424); the jumps come with them.
+                    if let fabPost = thread?.post ?? initialPost {
                         let settings = app.settings.value
-                        let opAuthor = thread.post.author
+                        let opAuthor = fabPost.author
                         let hasOp = settings.threadJumpOp && !opAuthor.isEmpty && opAuthor != "[deleted]" && flat.contains { !$0.isMore && $0.author == opAuthor }
                         ThreadToolbar(
                             expanded: toolbarScroll.expanded,
@@ -167,8 +169,8 @@ struct PostDetailScreen: View {
                             newCount: settings.threadJumpNew ? flat.lazy.filter { isNew($0) }.count : 0,
                             hasOp: hasOp,
                             hasMine: settings.threadJumpMine && !username.isEmpty && flat.contains { !$0.isMore && $0.author == username },
-                            hasNext: settings.threadJumpNext && !thread.comments.isEmpty,
-                            hasAi: aiKey != nil,
+                            hasNext: settings.threadJumpNext && thread?.comments.isEmpty == false,
+                            hasAi: aiKey != nil && thread != nil,
                             onPrevNew: { jumpNext(backwards: true, match: isNew) },
                             onNextNew: { jumpNext(match: isNew) },
                             onOp: { jumpNext { $0.author == opAuthor } },
@@ -176,8 +178,8 @@ struct PostDetailScreen: View {
                             onMine: { jumpNext { $0.author == username } },
                             onPrevMine: { jumpNext(backwards: true) { $0.author == username } },
                             onComment: { actions.replyToPost() },
-                            onSummarize: { showSummarySheet(thread.post, flat) },
-                            onAsk: { showAskSheet(thread.post, flat) { revealId = $0 } },
+                            onSummarize: { showSummarySheet(fabPost, flat) },
+                            onAsk: { showAskSheet(fabPost, flat) { revealId = $0 } },
                             onNext: { jumpNext { $0.depth == 0 } },
                             onPrev: prevTopLevel
                         )

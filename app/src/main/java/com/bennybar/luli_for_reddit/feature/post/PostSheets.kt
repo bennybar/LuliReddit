@@ -48,8 +48,8 @@ import com.bennybar.luli_for_reddit.feature.media.shareAsMedia
 import com.bennybar.luli_for_reddit.feature.media.canShareAsMedia
 import androidx.compose.material.icons.outlined.PermMedia
 import androidx.compose.material.icons.outlined.ThumbDown
+import androidx.compose.material.icons.outlined.AddComment
 import androidx.compose.material.icons.rounded.DoneAll
-import androidx.compose.material.icons.rounded.AddComment
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Block
 import androidx.compose.material.icons.rounded.CheckCircle
@@ -505,7 +505,7 @@ private fun PostActionsSheet(post: Post, onComment: (() -> Unit)?, onSort: (susp
             // In a thread: New comment (with the floating button off, Settings › Thread buttons),
             // and Sort comments, also by the comment count (#402), for when that's scrolled away.
             if (onComment != null || onSort != null) MenuGroup {
-                if (onComment != null) act(Icons.Rounded.AddComment, "New comment") { onComment() }
+                if (onComment != null) act(NewCommentIcon, "New comment") { onComment() }
                 if (onSort != null) act(Icons.AutoMirrored.Rounded.Sort, "Sort comments") { onSort() }
             }
             MenuGroup {
@@ -859,3 +859,24 @@ suspend fun confirmDelete(what: String): Boolean =
 /** Browsing without an account: account-only actions are left out. */
 private fun anonymousSession(): Boolean =
     (app.session.state.value as? com.bennybar.luli_for_reddit.auth.SessionState.LoggedIn)?.session?.anonymous != false
+
+/**
+ * New comment: the outlined add-comment bubble, mirrored so its tail is on the left like
+ * the app's other bubbles (#426). The plus is symmetric, so only the tail moves.
+ */
+internal val NewCommentIcon: androidx.compose.ui.graphics.vector.ImageVector by lazy {
+    val src = androidx.compose.material.icons.Icons.Outlined.AddComment
+    androidx.compose.ui.graphics.vector.ImageVector.Builder(
+        name = "NewComment",
+        defaultWidth = src.defaultWidth,
+        defaultHeight = src.defaultHeight,
+        viewportWidth = src.viewportWidth,
+        viewportHeight = src.viewportHeight,
+    ).apply {
+        addGroup(scaleX = -1f, pivotX = src.viewportWidth / 2)
+        for (n in src.root) if (n is androidx.compose.ui.graphics.vector.VectorPath) {
+            addPath(n.pathData, n.pathFillType, n.name, n.fill, n.fillAlpha, n.stroke, n.strokeAlpha, n.strokeLineWidth, n.strokeLineCap, n.strokeLineJoin, n.strokeLineMiter)
+        }
+        clearGroup()
+    }.build()
+}
