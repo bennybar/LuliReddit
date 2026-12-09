@@ -16,13 +16,22 @@ applicationId/namespace `com.bennybar.luli_for_reddit`; OAuth redirect
 Countly app key (analytics, countly.ibarak.org); cache dir `luli_cache`; every prefs key and secure-storage key.
 
 ## Build
+Android builds run on **bennybar2**, not on this Mac (they spin up its fan; the user
+wants the Mac free for their own work). `~/.local/bin/ilay-build [gradle tasks…]`
+rsyncs the working tree (uncommitted changes included; no .git, swift/, named/) to
+`/root/ilay-build` there, runs Gradle (`-q`, `nice`), and copies the APKs back to
+`app/build/outputs/apk/` here. Default tasks: `:app:testDebugUnitTest :app:assembleRelease`.
 ```
-export JAVA_HOME="/Applications/Android Studio.app/Contents/jbr/Contents/Home"
-export ANDROID_HOME="$HOME/Library/Android/sdk"   # local.properties is gitignored
-./gradlew :app:assembleDebug        # compile check
-./gradlew :app:testDebugUnitTest    # JVM unit tests
+~/.local/bin/ilay-build                       # tests + signed release APKs
+~/.local/bin/ilay-build :app:assembleDebug    # compile check only
 ```
-Release: `./gradlew :app:assembleRelease` (versionCode scheme 20000+build: it must stay above the Flutter per-ABI codes, abi*1000+build, e.g. 2051) (needs `key.properties` + the .jks at
+The server has its own `key.properties` + .jks (synced with the tree) and Gradle settings
+in `/root/.gradle/gradle.properties` (4 GB heap, Kotlin in-process, daemon quits after
+15 idle minutes: the box also runs media services). Incremental builds take seconds.
+Local Gradle only as a fallback if bennybar2 is unreachable (say so):
+`JAVA_HOME="/Applications/Android Studio.app/Contents/jbr/Contents/Home" ANDROID_HOME="$HOME/Library/Android/sdk" ./gradlew …`.
+iOS builds (xcodebuild) can only run on this Mac.
+Release: versionCode scheme 20000+build: it must stay above the Flutter per-ABI codes, abi*1000+build, e.g. 2051 (needs `key.properties` + the .jks at
 the repo root; both gitignored).
 Emulator: the remote one on bennybar2 (see ~/.claude/CLAUDE.md): `~/.local/bin/remote-emu up`,
 then `adb -s 127.0.0.1:15557` (x86_64: install `ilay-X-x86_64.apk`); **`remote-emu down` when done**.
