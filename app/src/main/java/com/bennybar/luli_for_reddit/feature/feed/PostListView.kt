@@ -152,7 +152,12 @@ import androidx.compose.ui.unit.Velocity
 fun rememberFeedController(feedKey: String): FeedController {
     val version by app.feed.version.collectAsState()
     // Started right here (not in an effect) so the cached page can paint a frame sooner.
-    return remember(feedKey, version) { app.feed.controller(feedKey).also { it.start() } }
+    // Not the Posts tab's while a link from another app is open over it (#430).
+    val held = app.holdFrontpage && feedKey == app.settings.value.postsTabKey
+    val controller = remember(feedKey, version) { app.feed.controller(feedKey).also { if (!held) it.start() } }
+    // Home shown after the link's screen (← or back into Ilay): it loads now.
+    if (held) LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { if (app.linkScreenOpened) app.releaseFrontpage() }
+    return controller
 }
 
 /**

@@ -145,11 +145,13 @@ class IlayActivity : ComponentActivity() {
         if (savedInstanceState != null && !activityCreatedInProcess) app.restoredProcess = true
         activityCreatedInProcess = true
         if (savedInstanceState == null) {
-            prestartFrontpage()
             trackAppStarted()
             // Reopened from Recents after the process died: the launch intent is
             // the old one (e.g. a notification tap) — don't replay it.
             if (intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY == 0) handleIntent(intent)
+            // Opened for a link from another app (#430): no feed loading under it for nobody.
+            val link = pendingLink.value
+            if (link != null && link != HOME_SHORTCUT) app.holdFrontpage = true else prestartFrontpage()
         }
         setContent {
             val settings by app.settings.state.collectAsStateWithLifecycle()
@@ -329,13 +331,16 @@ private fun AppRoot(pendingLink: MutableStateFlow<Uri?>) {
         navigator.scope.launch {
             // Share links (/r/<sub>/s/<code>) redirect to the real post first.
             val target = if (isShareLink(uri)) resolveShareLink(uri) ?: uri else uri
-            when {
+            val route = if (isRedditMediaHost(target.host)) null else routeForRedditUrl(target)
+            // Its own screen: Back from it returns to the app the link came from (#430).
+            if (route != null) navigator.pushFromLink(route) else {
+                // The viewer over Home, or the browser: Home is what's left, so it loads.
+                app.releaseFrontpage()
                 // i.redd.it / v.redd.it / preview.redd.it: straight into the viewer.
-                isRedditMediaHost(target.host) -> navigator.openLink(target.toString())
-                else -> routeForRedditUrl(target)?.let(navigator::push)
-                    // A reddit page Ilay can't show (wiki, settings…): the browser,
-                    // keeping whatever was open here.
-                    ?: navigator.openInBrowser(target)
+                if (isRedditMediaHost(target.host)) navigator.openLink(target.toString())
+                // A reddit page Ilay can't show (wiki, settings…): the browser,
+                // keeping whatever was open here.
+                else navigator.openInBrowser(target)
             }
         }
     }
@@ -472,6 +477,20 @@ private inline fun <reified T : Route> NavGraphBuilder.screen(
     CompositionLocalProvider(LocalScreenTransition provides screen) {
         Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface)) {
             // Opened from the side bar (#111): one of its destinations, with the side bar over it.
+            // Opened for a link from another app (#430): Back returns to that app, leaving what
+            // was open in Ilay as it was. First, so the screen's own Back (a search field…) wins.
+            // The bar's ← still goes to Home, the way into the app.
+            val fromLink = remember(entry) { entry.savedStateHandle.get<Boolean>(com.bennybar.luli_for_reddit.nav.FROM_LINK) == true }
+            if (fromLink) {
+                val activity = androidx.activity.compose.LocalActivity.current
+                val nav = LocalNavigator.current
+                androidx.activity.compose.BackHandler {
+                    // Its own task (the usual case): to the back, so the other app shows.
+                    // Inside the other app's task: finishing returns to it.
+                    if (activity?.isTaskRoot == true) activity.moveTaskToBack(true) else activity?.finish()
+                    nav.pop()
+                }
+            }
             val sideBarRoute = remember(entry) { if (entry.savedStateHandle.get<Boolean>(SIDE_BAR_PAGE) == true) entry.toRoute<T>() else null }
             if (sideBarRoute != null) SideBarPage(sideBarRoute) { content(entry) } else content(entry)
         }

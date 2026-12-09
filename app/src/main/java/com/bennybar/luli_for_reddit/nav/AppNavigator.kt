@@ -34,6 +34,8 @@ val LocalNavigator = staticCompositionLocalOf<AppNavigator> { error("No navigato
 
 /** Back stack entry flag (its saved state, so it survives process death): the side bar opened this page (#111). */
 const val SIDE_BAR_PAGE = "sideBarPage"
+/** Opened for a link from another app (#430): Back from it returns to that app. */
+const val FROM_LINK = "fromLink"
 
 /**
  * App-wide navigation + feedback: routes, links (media in the viewer,
@@ -60,6 +62,13 @@ class AppNavigator(
     }
 
     fun pop(): Boolean = controller.popBackStack()
+
+    /** A screen for a link from another app (#430): Back from it returns to that app. */
+    fun pushFromLink(route: Route) {
+        push(route)
+        controller.currentBackStackEntry?.savedStateHandle?.set(FROM_LINK, true)
+        app.linkScreenOpened = true
+    }
 
     /**
      * Opens [route] as one of the side bar's destinations (#111): in place of

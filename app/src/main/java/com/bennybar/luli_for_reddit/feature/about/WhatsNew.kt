@@ -55,6 +55,13 @@ class Release(val version: String, val date: String, val highlights: List<String
  */
 val CHANGELOG = listOf(
     Release(
+        "2.0.165", "Dec 9, 2026",
+        listOf(
+            "Back from a post, community or profile opened from a link in another app returns to that app; the arrow at the top still goes to Ilay's Home (#430)",
+            "Opening Ilay for a link no longer loads your feed underneath it; it loads when you go to Home (#430)",
+        ),
+    ),
+    Release(
         "2.0.164", "Dec 9, 2026",
         listOf(
             "The New comment button's icon is filled again, like the other floating buttons, with its tail still on the left (#426)",

@@ -1,6 +1,7 @@
 package com.bennybar.luli_for_reddit
 
 import com.bennybar.luli_for_reddit.state.RecentSubreddits
+import com.bennybar.luli_for_reddit.settings.postsTabKey
 import com.bennybar.luli_for_reddit.feature.inbox.RedditNotifications
 import android.content.Context
 import com.bennybar.luli_for_reddit.auth.AuthRepository
@@ -50,6 +51,21 @@ class AppContainer(val context: Context) {
      * still fresh rather than loading anew.
      */
     @Volatile var restoredProcess = false
+
+    /**
+     * Opened for a link from another app (#430): the Posts tab's feed waits until Home is
+     * actually shown, rather than loading under the post for nobody.
+     */
+    @Volatile var holdFrontpage = false
+    /** A link's screen was opened: Home showing after that means you went there. */
+    @Volatile var linkScreenOpened = false
+
+    /** Loads the held Posts-tab feed now (Home shown, or the link didn't open a screen). */
+    fun releaseFrontpage() {
+        if (!holdFrontpage) return
+        holdFrontpage = false
+        feed.controller(settings.value.postsTabKey).start()
+    }
 
     val prefs = Prefs(context).also { com.bennybar.luli_for_reddit.model.SubredditIcons.attach(it) }
     val secureStore = SecureStore(context)
