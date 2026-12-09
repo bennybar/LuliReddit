@@ -209,6 +209,9 @@ final class RedditHomeLoader: NSObject, WKNavigationDelegate {
         restart: Bool,
         cookieHeader: String,
         want: Int = 25,
+        // How many a restart waits for. The page has 3 at once and the rest 2–4s later:
+        // Home's first page takes the 3 (the list asks for more itself); Blend wants 10.
+        firstTarget: Int = 10,
         onProgress: ((Int) -> Void)? = nil, // running count, for the UI
         onPosts: (([PagePost]) -> Void)? = nil // each read's new posts, as soon as they're read
     ) async throws -> [PagePost] {
@@ -235,7 +238,7 @@ final class RedditHomeLoader: NSObject, WKNavigationDelegate {
 
             // A refresh hands back the first posts as soon as they render; the feed
             // pages for more on its own as you scroll.
-            let target = restart ? 10 : want
+            let target = restart ? firstTarget : want
             var fresh: [PagePost] = []
             let deadline = nowMillis() + 15_000
             var lastGrowth = nowMillis()
@@ -251,12 +254,11 @@ final class RedditHomeLoader: NSObject, WKNavigationDelegate {
                 let grew = fresh.count > before
                 if grew, let got = page?.posts {
                     showFewerIds.formUnion(got.filter(\.canShowFewer).map { $0.id.removePrefix("t3_") })
-                    // Read: the page leaves them out of the next read (see readPosts).
-                    await markRead(got.map(\.id))
-                }
-                if grew {
+                    // First, so their full posts are asked for before the round trip below.
                     onPosts?(Array(fresh[before...]))
                     onProgress?(fresh.count)
+                    // Read: the page leaves them out of the next read (see readPosts).
+                    await markRead(got.map(\.id))
                 }
                 if fresh.count >= target { break }
                 let now = nowMillis()
@@ -422,7 +424,7 @@ final class RedditHomeLoader: NSObject, WKNavigationDelegate {
         webView.removeFromSuperview()
     }
 
-    private func eval(_ js: String) async -> Any? {
+    private func eval(_ js: String, timeout: Double = 2) async -> Any? {
         guard let v = view else { return nil }
         // While the page is reloading, the WebView can drop a script's result
         // callback entirely; without a timeout that hung a refresh forever on
@@ -435,7 +437,7 @@ final class RedditHomeLoader: NSObject, WKNavigationDelegate {
                 cont.resume(returning: result)
             }
             v.evaluateJavaScript(js) { result, _ in finish(result) }
-            DispatchQueue.main.asyncAfter(deadline: .now() + 2) { finish(nil) }
+            DispatchQueue.main.asyncAfter(deadline: .now() + timeout) { finish(nil) }
         }
     }
 
@@ -443,7 +445,10 @@ final class RedditHomeLoader: NSObject, WKNavigationDelegate {
     /// previous page. It ran ten times a second over every post on the page: hundreds
     /// after a few batches. Now the page hands over only new ones (`markRead`).
     private func read() async -> HomePageRead? {
-        let result = await eval(Self.readPosts) as? String
+        // The 2s is for a reload, which can drop the callback. Once the page has loaded, its own
+        // script inserting a batch can hold a read up for over 2s: timing out there threw the
+        // read away and ran it again.
+        let result = await eval(Self.readPosts, timeout: loadFinishedAt == nil ? 2 : 5) as? String
         // This runs ten times a second while the user scrolls: off the main thread.
         return await Task.detached { HomePageRead.parse(result) }.value
     }
@@ -669,11 +674,13 @@ final class RedditHomeEngine {
     // continues with For You until the next refresh.
     @ObservationIgnored private var fellBack = false
     @ObservationIgnored private var loadGen = 0 // bumped by each first-page Home load
+    @ObservationIgnored private var savedFirst: [Post]? // the saved first page, until the next batch joins it
     @ObservationIgnored private var homeEmpty = 0 // consecutive empty "more" batches from Reddit Home
 
     /// How long a page waits, once read, for full posts still on their way before it shows
     /// the page's own cards instead (ms).
     static let fullPostsDeadline = 500
+    static let firstFullPostsDeadline = 1_000
 
     // The next batch, read ahead while the user scrolls the current one, with its full
     // posts asked for as it's read.
@@ -712,6 +719,7 @@ final class RedditHomeEngine {
             let l = openLoader()
             if firstPage {
                 loadGen += 1
+                savedFirst = nil
                 progress = 0
                 prefetch?.cancel()
                 prefetch = nil
@@ -730,7 +738,7 @@ final class RedditHomeEngine {
                 f.onArrive = { [weak self] posts in
                     self?.warm(posts.filter { firstIds.contains($0.fullname) })
                 }
-                page = try await l.next(restart: true, cookieHeader: cookie, onProgress: { [weak self] n in self?.progress = n }, onPosts: { [weak self] posts in
+                page = try await l.next(restart: true, cookieHeader: cookie, firstTarget: 1, onProgress: { [weak self] n in self?.progress = n }, onPosts: { [weak self] posts in
                     if f.firstAskedAt == nil { homeTrace("first posts read", since: started) }
                     let first = posts.prefix(max(0, Self.warmedCards - firstIds.count))
                     firstIds += first.map(\.id)
@@ -763,17 +771,17 @@ final class RedditHomeEngine {
             let gen = loadGen
             let user = c.session.username
             let cards: [Post]
-            let (got, complete) = await full.wait(for: page.map(\.id), deadline: Self.fullPostsDeadline)
+            // The first page is now the page's first 3 posts, on screen at once: a little longer
+            // for their full posts, so they don't paint from the page and then change.
+            let (got, complete) = await full.wait(for: page.map(\.id), deadline: firstPage ? Self.firstFullPostsDeadline : Self.fullPostsDeadline)
             // The ones in (the first few, which the page shows well before the rest: the
             // cards on screen) come complete; page cards for the others, which the requests
             // in flight complete a moment later, below the fold.
             cards = page.map { p in got[p.id].map { withCard($0, p) } ?? p.toPost() }
             if complete {
                 homeTrace("full posts ready", since: started)
-                if firstPage && !user.isEmpty && c.session.username == user && gen == loadGen {
-                    let posts = page.compactMap { p in got[p.id].map { withCard($0, p) } }
-                    let repo = c.repository
-                    Task.detached { await saveForYouPage(user: user, posts: posts, raw: { repo.rawPost($0) }, feed: "home") }
+                if !user.isEmpty && c.session.username == user && gen == loadGen {
+                    saveHome(user: user, posts: page.compactMap { p in got[p.id].map { withCard($0, p) } }, firstPage: firstPage)
                 }
             } else {
                 homeTrace("full posts in: \(got.count)/\(page.count)", since: started)
@@ -964,10 +972,17 @@ final class RedditHomeEngine {
         guard let full, !stale() else { return }
         let posts = withReasons(full, page)
         onUpgrades?(posts)
-        if firstPage && !user.isEmpty {
-            let repo = c.repository
-            Task.detached { await saveForYouPage(user: user, posts: posts, raw: { repo.rawPost($0) }, feed: "home") }
-        }
+        if !user.isEmpty { saveHome(user: user, posts: posts, firstPage: firstPage) }
+    }
+
+    /// Saves the Home page for a restore or a failed load: the first page, then once more
+    /// with the batch after it, since the first page is only the 3 posts the page has at once.
+    private func saveHome(user: String, posts: [Post], firstPage: Bool) {
+        guard firstPage || savedFirst != nil else { return }
+        let all = firstPage ? posts : (savedFirst ?? []) + posts
+        savedFirst = firstPage ? posts : nil
+        let repo = c.repository
+        Task.detached { await saveForYouPage(user: user, posts: all, raw: { repo.rawPost($0) }, feed: "home") }
     }
 
     /// The user is looking at `postId` in Ilay: follow it in the hidden page so

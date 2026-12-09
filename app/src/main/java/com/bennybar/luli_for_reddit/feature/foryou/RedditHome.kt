@@ -211,6 +211,9 @@ class RedditHomeLoader(private val context: Context) {
         restart: Boolean,
         cookieHeader: String,
         want: Int = 25,
+        // How many a restart waits for. The page has 3 at once and the rest 2–4s later:
+        // Home's first page takes the 3 (the list asks for more itself); Blend wants 10.
+        firstTarget: Int = 10,
         onProgress: ((Int) -> Unit)? = null, // running count, for the UI
         onPosts: ((List<PagePost>) -> Unit)? = null, // each read's new posts, as soon as they're read
     ): List<PagePost> = withContext(Dispatchers.Main) {
@@ -234,7 +237,7 @@ class RedditHomeLoader(private val context: Context) {
 
             // A refresh hands back the first posts as soon as they render; the feed
             // pages for more on its own as you scroll.
-            val target = if (restart) 10 else want
+            val target = if (restart) firstTarget else want
             val fresh = ArrayList<PagePost>()
             val deadline = System.currentTimeMillis() + 15_000
             var lastGrowth = System.currentTimeMillis()
@@ -253,10 +256,11 @@ class RedditHomeLoader(private val context: Context) {
                 if (grew) {
                     val got = page!!.posts
                     showFewerIds = showFewerIds + got.filter { it.canShowFewer }.map { it.id.removePrefix("t3_") }
-                    // Read: the page leaves them out of the next read (see READ_POSTS).
-                    markRead(got.map { it.id })
+                    // First, so their full posts are asked for before the round trip below.
                     onPosts?.invoke(fresh.subList(before, fresh.size).toList())
                     onProgress?.invoke(fresh.size)
+                    // Read: the page leaves them out of the next read (see READ_POSTS).
+                    markRead(got.map { it.id })
                 }
                 if (fresh.size >= target) break
                 val now = System.currentTimeMillis()
@@ -344,8 +348,12 @@ class RedditHomeLoader(private val context: Context) {
         // Creating the first WebView starts Chromium on the main thread (100–300ms):
         // let the app's first frame and the loading deck draw before that.
         awaitFrame()
-        suspendCancellableCoroutine { cont ->
-            Looper.myQueue().addIdleHandler { if (cont.isActive) cont.resume(Unit); false }
+        // Then a quiet moment, but not for long: while the app starts and the deck animates
+        // the main thread is rarely idle, and this waited seconds (once, most of a minute).
+        withTimeoutOrNull(100) {
+            suspendCancellableCoroutine { cont ->
+                Looper.myQueue().addIdleHandler { if (cont.isActive) cont.resume(Unit); false }
+            }
         }
         loadWebSessionCookies(cookieHeader)
 
@@ -395,12 +403,12 @@ class RedditHomeLoader(private val context: Context) {
         v.loadUrl(HOME)
     }
 
-    private suspend fun eval(js: String): String? {
+    private suspend fun eval(js: String, timeout: Long = 2_000): String? {
         val v = view ?: return null
         // While the page is reloading, the WebView can drop a script's result
         // callback entirely; without a timeout that hung a refresh forever on
         // "Opening your Home…" (the deadline check never ran again).
-        return withTimeoutOrNull(2_000) {
+        return withTimeoutOrNull(timeout) {
             suspendCancellableCoroutine { cont ->
                 v.evaluateJavascript(js) { if (cont.isActive) cont.resume(it) }
             }
@@ -416,7 +424,10 @@ class RedditHomeLoader(private val context: Context) {
      * Now the page hands over only new ones ([markRead]), decoded off the main thread.
      */
     private suspend fun read(): PageRead? = try {
-        val r = eval(READ_POSTS)
+        // The 2s is for a reload, which can drop the callback. Once the page has loaded, its own
+        // script inserting a batch can hold a read up for over 2s: timing out there threw the
+        // read away and ran it again.
+        val r = eval(READ_POSTS, if (loadFinishedAt == null) 2_000 else 5_000)
         if (r == null || r == "null") null
         else withContext(Dispatchers.Default) {
             // evaluateJavascript returns the script's string result JSON-quoted.
@@ -686,6 +697,7 @@ class RedditHomeEngine internal constructor(private val c: AppContainer, private
     // continues with For You until the next refresh.
     @Volatile private var fellBack = false
     @Volatile private var loadGen = 0 // bumped by each first-page Home load
+    @Volatile private var savedFirst: List<Post>? = null // the saved first page, until the next batch joins it
     @Volatile private var homeEmpty = 0 // consecutive empty "more" batches from Reddit Home
 
     // The next batch, read ahead while the user scrolls the current one, with its full
@@ -710,6 +722,7 @@ class RedditHomeEngine internal constructor(private val c: AppContainer, private
             val l = loader ?: RedditHomeLoader(c.context).also { loader = it }
             if (firstPage) {
                 loadGen++
+                savedFirst = null
                 _progress.value = 0
                 prefetch?.cancel()
                 prefetch = null
@@ -727,7 +740,7 @@ class RedditHomeEngine internal constructor(private val c: AppContainer, private
                 // posts. They were only asked for once the cards had landed.
                 val firstIds = java.util.Collections.synchronizedList(ArrayList<String>())
                 f.onArrive = { posts -> warm(posts.filter { firstIds.contains(it.fullname) }) }
-                page = l.next(restart = true, cookieHeader = cookie, onProgress = { n -> _progress.value = n }, onPosts = { posts ->
+                page = l.next(restart = true, cookieHeader = cookie, firstTarget = 1, onProgress = { n -> _progress.value = n }, onPosts = { posts ->
                     if (f.firstAskedAt == null) homeTrace("first posts read", started)
                     val first = posts.take((WARMED_CARDS - firstIds.size).coerceAtLeast(0))
                     firstIds += first.map { it.id }
@@ -759,16 +772,17 @@ class RedditHomeEngine internal constructor(private val c: AppContainer, private
             // cards straight from the page now, and the full posts in the background.
             val gen = loadGen
             val user = c.session.username
-            val (got, complete) = full.wait(page.map { it.id }, FULL_POSTS_DEADLINE_MS)
+            // The first page is now the page's first 3 posts, on screen at once: a little longer
+            // for their full posts, so they don't paint from the page and then change.
+            val (got, complete) = full.wait(page.map { it.id }, if (firstPage) FIRST_FULL_POSTS_DEADLINE_MS else FULL_POSTS_DEADLINE_MS)
             // The ones in (the first few, which the page shows well before the rest: the
             // cards on screen) come complete; page cards for the others, which the requests
             // in flight complete a moment later, below the fold.
             val cards = page.map { p -> got[p.id]?.let { withCard(it, p) } ?: p.toPost() }
             if (complete) {
                 homeTrace("full posts ready", started)
-                if (firstPage && user.isNotEmpty() && c.session.username == user && gen == loadGen) {
-                    val posts = page.mapNotNull { p -> got[p.id]?.let { withCard(it, p) } }
-                    launchIo { saveForYouPage(c.context, user, posts, c.repository::rawPost, feed = "home") }
+                if (user.isNotEmpty() && c.session.username == user && gen == loadGen) {
+                    saveHome(user, page.mapNotNull { p -> got[p.id]?.let { withCard(it, p) } }, firstPage)
                 }
             } else {
                 homeTrace("full posts in: ${got.size}/${page.size}", started)
@@ -942,9 +956,17 @@ class RedditHomeEngine internal constructor(private val c: AppContainer, private
         val byId = page.associateBy { it.id.removePrefix("t3_") }
         val posts = full.map { p -> byId[p.id]?.let { withCard(p, it) } ?: p }
         _upgrades.emit(posts)
-        if (firstPage && user.isNotEmpty()) {
-            launchIo { saveForYouPage(c.context, user, posts, c.repository::rawPost, feed = "home") }
-        }
+        if (user.isNotEmpty()) saveHome(user, posts, firstPage)
+    }
+
+    /**
+     * Saves the Home page for a restore or a failed load: the first page, then once more
+     * with the batch after it, since the first page is only the 3 posts the page has at once.
+     */
+    private fun saveHome(user: String, posts: List<Post>, firstPage: Boolean) {
+        val all = if (firstPage) posts else (savedFirst ?: return) + posts
+        savedFirst = if (firstPage) posts else null
+        launchIo { saveForYouPage(c.context, user, all, c.repository::rawPost, feed = "home") }
     }
 
     /** The full post [p] keeping what its page [card] had: Reddit's reason, and the photo. */
@@ -981,6 +1003,7 @@ class RedditHomeEngine internal constructor(private val c: AppContainer, private
     companion object {
         /** How long a page waits, once read, for full posts still on their way before it shows the page's own cards instead. */
         const val FULL_POSTS_DEADLINE_MS = 500L
+        const val FIRST_FULL_POSTS_DEADLINE_MS = 1_000L
 
         /** How many of the first cards get their pictures warmed while the deck shows. */
         const val WARMED_CARDS = 4

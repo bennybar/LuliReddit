@@ -55,6 +55,14 @@ class Release(val version: String, val date: String, val highlights: List<String
  */
 val CHANGELOG = listOf(
     Release(
+        "2.0.161", "Dec 9, 2026",
+        listOf(
+            "Home loads faster: it shows as soon as Reddit's first posts are read rather than waiting for ten, and the rest follow",
+            "Home's following pages come about half a second sooner",
+            "Home no longer stalls before starting to load on some app starts",
+        ),
+    ),
+    Release(
         "2.0.160", "Dec 8, 2026",
         listOf(
             "Gallery carousel applies on the post page too, and moved to Settings › Appearance › Layout, shown in its preview (#427)",
