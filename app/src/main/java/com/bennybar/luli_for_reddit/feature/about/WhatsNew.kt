@@ -55,6 +55,16 @@ class Release(val version: String, val date: String, val highlights: List<String
  */
 val CHANGELOG = listOf(
     Release(
+        "2.0.162", "Dec 9, 2026",
+        listOf(
+            "The feed loads again by itself when the network comes back, if it couldn't reach Reddit when you opened the app (#428)",
+            "A load that hangs on opening the app is given up and tried again, rather than waiting up to half a minute (#428)",
+            "Coming back to the app after a while starts fresh network connections, so the first load doesn't wait on a dropped one (#428)",
+            "Images on the post page no longer flash when the comments finish loading (#424)",
+            "Outlined flair icons for the generic tag and news flairs too (#426)",
+        ),
+    ),
+    Release(
         "2.0.161", "Dec 9, 2026",
         listOf(
             "Home loads faster: it shows as soon as Reddit's first posts are read rather than waiting for ten, and the rest follow",

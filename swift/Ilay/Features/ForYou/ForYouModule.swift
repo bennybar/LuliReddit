@@ -866,7 +866,12 @@ final class ForYouEngine {
         var cursorJson = JsonObject()
         for k in next.keys.sorted() { cursorJson[k] = .string(next[k]!) }
         return ForYouPage(
-            listing: Listing(items: result.ranked, after: hasMore ? cursorJson.encoded() : nil),
+            // Offline, the sources answer with saved copies: said so, so the feed tries
+            // again rather than taking it for a load (#428; it showed an empty For You).
+            listing: Listing(
+                items: result.ranked, after: hasMore ? cursorJson.encoded() : nil,
+                fromCache: results.contains { $0.listing != nil } && !results.contains { $0.listing?.fromCache == false }
+            ),
             cursors: next,
             leftovers: result.leftovers,
             meta: result.meta,

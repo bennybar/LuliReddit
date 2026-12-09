@@ -1,4 +1,5 @@
 import Foundation
+import Network
 import UIKit
 import Observation
 
@@ -71,6 +72,10 @@ private let restoredPage = "restored"
     @ObservationIgnored private var started = false
     @ObservationIgnored private var cacheConsulted = false
     @ObservationIgnored private var showingCache = false // a cached page is on screen, fresh one in flight
+    /// The load gave up on Reddit and shows the saved page: it tries again when the network
+    /// comes back (#428), rather than waiting for the keep time or a pull.
+    @ObservationIgnored private var onSavedCopy = false
+    @ObservationIgnored private var network: NWPathMonitor?
     @ObservationIgnored private var paintedCache: Listing<Post>? // that page, kept while the load tries again (#393)
     /// The cached page on screen was scrolled: its fresh page waits behind "New posts"
     /// rather than replacing the list under the finger.
@@ -130,7 +135,19 @@ private let restoredPage = "restored"
         let own = app.settings.value.subredditSorts[key.lowercased()]
         sort = own?.sort ?? app.settings.value.defaultSort
         time = own?.time ?? .day
-        if key.isEmpty { AppAway.watch() }
+        if key.isEmpty {
+            AppAway.watch()
+            let monitor = NWPathMonitor()
+            monitor.pathUpdateHandler = { [weak self] path in
+                guard path.status == .satisfied else { return }
+                Task { @MainActor in
+                    guard let self, self.onSavedCopy, !self.isBuilding, self.current != nil else { return }
+                    self.rebuild(showLoading: false, retry: true)
+                }
+            }
+            monitor.start(queue: DispatchQueue(label: "ilay.feed.network"))
+            network = monitor
+        }
     }
 
     /// First use: builds the feed (Riverpod builds a provider on first watch).
@@ -194,6 +211,7 @@ private let restoredPage = "restored"
     }
 
     func dispose() {
+        network?.cancel()
         if isFrontpage {
             engines?.onHomeUpgrades = nil
             engines?.disposeHome()
@@ -295,6 +313,7 @@ private let restoredPage = "restored"
             guard let cached else { throw error }
             if redditHome, let at = (try? await engines?.homeCachedFirstPageTime()) ?? nil { engines?.homeStatus = .saved(at: at) }
             showingCache = false
+            onSavedCopy = true
             // Count the attempt as a load: otherwise every return to the feed
             // (refreshIfExpired) retried at once, swapping in the loading deck
             // and losing the scroll position each time while offline.
@@ -306,6 +325,8 @@ private let restoredPage = "restored"
         // the network still waking up (a morning open, #393) that looked like a fresh
         // load and nothing tried again. The saved posts stay up while it does.
         if listing.fromCache && !lastTry { throw URLError(.notConnectedToInternet) }
+        // The last try, still the saved copy: loaded again once the network is back (#428).
+        onSavedCopy = listing.fromCache
         showingCache = false
         lastLoaded = nowMillis()
         // The cached page was being scrolled: the fresh one waits behind "New posts"
@@ -348,7 +369,18 @@ private let restoredPage = "restored"
             var lastError: Error?
             while true {
                 do {
-                    ui = .data(try await build(lastTry: waits.isEmpty))
+                    let lastTry = waits.isEmpty
+                    // A try with more to come gets a time limit (#428): a request that hangs rather
+                    // than fails held the next try back for up to a minute. The last one takes its time.
+                    let limit: Double? = lastTry || redditHome ? nil : deckMode ? 15 : 8
+                    if let limit {
+                        let inner = Task { try await build(lastTry: lastTry) }
+                        let timer = Task { try? await Task.sleep(for: .seconds(limit)); inner.cancel() }
+                        defer { timer.cancel() }
+                        ui = .data(try await withTaskCancellationHandler { try await inner.value } onCancel: { inner.cancel() })
+                    } else {
+                        ui = .data(try await build(lastTry: lastTry))
+                    }
                     return
                 } catch {
                     if Task.isCancelled { return }

@@ -566,6 +566,7 @@ class ForYouEngine internal constructor(private val c: AppContainer, private val
         // The first real failure (not a timeout), to report if nothing at all loads.
         var firstError: Exception? = null
         var answered = false // a source answered (even with nothing new)
+        var live = false // one answered from Reddit, not the client's saved copy
         var failed = false // a source failed or timed out
         fun source(label: String? = null, secondary: Boolean = true, f: suspend () -> Listing<Post>): Deferred<Listing<Post>?> = async {
             // On the app scope, so a late one can outlive this page.
@@ -590,6 +591,7 @@ class ForYouEngine internal constructor(private val c: AppContainer, private val
                 if (!kept && !req.isCompleted) req.cancel()
             }?.also { l ->
                 answered = true
+                if (!l.fromCache) live = true
                 if (firstPage) _progress.update { it + l.items.size }
             }
         }
@@ -831,6 +833,9 @@ class ForYouEngine internal constructor(private val c: AppContainer, private val
             listing = Listing(
                 result.ranked,
                 after = if (hasMore) JsonObject(next.mapValues { JsonPrimitive(it.value) }).toString() else null,
+                // Offline, the sources answer with saved copies: said so, so the feed tries
+                // again rather than taking it for a load (#428; it showed an empty For You).
+                fromCache = answered && !live,
             ),
             cursors = next,
             leftovers = result.leftovers,

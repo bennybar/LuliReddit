@@ -68,6 +68,14 @@ class FeedController(val key: String) {
     private var started = false
     private var cacheConsulted = false
     private var showingCache = false // a cached page is on screen, fresh one in flight
+    // The load gave up on Reddit and shows the saved page: it tries again when Android reports
+    // a network (#428), rather than waiting for the keep time or a pull.
+    @Volatile private var onSavedCopy = false
+    private val networkBack = object : android.net.ConnectivityManager.NetworkCallback() {
+        override fun onAvailable(network: android.net.Network) {
+            scope.launch(Dispatchers.Main) { if (onSavedCopy && !isBuilding && current != null) rebuild(showLoading = false, retry = true) }
+        }
+    }
     private var paintedCache: Listing<Post>? = null // that page, kept while the load tries again (#393)
     // The cached page on screen was scrolled: its fresh page waits behind "New posts"
     // rather than replacing the list under the finger.
@@ -101,7 +109,14 @@ class FeedController(val key: String) {
         init {
             androidx.lifecycle.ProcessLifecycleOwner.get().lifecycle.addObserver(object : androidx.lifecycle.DefaultLifecycleObserver {
                 override fun onStop(owner: androidx.lifecycle.LifecycleOwner) { since = System.currentTimeMillis() }
-                override fun onStart(owner: androidx.lifecycle.LifecycleOwner) { back = System.currentTimeMillis() }
+                override fun onStart(owner: androidx.lifecycle.LifecycleOwner) {
+                    back = System.currentTimeMillis()
+                    // Away a minute or more: the connections kept from before may have been cut
+                    // silently while the phone slept, and a request on one just waited, up to the
+                    // 30s read timeout, while a pull (a new request) came at once (#428). Idle ones
+                    // only; nothing new is asked of Reddit.
+                    if (since > 0 && back - since >= AWAY) com.bennybar.luli_for_reddit.core.net.Http.client.connectionPool.evictAll()
+                }
             })
         }
 
@@ -145,6 +160,7 @@ class FeedController(val key: String) {
 
     init {
         if (isFrontpage) AppAway.watch()
+        if (isFrontpage) runCatching { app.context.getSystemService(android.net.ConnectivityManager::class.java).registerDefaultNetworkCallback(networkBack) }
         // Reddit Home deals its cards straight from the page; the full posts
         // (media, video, NSFW…) arrive moments later and replace them in place.
         if (isFrontpage) scope.launch {
@@ -209,6 +225,7 @@ class FeedController(val key: String) {
     }
 
     fun dispose() {
+        if (isFrontpage) runCatching { app.context.getSystemService(android.net.ConnectivityManager::class.java).unregisterNetworkCallback(networkBack) }
         if (isFrontpage) app.forYou.redditHome.dispose()
         scope.cancel()
     }
@@ -345,6 +362,7 @@ class FeedController(val key: String) {
             if (cached == null) throw e
             if (redditHome) app.forYou.redditHome.cachedFirstPageTime()?.let { app.forYou.redditHome.status.value = HomeStatus.Saved(it) }
             showingCache = false
+            onSavedCopy = true
             // Count the attempt as a load: otherwise every return to the feed
             // (refreshIfExpired) retried at once, swapping in the loading deck
             // and losing the scroll position each time while offline.
@@ -355,6 +373,8 @@ class FeedController(val key: String) {
         // the network still waking up (a morning open, #393) that looked like a fresh
         // load and nothing tried again. The saved posts stay up while it does.
         if (listing.fromCache && !lastTry) throw java.io.IOException("Reddit couldn't be reached; showing the saved copy")
+        // The last try, still the saved copy: loaded again once the network is back (#428).
+        onSavedCopy = listing.fromCache
         showingCache = false
         lastLoaded = System.currentTimeMillis()
         // The cached page was being scrolled: the fresh one waits behind "New posts"
@@ -394,7 +414,15 @@ class FeedController(val key: String) {
             val waits = if (retry) RETRY_WAITS.iterator() else emptyList<Long>().iterator()
             while (true) {
                 try {
-                    _ui.value = FeedUi.Data(build(lastTry = !waits.hasNext()))
+                    val lastTry = !waits.hasNext()
+                    // A try with more to come gets a time limit (#428): a request that hangs rather
+                    // than fails held the next try back for up to 30s. The last one takes its time.
+                    val limit = if (lastTry || redditHome) null else if (deckMode) 15_000L else 8_000L
+                    val state = if (limit == null) build(lastTry) else {
+                        kotlinx.coroutines.withTimeoutOrNull(limit) { build(lastTry) }
+                            ?: throw java.io.IOException("Reddit took too long to answer")
+                    }
+                    _ui.value = FeedUi.Data(state)
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {

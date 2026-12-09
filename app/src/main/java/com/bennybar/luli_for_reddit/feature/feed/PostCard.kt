@@ -13,6 +13,8 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.runtime.LaunchedEffect
 import com.bennybar.luli_for_reddit.ui.theme.ScaledText
 import com.bennybar.luli_for_reddit.ui.theme.TextKind
+import androidx.compose.material.icons.outlined.Sell
+import androidx.compose.material.icons.outlined.Newspaper
 import androidx.compose.material.icons.outlined.PlayCircle
 import androidx.compose.material.icons.outlined.TheaterComedy
 import androidx.compose.material.icons.outlined.Forum
@@ -78,12 +80,10 @@ import androidx.compose.material.icons.rounded.Gif
 import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.Link
 import androidx.compose.material.icons.rounded.MoreVert
-import androidx.compose.material.icons.rounded.Newspaper
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.PlayCircleFilled
 import androidx.compose.material.icons.rounded.PushPin
 import androidx.compose.material.icons.rounded.Repeat
-import androidx.compose.material.icons.rounded.Sell
 import androidx.compose.material.icons.rounded.Share
 import com.bennybar.luli_for_reddit.feature.media.shareAsMedia
 import com.bennybar.luli_for_reddit.feature.media.canShareAsMedia
@@ -1722,11 +1722,11 @@ private fun flairIcon(text: String): ImageVector {
     return when {
         "discuss" in t -> Icons.Outlined.Forum
         "question" in t || "help" in t -> Icons.AutoMirrored.Rounded.HelpOutline
-        "news" in t -> Icons.Rounded.Newspaper
+        "news" in t -> Icons.Outlined.Newspaper
         "meme" in t || "humor" in t || "funny" in t -> Icons.Outlined.TheaterComedy
         t == "oc" || "image" in t || "photo" in t || "art" in t -> Icons.Outlined.Image
         "video" in t -> Icons.Outlined.PlayCircle
-        else -> Icons.Rounded.Sell
+        else -> Icons.Outlined.Sell
     }
 }
 

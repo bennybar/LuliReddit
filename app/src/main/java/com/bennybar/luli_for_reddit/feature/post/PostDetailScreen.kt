@@ -590,20 +590,7 @@ fun PostDetailScreen(subreddit: String, postId: String, focusCommentId: String?)
     ) { padding ->
         Box(Modifier.fillMaxSize().padding(top = padding.calculateTopPadding()).nestedScroll(fab)) {
             when {
-                thread != null -> Column(Modifier.fillMaxSize()) {
-                    RefreshBox(isRefreshing = ui.refreshing, onRefresh = vm::refresh, modifier = Modifier.weight(1f)) {
-                        CommentList(
-                            thread = thread,
-                            listState = listState,
-                            username = username,
-                            isNew = ::isNew,
-                            currentMatchId = currentMatchId,
-                            settings = settings,
-                            actions = actions,
-                        )
-                    }
-                }
-                ui.error != null && !ui.loading -> Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
+                thread == null && ui.error != null && !ui.loading -> Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         Text(
                             "Could not load this post.\n${friendlyError(ui.error)}",
@@ -613,12 +600,22 @@ fun PostDetailScreen(subreddit: String, postId: String, focusCommentId: String?)
                         Button(onClick = vm::refresh) { Text("Retry") }
                     }
                 }
-                // Paint the post we already have (from the feed) while comments load. The thread's
-                // list state: reading down the post meanwhile isn't thrown back to the top (#388).
-                else -> LazyColumn(Modifier.fillMaxSize(), state = listState, contentPadding = PaddingValues(top = 6.dp)) { // as CommentList's (#424)
-                    if (initialPost != null) item(key = "header") { PostHeader(initialPost, fresh = false, vm = actions.vm) } // its sort at once (#424)
-                    item(key = "loading") {
-                        Box(Modifier.fillMaxWidth().padding(40.dp), contentAlignment = Alignment.Center) { Loading() }
+                // While the comments load, the post we already have (from the feed), in the same
+                // list as the loaded page: it stays put when they arrive, rather than being built
+                // again with its picture flashing (#424). The thread's list state: reading down the
+                // post meanwhile isn't thrown back to the top (#388).
+                else -> Column(Modifier.fillMaxSize()) {
+                    RefreshBox(isRefreshing = ui.refreshing, onRefresh = vm::refresh, modifier = Modifier.weight(1f)) {
+                        CommentList(
+                            thread = thread,
+                            loadingPost = initialPost,
+                            listState = listState,
+                            username = username,
+                            isNew = ::isNew,
+                            currentMatchId = currentMatchId,
+                            settings = settings,
+                            actions = actions,
+                        )
                     }
                 }
             }
@@ -952,7 +949,8 @@ private class ThreadActions(val vm: CommentsViewModel?, val nav: AppNavigator, v
 
 @Composable
 private fun CommentList(
-    thread: PostThread,
+    thread: PostThread?, // null while it loads: [loadingPost] and a spinner
+    loadingPost: Post?,
     listState: LazyListState,
     username: String,
     isNew: (Comment) -> Boolean,
@@ -960,7 +958,7 @@ private fun CommentList(
     settings: Settings,
     actions: ThreadActions,
 ) {
-    val flat = thread.flat
+    val flat = thread?.flat ?: emptyList()
     // Animated images in the thread pause while it scrolls (see rememberPauseWhileScrolling).
     val scrolling = remember(listState) { { listState.isScrollInProgress } }
     val found by app.authorAvatars.icons.collectAsState()
@@ -991,16 +989,21 @@ private fun CommentList(
             // Room for the floating buttons, so the last comment clears them.
             contentPadding = PaddingValues(top = 6.dp, bottom = 160.dp),
         ) {
-            item(key = "header", contentType = "header") {
+            val post = thread?.post ?: loadingPost
+            if (post != null) item(key = "header", contentType = "header") {
                 Column {
                     // Translate sits on the post, with its share / save.
-                    PostHeader(thread.post, fresh = true, translate = actions.translateButton, vm = actions.vm)
+                    PostHeader(post, fresh = thread != null, translate = actions.translateButton.takeIf { thread != null }, vm = actions.vm)
                     // Contest mode (#204): why the order looks random and the scores are missing.
                     // In the header's item, so the comments stay where scrolling expects them.
-                    if (thread.post.contestMode) ContestNotice()
+                    if (thread?.post?.contestMode == true) ContestNotice()
                 }
             }
-            if (flat.isEmpty()) {
+            if (thread == null) {
+                item(key = "loading", contentType = "loading") {
+                    Box(Modifier.fillMaxWidth().padding(40.dp), contentAlignment = Alignment.Center) { Loading() }
+                }
+            } else if (flat.isEmpty()) {
                 item(key = "empty", contentType = "empty") {
                     Box(Modifier.fillMaxWidth().padding(40.dp), contentAlignment = Alignment.Center) { Text("No comments yet") }
                 }
