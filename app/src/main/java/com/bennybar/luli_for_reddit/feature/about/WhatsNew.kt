@@ -55,6 +55,12 @@ class Release(val version: String, val date: String, val highlights: List<String
  */
 val CHANGELOG = listOf(
     Release(
+        "2.0.164", "Dec 9, 2026",
+        listOf(
+            "The New comment button's icon is filled again, like the other floating buttons, with its tail still on the left (#426)",
+        ),
+    ),
+    Release(
         "2.0.163", "Dec 9, 2026",
         listOf(
             "The New comment button shows while the comments load, and works then too (#424)",

@@ -49,6 +49,7 @@ import com.bennybar.luli_for_reddit.feature.media.canShareAsMedia
 import androidx.compose.material.icons.outlined.PermMedia
 import androidx.compose.material.icons.outlined.ThumbDown
 import androidx.compose.material.icons.outlined.AddComment
+import androidx.compose.material.icons.rounded.AddComment
 import androidx.compose.material.icons.rounded.DoneAll
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Block
@@ -505,7 +506,7 @@ private fun PostActionsSheet(post: Post, onComment: (() -> Unit)?, onSort: (susp
             // In a thread: New comment (with the floating button off, Settings › Thread buttons),
             // and Sort comments, also by the comment count (#402), for when that's scrolled away.
             if (onComment != null || onSort != null) MenuGroup {
-                if (onComment != null) act(NewCommentIcon, "New comment") { onComment() }
+                if (onComment != null) act(NewCommentIconOutlined, "New comment") { onComment() }
                 if (onSort != null) act(Icons.AutoMirrored.Rounded.Sort, "Sort comments") { onSort() }
             }
             MenuGroup {
@@ -861,13 +862,16 @@ private fun anonymousSession(): Boolean =
     (app.session.state.value as? com.bennybar.luli_for_reddit.auth.SessionState.LoggedIn)?.session?.anonymous != false
 
 /**
- * New comment: the outlined add-comment bubble, mirrored so its tail is on the left like
- * the app's other bubbles (#426). The plus is symmetric, so only the tail moves.
+ * New comment, mirrored so its tail is on the left like the app's other bubbles (#426); the
+ * plus is symmetric, so only the tail moves. Filled on the floating button, like New post's;
+ * outlined in menus, like their other entries (#420).
  */
-internal val NewCommentIcon: androidx.compose.ui.graphics.vector.ImageVector by lazy {
-    val src = androidx.compose.material.icons.Icons.Outlined.AddComment
-    androidx.compose.ui.graphics.vector.ImageVector.Builder(
-        name = "NewComment",
+internal val NewCommentIcon: ImageVector by lazy { tailLeft(androidx.compose.material.icons.Icons.Rounded.AddComment, "NewComment") }
+internal val NewCommentIconOutlined: ImageVector by lazy { tailLeft(androidx.compose.material.icons.Icons.Outlined.AddComment, "NewCommentOutlined") }
+
+private fun tailLeft(src: ImageVector, name: String): ImageVector =
+    ImageVector.Builder(
+        name = name,
         defaultWidth = src.defaultWidth,
         defaultHeight = src.defaultHeight,
         viewportWidth = src.viewportWidth,
@@ -879,4 +883,3 @@ internal val NewCommentIcon: androidx.compose.ui.graphics.vector.ImageVector by 
         }
         clearGroup()
     }.build()
-}
