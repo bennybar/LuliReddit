@@ -55,6 +55,12 @@ class Release(val version: String, val date: String, val highlights: List<String
  */
 val CHANGELOG = listOf(
     Release(
+        "2.0.168", "Dec 10, 2026",
+        listOf(
+            "On a community's or a user's page, tapping the name in the folded top bar takes you back to the top (#431)",
+        ),
+    ),
+    Release(
         "2.0.167", "Dec 10, 2026",
         listOf(
             "Tapping a post's flair shows the community's posts with that flair: its search, with the flair as a tag in the field, newest first, with search's sorts and times (#437)",

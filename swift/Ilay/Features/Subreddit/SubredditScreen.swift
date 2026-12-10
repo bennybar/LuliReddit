@@ -76,6 +76,8 @@ struct SubredditScreen: View {
     @State private var restTop: CGFloat = 0
     /// "Joined r/x" / "Left r/x" after the banner header's + / ✓ (#277), for a few seconds.
     @State private var joinPill: String?
+    /// Each tap on the name in the folded bar (#431).
+    @State private var scrollTop = 0
     /// Home's namespace: the Search screen grows out of this page's search button (#285).
     @Environment(\.searchZoom) private var homeZoom
     /// Outside Home (previews): one of its own, matching nothing.
@@ -107,7 +109,7 @@ struct SubredditScreen: View {
                     Button("Content filters") { nav.push(.contentFilters) }.buttonStyle(.glass)
                 }
             } else {
-                PostListView(feedKey: name, fabScroll: fab) {
+                PostListView(feedKey: name, fabScroll: fab, scrollTop: scrollTop) {
                     if banner, case let .data(s) = vm.about {
                         SubredditBannerHeader(about: s, vm: vm) { joined in
                             joinPill = joined ? "Joined \(subredditName(s.namePrefixed))" : "Left \(subredditName(s.namePrefixed))"
@@ -141,11 +143,17 @@ struct SubredditScreen: View {
             .toolbar {
                 if banner {
                     // The icon and name, in the bar once the header has gone under it.
+                    // A tap on them: back to the top (#431).
                     ToolbarItem(placement: .principal) {
-                        HStack(spacing: 8) {
-                            LetterAvatar(name: name, size: 24, imageUrl: vm.about.value?.iconUrl)
-                            Text(subredditName(name)).font(.headline).lineLimit(1)
+                        Button { scrollTop += 1 } label: {
+                            HStack(spacing: 8) {
+                                LetterAvatar(name: name, size: 24, imageUrl: vm.about.value?.iconUrl)
+                                Text(subredditName(name)).font(.headline).lineLimit(1)
+                            }
                         }
+                        .buttonStyle(.plain)
+                        .disabled(!folded)
+                        .accessibilityHint("Scrolls to the top")
                         .opacity(folded ? 1 : 0)
                         .animation(.easeOut(duration: 0.2), value: folded)
                     }

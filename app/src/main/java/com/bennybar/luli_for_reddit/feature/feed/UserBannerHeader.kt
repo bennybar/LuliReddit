@@ -67,6 +67,7 @@ internal fun UserHeaderBar(
     onSwitchAccount: (() -> Unit)?,
     bar: BannerBar,
     onFollowed: (Boolean) -> Unit,
+    onTop: () -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
     val icon = user?.iconUrl
@@ -85,6 +86,7 @@ internal fun UserHeaderBar(
         leading = bar.leading,
         trailing = if (user == null || !canFollow) null else { enabled -> FollowButton(user, enabled, onFollowed) },
         onName = onSwitchAccount,
+        onTop = onTop,
         actions = bar.actions,
     )
 }

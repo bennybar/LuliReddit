@@ -21,6 +21,7 @@ import androidx.compose.runtime.MutableFloatState
 import com.bennybar.luli_for_reddit.ui.subredditName
 import androidx.compose.runtime.LaunchedEffect
 import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.flow.Flow
 import androidx.compose.material3.ToggleButton
 import com.bennybar.luli_for_reddit.ui.Loading
@@ -283,7 +284,10 @@ fun UserProfileBody(
     // list scrolls, the picture and name sliding into the bar, then the rest slides away.
     val title = rememberCollapsingTitle(extra = userHeaderExtra(user)) { listAtTop && headerOffset == 0f }
     val listModifier = if (bannerBar == null) Modifier.nestedScroll(collapse) else Modifier.nestedScroll(title).nestedScroll(collapse)
-    LaunchedEffect(scrollTop) { scrollTop?.drop(1)?.collect { headerOffset = 0f; listAtTop = true } }
+    // The name in the folded bar takes you back up too (#431), as the Profile tab's reselect.
+    val tapTop = remember { MutableStateFlow(0) }
+    val toTop = remember(scrollTop) { if (scrollTop == null) tapTop else merge(scrollTop, tapTop.drop(1)) }
+    LaunchedEffect(toTop) { toTop.drop(1).collect { headerOffset = 0f; listAtTop = true } }
     // Another tab's list may be anywhere: found out at its next scroll.
     LaunchedEffect(pager.currentPage) { listAtTop = false }
 
@@ -298,6 +302,7 @@ fun UserProfileBody(
             UserHeaderBar(
                 title, username, user, canFollow = !isSelf && me.isNotEmpty(), onSwitchAccount, bannerBar,
                 onFollowed = { on -> followPill = "${if (on) "Followed" else "Unfollowed"} ${userName(username)}" },
+                onTop = { tapTop.value++ },
             )
         }
         Column(
@@ -360,7 +365,7 @@ fun UserProfileBody(
                     },
                     itemKey = Post::id,
                     listModifier = listModifier,
-                    scrollTop = scrollTop,
+                    scrollTop = toTop,
                     emptyLabel = "No posts yet",
                     staleAfterMillis = staleAfter,
                 ) { PostCard(it) }
@@ -370,7 +375,7 @@ fun UserProfileBody(
                     },
                     itemKey = Comment::fullname,
                     listModifier = listModifier,
-                    scrollTop = scrollTop,
+                    scrollTop = toTop,
                     emptyLabel = "No comments yet",
                     staleAfterMillis = staleAfter,
                     // Connected rows as the Inbox's (#321).
@@ -384,7 +389,7 @@ fun UserProfileBody(
                     },
                     itemKey = { if (it is Post) it.fullname else (it as Comment).fullname },
                     listModifier = listModifier,
-                    scrollTop = scrollTop,
+                    scrollTop = toTop,
                     emptyLabel = "Nothing saved",
                     staleAfterMillis = staleAfter,
                     contentType = { if (it is Post) "post" else "comment" },
@@ -396,7 +401,7 @@ fun UserProfileBody(
                     },
                     itemKey = Post::id,
                     listModifier = listModifier,
-                    scrollTop = scrollTop,
+                    scrollTop = toTop,
                     emptyLabel = "Nothing upvoted",
                     staleAfterMillis = staleAfter,
                 ) { PostCard(it) }
@@ -407,7 +412,7 @@ fun UserProfileBody(
                     },
                     itemKey = Post::id,
                     listModifier = listModifier,
-                    scrollTop = scrollTop,
+                    scrollTop = toTop,
                     emptyLabel = "Nothing downvoted",
                     staleAfterMillis = staleAfter,
                 ) { PostCard(it) }

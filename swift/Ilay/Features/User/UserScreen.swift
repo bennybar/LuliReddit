@@ -109,6 +109,8 @@ struct UserProfileBody: View {
     @State private var sort = PostSort.newest
     @State private var time = TopTime.all
     @State private var headerHeight: CGFloat = 0
+    /// Each tap on the name in the folded bar (#431): back to the top, as `scrollTop`.
+    @State private var tappedTop = 0
     @State private var tabsHeight: CGFloat = 0
 
     init(username: String, scrollTop: Int = 0, tab: Binding<String>, onSwitchAccount: (() -> Void)? = nil) {
@@ -206,7 +208,7 @@ struct UserProfileBody: View {
         .toolbar {
             if banner, case let .data(user) = model.about {
                 // The picture and name, in the bar once the header has gone under it.
-                ToolbarItem(placement: .principal) { FoldedName(model: model, user: user) }
+                ToolbarItem(placement: .principal) { FoldedName(model: model, user: user) { tappedTop += 1 } }
             }
         }
         // Above the bottom bar, in the inverse of the page's colours, as Join's.
@@ -263,7 +265,7 @@ struct UserProfileBody: View {
             // Connected rows as the Inbox's, the comment swipes voting on them (#321).
             PagedList(
                 source: source, itemKey: { AnyHashable($0.fullname) }, emptyLabel: "No comments yet",
-                staleAfterMillis: staleAfter, scrollTop: scrollTop, rowSwipes: { profileCommentSwipes($0) }
+                staleAfterMillis: staleAfter, scrollTop: scrollTop + tappedTop, rowSwipes: { profileCommentSwipes($0) }
             ) {
                 ProfileCommentRow(comment: $0, source: source)
             }
@@ -281,7 +283,7 @@ struct UserProfileBody: View {
                 emptyLabel: "Nothing saved",
                 contentType: { $0.post.map(pagedPostKind) ?? 6 },
                 staleAfterMillis: staleAfter,
-                scrollTop: scrollTop,
+                scrollTop: scrollTop + tappedTop,
                 posts: PagedPostRows(post: \.post)
             ) { item in
                 switch item {
@@ -315,7 +317,7 @@ struct UserProfileBody: View {
             emptyLabel: emptyLabel,
             contentType: pagedPostKind,
             staleAfterMillis: staleAfter,
-            scrollTop: scrollTop,
+            scrollTop: scrollTop + tappedTop,
             posts: PagedPostRows(post: { $0 })
         ) { PagedPostRow(post: $0) }
         .background(hook(source.state.items.count, top: top))
@@ -493,15 +495,22 @@ private struct UserBannerBackdrop: View {
 private struct FoldedName: View {
     let model: UserProfileModel
     let user: RedditUser
+    /// A tap on it: back to the top (#431).
+    let onTap: () -> Void
 
     var body: some View {
         // As a community's: once the banner's foot has gone under the bar; without a banner,
         // once the big picture and the name under it have.
         let folded = model.scrolled > (user.bannerUrl != nil ? profileBanner + 8 : 150)
-        HStack(spacing: 8) {
-            LetterAvatar(name: user.name, size: 24, imageUrl: user.iconUrl)
-            Text(userName(user.name)).font(.headline).lineLimit(1)
+        Button(action: onTap) {
+            HStack(spacing: 8) {
+                LetterAvatar(name: user.name, size: 24, imageUrl: user.iconUrl)
+                Text(userName(user.name)).font(.headline).lineLimit(1)
+            }
         }
+        .buttonStyle(.plain)
+        .disabled(!folded)
+        .accessibilityHint("Scrolls to the top")
         .opacity(folded ? 1 : 0)
         .animation(.easeOut(duration: 0.2), value: folded)
     }

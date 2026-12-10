@@ -323,6 +323,7 @@ fun SubredditScreen(name: String) {
                         collapsing, name, (about as? Async.Data)?.value, vm,
                         onSearch = { nav.push(Route.Search(subreddit = name)) }, onMenu = openMenu,
                         onJoined = { joined -> joinPill = if (joined) "Joined ${subredditName("r/$name")}" else "Left ${subredditName("r/$name")}" },
+                        onTop = { scope.launch { listState.animateScrollToItem(0) } },
                     )
                 } else if (settings.topBarMode == TopBarMode.FULL) {
                     // The Full bar, as on the tabs (#285): a round search bar that grows into
@@ -367,7 +368,7 @@ internal val BAR_ROW_TOP = 10.dp // the bar's row, under the status bar (Collaps
 @Composable
 private fun BannerTitleBar(
     state: CollapsingTitle, name: String, about: Subreddit?, vm: SubredditAboutViewModel,
-    onSearch: () -> Unit, onMenu: () -> Unit, onJoined: (Boolean) -> Unit,
+    onSearch: () -> Unit, onMenu: () -> Unit, onJoined: (Boolean) -> Unit, onTop: () -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
     val nav = LocalNavigator.current
@@ -388,6 +389,7 @@ private fun BannerTitleBar(
             )
         },
         subtitle = about?.let { "${compactNumber(it.subscribers)} members" },
+        onTop = onTop,
         leading = {
             if (sideBar) SideBarButton()
             else IconButton(onClick = { nav.pop() }) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back") }
@@ -447,6 +449,8 @@ internal fun BannerHeaderBar(
     leading: (@Composable () -> Unit)?,
     trailing: (@Composable (enabled: Boolean) -> Unit)?,
     onName: (() -> Unit)? = null,
+    // A tap on the name once it's in the bar: back to the list's top (#431).
+    onTop: (() -> Unit)? = null,
     actions: @Composable RowScope.() -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
@@ -589,7 +593,10 @@ internal fun BannerHeaderBar(
             contentAlignment = BiasAlignment(if (centered) -p else -1f, 0f),
         ) {
             if (onName == null) {
-                Text(name, fontSize = fontSize, fontWeight = FontWeight.ExtraBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(
+                    name,
+                    if (onTop != null && p > 0.9f) Modifier.clip(RoundedCornerShape(8.dp)).clickable(onClickLabel = "Scroll to top", onClick = onTop) else Modifier,
+                    fontSize = fontSize, fontWeight = FontWeight.ExtraBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             } else {
                 Row(
                     Modifier.clip(RoundedCornerShape(8.dp)).clickable(onClickLabel = "Switch or add account", onClick = onName),

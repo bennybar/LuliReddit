@@ -11,14 +11,18 @@ struct PostListView<Header: View>: View {
     var fabScroll: FabScroll? = nil
     /// Hosted by the Posts tab: its re-tap signal and Home's hidden subreddits apply.
     var postsTab = false
+    /// Elsewhere: each new value takes the list back to its top, as the Posts tab's re-tap
+    /// (a community's name in its folded bar, #431).
+    var scrollTop = 0
 
     @Environment(\.scenePhase) private var scenePhase
     @State private var resumedOnce = false
 
-    init(feedKey: String, postsTab: Bool = false, fabScroll: FabScroll? = nil, @ViewBuilder header: @escaping () -> Header) {
+    init(feedKey: String, postsTab: Bool = false, fabScroll: FabScroll? = nil, scrollTop: Int = 0, @ViewBuilder header: @escaping () -> Header) {
         self.feedKey = feedKey
         self.postsTab = postsTab
         self.fabScroll = fabScroll
+        self.scrollTop = scrollTop
         self.header = header
     }
 
@@ -70,7 +74,7 @@ struct PostListView<Header: View>: View {
             homeStatus: homeMode ? engines?.homeStatus : nil,
             floatingChips: s.floatingChips,
             markReadOnScroll: s.markReadOnScroll && s.trackHistory,
-            scrollSignal: postsTab ? app.navigator.frontpageScrollSignal : 0,
+            scrollSignal: postsTab ? app.navigator.frontpageScrollSignal : scrollTop,
             header: header.map { make in AnyView(make()) },
             fabScroll: fabScroll
         ))
