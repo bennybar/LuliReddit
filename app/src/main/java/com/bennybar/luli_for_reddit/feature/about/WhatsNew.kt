@@ -55,6 +55,15 @@ class Release(val version: String, val date: String, val highlights: List<String
  */
 val CHANGELOG = listOf(
     Release(
+        "2.0.169", "Dec 10, 2026",
+        listOf(
+            "The side bar shows your picture and karma at once, as last loaded, and your favorite communities too, then updates them (#444)",
+            "Pressing one vote arrow on the split vote pill no longer ripples the other one too (#443)",
+            "A collapsed comment's one-line preview is at the comment's own text size, and in the Cards style it no longer shows the comment's markdown (#434)",
+            "The search tag of a flair shows its images, not their :codes:, and \"Search in\" follows the r/ and u/ setting (#437)",
+        ),
+    ),
+    Release(
         "2.0.168", "Dec 10, 2026",
         listOf(
             "On a community's or a user's page, tapping the name in the folded top bar takes you back to the top (#431)",

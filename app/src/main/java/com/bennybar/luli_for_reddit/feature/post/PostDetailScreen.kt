@@ -2062,15 +2062,20 @@ private fun CommentTile(
                     AnimatedVisibility(!showButtons, enter = commentButtonsIn, exit = commentButtonsOut) { Spacer(Modifier.height(8.dp)) }
                 }
             } else {
-                Text(
-                    comment.body.replace('\n', ' '),
-                    Modifier.padding(start = 40.dp, end = 12.dp, bottom = 8.dp),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    fontSize = 13.sp,
-                    color = cs.onSurfaceVariant,
-                    fontStyle = FontStyle.Italic,
-                )
+                // Its words without the markdown, as Calm's (#434): "***Right.**" showed as typed.
+                val snippet = remember(comment.body) { InboxSnippet.of(comment.body) }
+                // At the comment's own size (Settings › text size), only greyed (#434).
+                ScaledText(TextKind.COMMENT) {
+                    Text(
+                        snippet.media?.label ?: snippet.text,
+                        Modifier.padding(start = 40.dp, end = 12.dp, bottom = 8.dp),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        fontSize = 15.sp,
+                        color = cs.onSurfaceVariant,
+                        fontStyle = FontStyle.Italic,
+                    )
+                }
             }
         }
     }
@@ -2645,18 +2650,21 @@ private fun CalmCommentRow(
                     Row(Modifier.padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                         Icon(media.icon, null, Modifier.size(16.dp), tint = cs.onSurfaceVariant)
                         Spacer(Modifier.width(6.dp))
-                        Text(media.label, fontSize = 13.sp, color = cs.onSurfaceVariant, fontStyle = FontStyle.Italic)
+                        ScaledText(TextKind.COMMENT) { Text(media.label, fontSize = 15.sp, color = cs.onSurfaceVariant, fontStyle = FontStyle.Italic) }
                     }
                 } else {
-                    Text(
-                        snippet.text,
-                        Modifier.padding(top = 4.dp),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        fontSize = 13.sp,
-                        color = cs.onSurfaceVariant,
-                        fontStyle = FontStyle.Italic,
-                    )
+                    // At the comment's own size (Settings › text size), only greyed (#434).
+                    ScaledText(TextKind.COMMENT) {
+                        Text(
+                            snippet.text,
+                            Modifier.padding(top = 4.dp),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            fontSize = 15.sp,
+                            color = cs.onSurfaceVariant,
+                            fontStyle = FontStyle.Italic,
+                        )
+                    }
                 }
                 return@Column
             }

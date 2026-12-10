@@ -793,6 +793,7 @@ private struct TextBelowTitle: View {
                 // tag in the field, newest first.
                 if let text = row.post.linkFlairText, !text.contains("\"") {
                     Button {
+                        flairLooks[text] = row.flair
                         app.navigator.push(.search(subreddit: row.post.subreddit, query: "flair_name:\"\(text)\"", sort: "new"))
                     } label: {
                         FlairView(runs: row.flair, symbol: row.config.display.isCalm ? row.flairSymbol : nil)

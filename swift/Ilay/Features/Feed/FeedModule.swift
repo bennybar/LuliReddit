@@ -71,16 +71,25 @@ import Observation
     /// Your own profile, for the avatars in the top bar and side bar.
     private(set) var me: RedditUser?
     @ObservationIgnored private var meJob: Task<Void, Never>?
+    @ObservationIgnored private var meFresh = false
 
-    /// Fetches `me` the first time something shows it, once per account.
+    /// Fetches `me` the first time something shows it, once per account and run. Until it
+    /// comes, your picture and karma as last loaded (#444): the side bar no longer waits for them.
     func loadMe() {
         guard let session = c.session.session, !session.anonymous else { return }
-        if me != nil || meJob != nil { return }
+        let key = userScopedKey(c.prefs, session.username, "me_cache")
+        if me == nil, let saved = c.prefs.getStringList(key), saved.count == 4 {
+            me = RedditUser(name: saved[0], iconUrl: saved[1].isEmpty ? nil : saved[1], linkKarma: Int(saved[2]) ?? 0, commentKarma: Int(saved[3]) ?? 0, createdUtc: 0)
+        }
+        if meFresh || meJob != nil { return }
         meJob = Task { [self] in
             let user = try? await c.repository.getUserAbout(session.username)
             if Task.isCancelled { return }
-            me = user
             meJob = nil
+            guard let user else { return }
+            me = user
+            meFresh = true
+            c.prefs.setStringList(key, [user.name, user.iconUrl ?? "", String(user.linkKarma), String(user.commentKarma)])
         }
     }
 
@@ -88,6 +97,7 @@ import Observation
         meJob?.cancel()
         meJob = nil
         me = nil
+        meFresh = false
         frontpage?.dispose()
         frontpage = nil
         feeds.values.forEach { $0.dispose() }

@@ -12,6 +12,11 @@ struct Release: Identifiable {
 /// 2.0 (the native app, with Reddit Home). Add the new release at the top
 /// with every release.
 let CHANGELOG = [
+    Release(version: "2.0.169", date: "Dec 10, 2026", highlights: [
+        "The side bar shows your picture and karma at once, as last loaded, and your favorite communities too, then updates them (#444)",
+        "A collapsed comment's one-line preview is at the comment's own text size (#434)",
+        "The search tag of a flair shows its images, not their :codes:, and \"Search in\" follows the r/ and u/ setting (#437)",
+    ]),
     Release(version: "2.0.168", date: "Dec 10, 2026", highlights: [
         "On a community's or a user's page, tapping the name in the folded top bar takes you back to the top (#431)",
     ]),

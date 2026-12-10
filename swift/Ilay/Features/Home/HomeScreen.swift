@@ -253,8 +253,10 @@ private struct SideBar: View {
         let anonymous = session?.anonymous != false
         let username = anonymous ? nil : session?.username
         // The Explore tab's list, so these cost no requests of their own.
-        let subs = SubscriptionsViewModel.shared.subs.value ?? []
-        let favorites = subs.filter(\.userHasFavorited)
+        let loadedFavs = SubscriptionsViewModel.shared.subs.value?.filter(\.userHasFavorited)
+        // Your favorites as last loaded until the list comes (#444), so they don't pop in each time.
+        let favKey = username.map { userScopedKey(app.prefs, $0, "sidebar_favorites") }
+        let favorites = loadedFavs ?? savedFavorites(favKey)
         let recent = app.recentSubreddits.state.map { $0.asSubreddit() }
 
         List {
@@ -347,6 +349,18 @@ private struct SideBar: View {
             SubscriptionsViewModel.shared.loadIfNeeded()
             // Your avatar and karma: one request, the first time something shows them.
             app.feed.loadMe()
+        }
+        .task(id: loadedFavs) {
+            if let loadedFavs, let favKey { app.prefs.setStringList(favKey, loadedFavs.flatMap { [$0.name, $0.iconUrl ?? ""] }) }
+        }
+    }
+
+    /// The favorites saved with the list's last load: name and icon pairs.
+    private func savedFavorites(_ key: String?) -> [Subreddit] {
+        let saved = key.flatMap { app.prefs.getStringList($0) } ?? []
+        return stride(from: 0, to: saved.count - 1, by: 2).map { i in
+            Subreddit(name: saved[i], namePrefixed: "r/\(saved[i])", title: "", description: "", subscribers: 0,
+                      iconUrl: saved[i + 1].isEmpty ? nil : saved[i + 1], userHasFavorited: true)
         }
     }
 

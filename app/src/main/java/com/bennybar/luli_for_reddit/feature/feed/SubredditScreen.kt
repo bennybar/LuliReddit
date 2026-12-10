@@ -329,7 +329,7 @@ fun SubredditScreen(name: String) {
                     // The Full bar, as on the tabs (#285): a round search bar that grows into
                     // the search page's field, its words with it.
                     FullSearchBar(
-                        "Search in r/$name",
+                        "Search in ${subredditName("r/$name")}",
                         onClick = { nav.push(Route.Search(subreddit = name)) },
                         pillModifier = Modifier.searchMorphSource(),
                         textModifier = Modifier.searchMorphSourceText(),

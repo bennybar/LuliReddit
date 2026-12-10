@@ -4,6 +4,7 @@ import com.bennybar.luli_for_reddit.model.RedditUser
 import com.bennybar.luli_for_reddit.AppContainer
 import com.bennybar.luli_for_reddit.model.Multireddit
 import com.bennybar.luli_for_reddit.state.UserScoped
+import com.bennybar.luli_for_reddit.state.userScopedKey
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -92,20 +93,36 @@ class FeedModule(private val c: AppContainer) : UserScoped {
 
     private val _me = MutableStateFlow<RedditUser?>(null)
     private var meJob: Job? = null
+    private var meFresh = false
 
     /** Your own profile, for the avatars in the top bar and side bar. */
     val me: StateFlow<RedditUser?> = _me
 
-    /** Fetches [me] the first time something shows it, once per account. */
+    /**
+     * Fetches [me] the first time something shows it, once per account and run. Until it comes,
+     * your picture and karma as last loaded (#444): the side bar no longer waits for them.
+     */
     fun loadMe() {
         val session = c.session.session?.takeIf { !it.anonymous } ?: return
-        if (_me.value != null || meJob?.isActive == true) return
-        meJob = c.scope.launch { _me.value = runCatching { c.repository.getUserAbout(session.username) }.getOrNull() }
+        val key = userScopedKey(c.prefs, session.username, "me_cache")
+        if (_me.value == null) {
+            c.prefs.getStringList(key)?.takeIf { it.size == 4 }?.let { (name, icon, link, comment) ->
+                _me.value = RedditUser(name, icon.ifEmpty { null }, linkKarma = link.toIntOrNull() ?: 0, commentKarma = comment.toIntOrNull() ?: 0, createdUtc = 0)
+            }
+        }
+        if (meFresh || meJob?.isActive == true) return
+        meJob = c.scope.launch {
+            val user = runCatching { c.repository.getUserAbout(session.username) }.getOrNull() ?: return@launch
+            _me.value = user
+            meFresh = true
+            c.prefs.setStringList(key, listOf(user.name, user.iconUrl.orEmpty(), user.linkKarma.toString(), user.commentKarma.toString()))
+        }
     }
 
     override fun onUserChanged(username: String) {
         meJob?.cancel()
         _me.value = null
+        meFresh = false
         frontpage?.dispose()
         frontpage = null
         feeds.values.forEach { it.dispose() }

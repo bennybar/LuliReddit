@@ -35,6 +35,9 @@ import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.foundation.text.InlineTextContent
+import com.bennybar.luli_for_reddit.model.UserFlair
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Clear
@@ -403,7 +406,8 @@ fun SearchScreen(subreddit: String?, query: String?, sort: String? = null, time:
                         PillTextField(
                             value = text,
                             onValueChange = { text = it },
-                            placeholder = if (restricted) "Search in r/$subreddit" else "Search Reddit",
+                            // As the "r/ and u/" setting shows names (#437).
+                            placeholder = if (restricted) "Search in ${subredditName("r/$subreddit")}" else "Search Reddit",
                             // Grows out of the search box it was opened from (#271), its words with it (#285).
                             modifier = Modifier.fillMaxWidth().searchMorphField().focusRequester(focus),
                             placeholderModifier = Modifier.searchMorphFieldText(),
@@ -420,7 +424,7 @@ fun SearchScreen(subreddit: String?, query: String?, sort: String? = null, time:
                                         }
                                     }
                                     flair?.let { f ->
-                                        TagChip(f, "Search all posts", icon = flairIcon(f)) {
+                                        TagChip(f, "Search all posts", icon = flairIcon(f), look = FlairLooks.byText[f]) {
                                             flair = null
                                             if (text.isNotBlank() || author != null) doSearch(withAuthor(text)) else vm.clear()
                                         }
@@ -846,6 +850,11 @@ private fun FilterBar(state: SearchState, vm: SearchViewModel) {
     }
 }
 
+/** How the flairs tapped this run look (#437), by their text: the search tag draws them so. */
+internal object FlairLooks {
+    val byText = HashMap<String, UserFlair>()
+}
+
 /** "flair_name:\"Flair\" rest" → ("Flair", "rest"): a community's posts with a flair (#437). */
 fun splitFlairQuery(q: String): Pair<String?, String> {
     val m = Regex("""(?i)(?:^|\s)flair_name:"([^"]+)"""").find(q) ?: return null to q.trim()
@@ -866,18 +875,26 @@ fun splitAuthorQuery(q: String): Pair<String?, String> {
  * (#437) has the flair's icon, as Calm's flair pill.
  */
 @Composable
-private fun TagChip(label: String, removeLabel: String, icon: ImageVector? = null, onRemove: () -> Unit) {
+private fun TagChip(label: String, removeLabel: String, icon: ImageVector? = null, look: UserFlair? = null, onRemove: () -> Unit) {
     val cs = MaterialTheme.colorScheme
+    // A flair as the post showed it (#437): its images drawn, not their ":name:" codes. One not
+    // seen this run (a saved search) shows its words alone.
+    val (text, emoji) = if (look != null) {
+        rememberFlairText(look)
+    } else {
+        remember(label) { AnnotatedString(label.replace(Regex(":[\\w-]+:"), "").trim().ifEmpty { label }) } to emptyMap<String, InlineTextContent>()
+    }
+    val shownIcon = icon.takeIf { emoji.isEmpty() }
     Row(verticalAlignment = Alignment.CenterVertically) {
         Surface(shape = CircleShape, color = cs.primaryContainer) {
-            Row(Modifier.padding(start = if (icon != null) 10.dp else 12.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                if (icon != null) {
-                    Icon(icon, null, Modifier.size(16.dp), tint = cs.onPrimaryContainer)
+            Row(Modifier.padding(start = if (shownIcon != null) 10.dp else 12.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                if (shownIcon != null) {
+                    Icon(shownIcon, null, Modifier.size(16.dp), tint = cs.onPrimaryContainer)
                     Spacer(Modifier.width(6.dp))
                 }
                 Text(
-                    label, Modifier.widthIn(max = 160.dp), style = MaterialTheme.typography.labelLarge,
-                    color = cs.onPrimaryContainer, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    text, Modifier.widthIn(max = 160.dp), style = MaterialTheme.typography.labelLarge,
+                    color = cs.onPrimaryContainer, maxLines = 1, overflow = TextOverflow.Ellipsis, inlineContent = emoji,
                 )
                 IconButton(onClick = onRemove, Modifier.size(32.dp)) {
                     Icon(Icons.Rounded.Close, removeLabel, Modifier.size(16.dp), tint = cs.onPrimaryContainer)

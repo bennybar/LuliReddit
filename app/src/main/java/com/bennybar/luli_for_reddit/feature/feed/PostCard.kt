@@ -816,6 +816,7 @@ private fun Modifier.flairSearch(from: Post?, rest: Dp): Modifier {
     return background(MaterialTheme.colorScheme.secondaryContainer, press.shape)
         .clip(press.shape)
         .clickable(press.source, ripple(), onClickLabel = "Posts with this flair") {
+            from.linkFlair?.let { FlairLooks.byText[text] = it }
             nav.push(Route.Search(from.subreddit, "flair_name:\"$text\"", sort = "new"))
         }
 }
@@ -1189,14 +1190,18 @@ fun VotePill(score: Int, likes: Boolean?, onUp: () -> Unit, onDown: () -> Unit, 
     val down = likes == false
     val countColor = if (up) votes.up else if (down) votes.down else cs.onSurfaceVariant
     // Either arrow pressed squares the pill off a little (M3 Expressive's press morph, #361).
-    val press = remember { MutableInteractionSource() }
+    // Each arrow has its own press, though: a shared one rippled both (#443).
+    val upPress = remember { MutableInteractionSource() }
+    val downPress = remember { MutableInteractionSource() }
+    val pressed = pressShown(upPress) || pressShown(downPress)
+    val corner by animateDpAsState(if (pressed) 20.dp * PRESSED_CORNER else 20.dp, MaterialTheme.motionScheme.fastSpatialSpec())
     Row(
-        modifier.background(cs.surfaceContainerHigh, pressMorphShape(press, 20.dp)),
+        modifier.background(cs.surfaceContainerHigh, RoundedCornerShape(corner)),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        MiniButton(Icons.Rounded.ArrowUpward, if (up) votes.up else cs.onSurfaceVariant, "Upvote", onUp, on = up, interaction = press, slim = slim)
+        MiniButton(Icons.Rounded.ArrowUpward, if (up) votes.up else cs.onSurfaceVariant, "Upvote", onUp, on = up, interaction = upPress, slim = slim)
         Text(compactNumber(score), fontWeight = FontWeight.Bold, color = countColor, fontSize = if (slim) 13.sp else TextUnit.Unspecified)
-        MiniButton(Icons.Rounded.ArrowDownward, if (down) votes.down else cs.onSurfaceVariant, "Downvote", onDown, on = down, interaction = press, slim = slim)
+        MiniButton(Icons.Rounded.ArrowDownward, if (down) votes.down else cs.onSurfaceVariant, "Downvote", onDown, on = down, interaction = downPress, slim = slim)
     }
 }
 

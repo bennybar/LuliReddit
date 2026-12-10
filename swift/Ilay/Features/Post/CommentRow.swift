@@ -162,8 +162,10 @@ struct CommentRowView: View {
                         Text(verbatim: snippet.text).lineLimit(1)
                     }
                 }
-                .font(.footnote.italic())
+                // At the comment's own size (15pt, Settings › text size), only greyed (#434).
+                .font(.subheadline.italic())
                 .foregroundStyle(.secondary)
+                .textSize(app: env.textScale, kind: env.commentTextScale)
             } else {
                 body(of: c)
                     .contentShape(.rect)

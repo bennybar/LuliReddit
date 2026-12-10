@@ -139,7 +139,7 @@ struct SubredditScreen: View {
             .navigationTitle(banner ? "" : subredditName(name))
             .navigationBarTitleDisplayMode(.inline)
             // What the Search screen grows out of, as on Posts (#285): its button in the bar.
-            .barZoomSource(zoomSource, in: homeZoom ?? ownZoom, label: banner ? "Search" : "Search in r/\(name)")
+            .barZoomSource(zoomSource, in: homeZoom ?? ownZoom, label: banner ? "Search" : "Search in \(subredditName("r/\(name)"))")
             .toolbar {
                 if banner {
                     // The icon and name, in the bar once the header has gone under it.
@@ -165,7 +165,7 @@ struct SubredditScreen: View {
                     // The Full bar, as the tabs' (#285): a round search bar in place of the title.
                     ToolbarItem(placement: .principal) {
                         Button { nav.push(.search(subreddit: name), zoom: true, zoomSource: zoomSource) } label: {
-                            Text("Search in r/\(name)")
+                            Text("Search in \(subredditName("r/\(name)"))")
                                 .foregroundStyle(.secondary)
                                 .lineLimit(1)
                                 .frame(width: 220, alignment: .center)

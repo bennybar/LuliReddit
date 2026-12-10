@@ -239,7 +239,8 @@ struct SearchScreen: View {
         wordsAfterIcon = subreddit == nil && app.settings.value.fullBarNewPost
     }
 
-    private var prompt: String { restricted ? "Search in r/\(subreddit ?? "")" : "Search Reddit" }
+    // As the "r/ and u/" setting shows names (#437).
+    private var prompt: String { restricted ? "Search in \(subredditName("r/\(subreddit ?? "")"))" : "Search Reddit" }
 
     /// The field's width: the page's, less 16 a side.
     private var fieldWidth: CGFloat { max(0, width - 32) }
@@ -323,10 +324,22 @@ struct SearchScreen: View {
             }
             if let flair {
                 Button { self.flair = nil } label: {
-                    // Not a Label: the bar shows those as their icon alone.
+                    // Not a Label: the bar shows those as their icon alone. A flair as the post
+                    // showed it (#437): its images drawn, not their ":name:" codes; one not seen
+                    // this run (a saved search) shows its words alone.
                     HStack(spacing: 4) {
-                        Image(systemName: PostRow.flairSymbol(flair))
-                        Text(flair)
+                        if let runs = flairLooks[flair], runs.contains(where: { $0.emoji != nil }) {
+                            ForEach(runs.indices, id: \.self) { i in
+                                if let emoji = runs[i].emoji {
+                                    SlotImage(url: emoji, pixels: 48).frame(width: 16, height: 16)
+                                } else if let text = runs[i].text {
+                                    Text(text).lineLimit(1)
+                                }
+                            }
+                        } else {
+                            Image(systemName: PostRow.flairSymbol(flair))
+                            Text(flair.replacingOccurrences(of: #":[\w-]+:"#, with: "", options: .regularExpression).trimmingCharacters(in: .whitespaces))
+                        }
                     }
                         .font(.subheadline)
                         .lineLimit(1)
@@ -769,6 +782,9 @@ struct AuthorToken: Identifiable, Equatable {
     let name: String
     var id: String { name }
 }
+
+/// How the flairs tapped this run look (#437), by their text: the search tag draws them so.
+@MainActor var flairLooks: [String: [FlairRun]] = [:]
 
 /// "flair_name:\"Flair\" rest" → ("Flair", "rest"): a community's posts with a flair (#437).
 func splitFlairQuery(_ q: String) -> (String?, String) {
