@@ -882,6 +882,9 @@ private fun FloatingNav(
     LaunchedEffect(order) { for (i in spans.indices) if (i !in order) spans[i] = null }
     val current by rememberUpdatedState(selected)
     val select by rememberUpdatedState(onSelected)
+    // The tab under a finger sliding along the bar (#432): it's highlighted as the finger
+    // passes, and opened when the finger lifts. Opening each one passed loaded them all.
+    var dragTo by remember { mutableStateOf<Int?>(null) }
     // Your picture as the Profile tab's icon, signed in (#219).
     val session by app.session.state.collectAsStateWithLifecycle()
     val me by app.feed.me.collectAsStateWithLifecycle()
@@ -905,14 +908,19 @@ private fun FloatingNav(
                         // tab growing under it can't bounce the selection back.
                         fun pick(x: Float) {
                             val i = spans.indexOfFirst { it != null && x in it }
-                            if (i >= 0 && i != current) {
+                            if (i >= 0 && i != (dragTo ?: current)) {
                                 haptic.performHapticFeedback(HapticFeedbackType.SegmentTick)
-                                select(i)
+                                dragTo = i
                             }
                         }
                         detectHorizontalDragGestures(
                             onDragStart = { pick(it.x) },
                             onHorizontalDrag = { change, _ -> pick(change.position.x) },
+                            onDragEnd = {
+                                dragTo?.takeIf { it != current }?.let(select)
+                                dragTo = null
+                            },
+                            onDragCancel = { dragTo = null },
                         )
                     }
                     .padding(horizontal = 8.dp),
@@ -925,7 +933,7 @@ private fun FloatingNav(
                     val item = navItems[i]
                     NavButton(
                         item = item,
-                        selected = selected == i,
+                        selected = (dragTo ?: selected) == i,
                         badge = when (i) {
                             (if (inboxInProfile) 3 else 2) -> unread
                             4 -> digestUnread

@@ -746,7 +746,7 @@ private fun Thumb(p: Post, a: PostActions, s: Settings, size: Dp) {
 }
 
 @Composable
-private fun Header(p: Post, a: PostActions, s: Settings) {
+private fun Header(p: Post, a: PostActions, s: Settings) = ExactTaps {
     val cs = MaterialTheme.colorScheme
     Row(verticalAlignment = Alignment.CenterVertically) {
         // Settings › Subreddit icons › Hidden (#343): no circle, the name starts the line.
@@ -2036,7 +2036,7 @@ private fun CompactSnippet(p: Post, s: Settings) {
 
 /** "r/sub · u/author · 2h · domain": r/sub opens the community, u/author the profile. */
 @Composable
-private fun CompactMeta(p: Post, a: PostActions, s: Settings) {
+private fun CompactMeta(p: Post, a: PostActions, s: Settings) = ExactTaps {
     val cs = MaterialTheme.colorScheme
     Row(verticalAlignment = Alignment.CenterVertically) {
         val tint = userColor(p.author)
@@ -2064,7 +2064,7 @@ private fun CompactMeta(p: Post, a: PostActions, s: Settings) {
 
 /** The poster's picture, u/name over r/sub, and the time; the picture comes with the page's others (#270). */
 @Composable
-private fun PosterHeader(p: Post, a: PostActions, s: Settings) {
+private fun PosterHeader(p: Post, a: PostActions, s: Settings) = ExactTaps {
     val cs = MaterialTheme.colorScheme
     LaunchedEffect(p.authorFullname, p.authorIcon) { app.authorAvatars.wantPoster(p) }
     val icons by app.authorAvatars.icons.collectAsState()
@@ -2209,4 +2209,20 @@ private fun RoundVote(icon: ImageVector, label: String, on: Boolean, color: Colo
             .semantics { contentDescription = label },
         contentAlignment = Alignment.Center,
     ) { Icon(icon, null, Modifier.size(18.dp), tint = if (on) onVoteColor(color) else cs.onSurfaceVariant) }
+}
+
+/**
+ * A card's header links (community, poster) take taps on themselves only (#440): Android
+ * stretches small tap targets to 48dp, so the community's reached down over the title and
+ * a tap meant for the post opened the community. Everything else on the card opens the post.
+ */
+@Composable
+private fun ExactTaps(content: @Composable () -> Unit) {
+    val base = androidx.compose.ui.platform.LocalViewConfiguration.current
+    val exact = remember(base) {
+        object : androidx.compose.ui.platform.ViewConfiguration by base {
+            override val minimumTouchTargetSize: androidx.compose.ui.unit.DpSize = androidx.compose.ui.unit.DpSize.Zero
+        }
+    }
+    CompositionLocalProvider(androidx.compose.ui.platform.LocalViewConfiguration provides exact, content = content)
 }

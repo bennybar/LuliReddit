@@ -484,23 +484,15 @@ private fun GalleryPage(p: Post, decodeSize: coil3.size.Size, onTap: () -> Unit,
                 .windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Top))
                 .padding(top = 60.dp)
                 .background(Color.Black.copy(alpha = 0.54f), CircleShape)
-                .padding(horizontal = 10.dp, vertical = 5.dp)
+                // Room around the count and the dots (#436): it was tight against both.
+                .padding(horizontal = 16.dp, vertical = 7.dp)
                 .semantics { contentDescription = "Image ${pager.currentPage + 1} of ${images.size}" },
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Text("${pager.currentPage + 1} / ${images.size}", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
             // Dots for a short gallery; a long one has only the count.
             if (images.size in 2..12) {
-                Row(Modifier.padding(top = 4.dp)) {
-                    for (j in images.indices) {
-                        Box(
-                            Modifier
-                                .padding(horizontal = 2.dp)
-                                .size(5.dp)
-                                .background(if (j == pager.currentPage) Color.White else Color.White.copy(alpha = 0.45f), CircleShape),
-                        )
-                    }
-                }
+                com.bennybar.luli_for_reddit.feature.media.PagerDots(pager, images.size, Modifier.padding(top = 5.dp))
             }
         }
     }

@@ -184,6 +184,12 @@ fun GalleryM3Carousel(images: List<GalleryImage>, modifier: Modifier = Modifier,
     val cs = MaterialTheme.colorScheme
     val decodeWidth = feedDecodeWidth()
     val state = rememberCarouselState { images.size }
+    // Follows the viewer opened from it (#433), so closing it lands on the image it shows.
+    if (revealKey != null) LaunchedEffect(revealKey) {
+        snapshotFlow { MediaSources.galleryAt }.collect { at ->
+            if (at != null && at.first == revealKey && at.second in images.indices) state.animateScrollToItem(at.second)
+        }
+    }
     Column(modifier.fillMaxWidth()) {
         HorizontalMultiBrowseCarousel(
             state = state,
@@ -248,6 +254,12 @@ fun GalleryCarousel(images: List<GalleryImage>, modifier: Modifier = Modifier, t
         (first.width.toFloat() / first.height).coerceIn(0.5f, 2f)
     } else 16f / 9f
     val pager = rememberPagerState { images.size }
+    // Follows the viewer opened from it (#433), so closing it lands on the image it shows.
+    if (revealKey != null) LaunchedEffect(revealKey) {
+        snapshotFlow { MediaSources.galleryAt }.collect { at ->
+            if (at != null && at.first == revealKey && at.second in images.indices) pager.scrollToPage(at.second)
+        }
+    }
     val decodeWidth = feedDecodeWidth()
     val sized = if (height != null) modifier.fillMaxWidth().height(height) else modifier.fillMaxWidth().aspectRatio(aspect)
     // The viewer grows out of the card's image and shrinks back into it (#319).
@@ -293,19 +305,7 @@ fun GalleryCarousel(images: List<GalleryImage>, modifier: Modifier = Modifier, t
         }
         // Dot indicator
         if (images.size > 1) {
-            Row(
-                Modifier.align(Alignment.BottomCenter).padding(bottom = 8.dp),
-                horizontalArrangement = Arrangement.Center,
-            ) {
-                for (i in images.indices) {
-                    Box(
-                        Modifier
-                            .padding(horizontal = 2.dp)
-                            .size(6.dp)
-                            .background(if (i == pager.currentPage) Color.White else Color.White.copy(alpha = 0.54f), CircleShape),
-                    )
-                }
-            }
+            PagerDots(pager, images.size, Modifier.align(Alignment.BottomCenter).padding(bottom = 8.dp), dot = 6.dp, inactive = Color.White.copy(alpha = 0.54f))
         }
     }
 }
@@ -513,4 +513,33 @@ private const val BackScale = 0.1f
 /** Spoiler / NSFW posts revealed this session, by post id: one reveal covers the feed card and the post page. */
 object RevealedMedia {
     val ids = androidx.compose.runtime.mutableStateSetOf<String>()
+}
+
+/**
+ * A pager's dots (#436): the current one stretches into a pill toward the next as you
+ * swipe, and settles on it. Drawn from the pager's position, so a swipe redraws only this.
+ */
+@Composable
+internal fun PagerDots(
+    pager: androidx.compose.foundation.pager.PagerState,
+    count: Int,
+    modifier: Modifier = Modifier,
+    dot: androidx.compose.ui.unit.Dp = 5.dp,
+    gap: androidx.compose.ui.unit.Dp = 4.dp,
+    active: Color = Color.White,
+    inactive: Color = Color.White.copy(alpha = 0.45f),
+) {
+    androidx.compose.foundation.Canvas(modifier.size(width = dot * count + gap * (count - 1), height = dot)) {
+        val d = dot.toPx()
+        val step = d + gap.toPx()
+        val r = androidx.compose.ui.geometry.CornerRadius(d / 2)
+        for (i in 0 until count) drawCircle(inactive, d / 2, androidx.compose.ui.geometry.Offset(i * step + d / 2, d / 2))
+        val p = (pager.currentPage + pager.currentPageOffsetFraction).coerceIn(0f, (count - 1).toFloat())
+        val base = kotlin.math.floor(p)
+        val f = p - base
+        // The front reaches the next dot by halfway; the back follows in the second half.
+        val start = base * step + (2 * f - 1).coerceAtLeast(0f) * step
+        val end = base * step + (2 * f).coerceAtMost(1f) * step
+        drawRoundRect(active, androidx.compose.ui.geometry.Offset(start, 0f), androidx.compose.ui.geometry.Size(end - start + d, d), r)
+    }
 }

@@ -115,7 +115,11 @@ class FeedController(val key: String) {
                     // silently while the phone slept, and a request on one just waited, up to the
                     // 30s read timeout, while a pull (a new request) came at once (#428). Idle ones
                     // only; nothing new is asked of Reddit.
-                    if (since > 0 && back - since >= AWAY) com.bennybar.luli_for_reddit.core.net.Http.client.connectionPool.evictAll()
+                    // Off the main thread: closing a secure socket can write to the network, which
+                    // Android doesn't allow there (#435).
+                    if (since > 0 && back - since >= AWAY) app.scope.launch(Dispatchers.IO) {
+                        runCatching { com.bennybar.luli_for_reddit.core.net.Http.client.connectionPool.evictAll() }
+                    }
                 }
             })
         }
@@ -207,7 +211,10 @@ class FeedController(val key: String) {
                 // end fetches more (see loadMore) instead of stopping there.
                 _ui.value = FeedUi.Data(FeedState(page.items, sort, time, page.after ?: RESTORED_PAGE))
             } else {
-                rebuild(showLoading = true)
+                // Tries again too (#442): this is the morning open after Android ended the app
+                // overnight, when the network may not be up yet. With one try, a failure showed
+                // last night's saved page as if it were a load, kept for the "Keep feed for" time.
+                rebuild(showLoading = true, retry = true)
             }
         }
     }

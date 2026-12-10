@@ -51,6 +51,12 @@ object MediaSources {
     internal fun remove(key: String, spot: Spot) { if (spots[key] === spot) spots.remove(key) }
 
     /** [key]'s spot while at least half of it shows. */
+    /**
+     * The open gallery viewer's source and image (#433): the gallery it came from scrolls
+     * along, so it ends on that image and the viewer shrinks back into it, not into a gap.
+     */
+    var galleryAt by mutableStateOf<Pair<String, Int>?>(null)
+
     internal fun shown(key: String?): Spot? = key?.let(spots::get)?.takeIf { it.visible >= 0.5f && it.rect.width > 0f && it.rect.height > 0f }
 
     /** A comment's image, found by its address (it opens through a link, #319). */

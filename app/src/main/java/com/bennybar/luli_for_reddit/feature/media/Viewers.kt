@@ -344,7 +344,9 @@ internal fun GalleryViewer(route: MediaViewer.Gallery, progress: () -> Float = {
         state.zoomed = false
         growth?.zoomed = false
         growth?.page = pager.currentPage
+        route.source?.let { MediaSources.galleryAt = it to pager.currentPage }
     }
+    DisposableEffect(Unit) { onDispose { MediaSources.galleryAt = null } }
     DismissableViewer(
         state,
         content = {

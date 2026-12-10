@@ -1981,57 +1981,60 @@ private fun CommentTile(
                     .padding(start = 12.dp, top = 8.dp, end = 12.dp, bottom = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                // Tapping the avatar/name opens the commenter's profile.
-                // The name is measured first and never gives way: the flair (weighted,
-                // so it gets what's left) is what truncates (#96). Without a flair the name
-                // does, so a NEW badge at the end isn't cut to "NE" (#412).
-                Row(
-                    Modifier
-                        .then(if (comment.authorFlair == null || !settings.userFlairsComments) Modifier.weight(1f, fill = false) else Modifier)
-                        .clickable(enabled = comment.author != "[deleted]") { nav.openUser(comment.author) },
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    if (!LocalHideAuthorDots.current) {
-                        AuthorDot(comment.author, 20)
-                        Spacer(Modifier.width(8.dp))
+                // Everything but the end items, so a collapsed one's pill doesn't take the name's
+                // or the flair's room (#434): a weighted spacer shared it with them.
+                Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
+                    // Tapping the avatar/name opens the commenter's profile.
+                    // The name is measured first and never gives way: the flair (weighted,
+                    // so it gets what's left) is what truncates (#96). Without a flair the name
+                    // does, so a NEW badge at the end isn't cut to "NE" (#412).
+                    Row(
+                        Modifier
+                            .then(if (comment.authorFlair == null || !settings.userFlairsComments) Modifier.weight(1f, fill = false) else Modifier)
+                            .clickable(enabled = comment.author != "[deleted]") { nav.openUser(comment.author) },
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        if (!LocalHideAuthorDots.current) {
+                            AuthorDot(comment.author, 20)
+                            Spacer(Modifier.width(8.dp))
+                        }
+                        Text(
+                            userName(comment.author),
+                            Modifier.userPill(userColor(comment.author)),
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = userColor(comment.author)?.let(::userPillText) ?: nameColor,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
                     }
-                    Text(
-                        userName(comment.author),
-                        Modifier.userPill(userColor(comment.author)),
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = userColor(comment.author)?.let(::userPillText) ?: nameColor,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-                if (settings.commentBadges && comment.author == opAuthor && comment.author != "[deleted]") {
-                    Spacer(Modifier.width(6.dp))
-                    Badge("OP", cs.primaryContainer, cs.onPrimaryContainer, 10.sp)
-                }
-                if (comment.stickied) {
-                    Spacer(Modifier.width(6.dp))
-                    Icon(Icons.Rounded.PushPin, "Pinned", Modifier.size(14.dp), tint = cs.primary)
-                }
-                comment.authorFlair?.takeIf { settings.userFlairsComments }?.let {
-                    Spacer(Modifier.width(6.dp))
-                    FlairChip(it, Modifier.weight(1f, fill = false))
-                }
-                Spacer(Modifier.width(8.dp))
-                Text("· ${timeAgo(comment.createdUtc)}", fontSize = 12.5.sp, color = cs.onSurfaceVariant, maxLines = 1)
-                // The row with the score is hidden: the score sits here (#239), fading in and
-                // out as the buttons hide and show (#244).
-                if (buttonsOnTap) AnimatedVisibility(!showButtons, enter = fadeIn() + expandHorizontally(), exit = fadeOut() + shrinkHorizontally()) {
-                    Text(
-                        "  · " + (if (comment.scoreHidden) "–" else compactNumber(comment.score)) + " points",
-                        fontSize = 12.5.sp,
-                        color = when (comment.likes) { true -> votes.up; false -> votes.down; null -> cs.onSurfaceVariant },
-                        maxLines = 1,
-                    )
+                    if (settings.commentBadges && comment.author == opAuthor && comment.author != "[deleted]") {
+                        Spacer(Modifier.width(6.dp))
+                        Badge("OP", cs.primaryContainer, cs.onPrimaryContainer, 10.sp)
+                    }
+                    if (comment.stickied) {
+                        Spacer(Modifier.width(6.dp))
+                        Icon(Icons.Rounded.PushPin, "Pinned", Modifier.size(14.dp), tint = cs.primary)
+                    }
+                    comment.authorFlair?.takeIf { settings.userFlairsComments }?.let {
+                        Spacer(Modifier.width(6.dp))
+                        FlairChip(it, Modifier.weight(1f, fill = false))
+                    }
+                    Spacer(Modifier.width(8.dp))
+                    Text("· ${timeAgo(comment.createdUtc)}", fontSize = 12.5.sp, color = cs.onSurfaceVariant, maxLines = 1)
+                    // The row with the score is hidden: the score sits here (#239), fading in and
+                    // out as the buttons hide and show (#244).
+                    if (buttonsOnTap) AnimatedVisibility(!showButtons, enter = fadeIn() + expandHorizontally(), exit = fadeOut() + shrinkHorizontally()) {
+                        Text(
+                            "  · " + (if (comment.scoreHidden) "–" else compactNumber(comment.score)) + " points",
+                            fontSize = 12.5.sp,
+                            color = when (comment.likes) { true -> votes.up; false -> votes.down; null -> cs.onSurfaceVariant },
+                            maxLines = 1,
+                        )
+                    }
                 }
                 // New since your last visit: a dot at the row's end (#415), before a collapsed one's ↕.
                 val newDot = isNew && settings.commentBadges
-                if (newDot || collapsed) Spacer(Modifier.weight(1f))
                 if (newDot) NewDot()
                 if (collapsed) {
                     if (newDot) Spacer(Modifier.width(6.dp))
@@ -2198,8 +2201,12 @@ private fun CommentActionsRow(c: Comment, isOwn: Boolean, actions: ThreadActions
     }
 
     // Deep in a thread the row is narrow: "Reply" loses its word so ⋯ stays on screen (#215).
+    // Only when it doesn't fit, measured (#434): a fixed width dropped it from the 4th level
+    // with room to spare, and kept it at large font sizes when there wasn't.
     BoxWithConstraints(Modifier.fillMaxWidth()) {
-    val compact = maxWidth < 300.dp
+    val score = if (c.scoreHidden) "–" else compactNumber(c.score)
+    // Padding, ↑ ↓, Reply's icon and padding, Collapse, Save, ⋯.
+    val compact = !wordsFit(maxWidth, 8.dp + 36.dp * 2 + 38.dp + 36.dp * 3, score to 12.sp, "Reply" to 12.5.sp)
     Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         small(Icons.Rounded.ArrowUpward, "Upvote", if (up) votes.up else cs.onSurfaceVariant, up) { actions.vote(c, 1) }
         Text(
@@ -2563,63 +2570,71 @@ private fun CalmCommentRow(
                             haptic.performHapticFeedback(HapticFeedbackType.SegmentTick)
                             if (revealOnLongPress && !collapsed) reveal() else toggle()
                         },
-                    ),
+                    )
+                    // The Expand pill's height either way, so collapsing doesn't shift the row (#434).
+                    .heightIn(min = 28.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                // The name is measured first and never gives way: the flair (weighted,
-                // so it gets what's left) is what truncates (#96). Without a flair the name
-                // does, so a NEW badge at the end isn't cut to "NE" (#412).
-                Row(
-                    Modifier
-                        .then(if (comment.authorFlair == null || !settings.userFlairsComments) Modifier.weight(1f, fill = false) else Modifier)
-                        .clickable(enabled = comment.author != "[deleted]") { nav.openUser(comment.author) },
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    if (!LocalHideAuthorDots.current) {
-                        AuthorDot(comment.author, 24)
-                        Spacer(Modifier.width(8.dp))
+                // Everything but the end items, so a collapsed one's pill doesn't take the name's
+                // or the flair's room (#434): a weighted spacer shared it with them.
+                Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
+                    // The name is measured first and never gives way: the flair (weighted,
+                    // so it gets what's left) is what truncates (#96). Without a flair the name
+                    // does, so a NEW badge at the end isn't cut to "NE" (#412).
+                    Row(
+                        Modifier
+                            .then(if (comment.authorFlair == null || !settings.userFlairsComments) Modifier.weight(1f, fill = false) else Modifier)
+                            .clickable(enabled = comment.author != "[deleted]") { nav.openUser(comment.author) },
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        if (!LocalHideAuthorDots.current) {
+                            AuthorDot(comment.author, 24)
+                            Spacer(Modifier.width(8.dp))
+                        }
+                        Text(
+                            comment.author,
+                            Modifier.userPill(userColor(comment.author)),
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = userColor(comment.author)?.let(::userPillText) ?: nameColor,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
                     }
-                    Text(
-                        comment.author,
-                        Modifier.userPill(userColor(comment.author)),
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.Medium,
-                        color = userColor(comment.author)?.let(::userPillText) ?: nameColor,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-                if (isOp && settings.commentBadges) {
+                    if (isOp && settings.commentBadges) {
+                        Spacer(Modifier.width(6.dp))
+                        Badge("OP", cs.primaryContainer, cs.onPrimaryContainer, 10.sp)
+                    }
+                    if (comment.stickied) {
+                        Spacer(Modifier.width(6.dp))
+                        Icon(Icons.Rounded.PushPin, "Pinned", Modifier.size(14.dp), tint = cs.primary)
+                    }
+                    comment.authorFlair?.takeIf { settings.userFlairsComments }?.let {
+                        Spacer(Modifier.width(6.dp))
+                        FlairChip(it, Modifier.weight(1f, fill = false))
+                    }
                     Spacer(Modifier.width(6.dp))
-                    Badge("OP", cs.primaryContainer, cs.onPrimaryContainer, 10.sp)
-                }
-                if (comment.stickied) {
-                    Spacer(Modifier.width(6.dp))
-                    Icon(Icons.Rounded.PushPin, "Pinned", Modifier.size(14.dp), tint = cs.primary)
-                }
-                comment.authorFlair?.takeIf { settings.userFlairsComments }?.let {
-                    Spacer(Modifier.width(6.dp))
-                    FlairChip(it, Modifier.weight(1f, fill = false))
-                }
-                Spacer(Modifier.width(6.dp))
-                Text("· ${timeAgo(comment.createdUtc)}", fontSize = 13.sp, color = cs.onSurfaceVariant, maxLines = 1)
-                // The row with the score is hidden: the score sits here (#239), fading in and
-                // out as the buttons hide and show (#244).
-                if (buttonsOnTap) AnimatedVisibility(!showButtons, enter = fadeIn() + expandHorizontally(), exit = fadeOut() + shrinkHorizontally()) {
-                    Text(
-                        "  · " + (if (comment.scoreHidden) "–" else compactNumber(comment.score)) + " points",
-                        fontSize = 13.sp,
-                        color = when (comment.likes) { true -> votes.up; false -> votes.down; null -> cs.onSurfaceVariant },
-                        maxLines = 1,
-                    )
+                    Text("· ${timeAgo(comment.createdUtc)}", fontSize = 13.sp, color = cs.onSurfaceVariant, maxLines = 1)
+                    // The row with the score is hidden: the score sits here (#239), fading in and
+                    // out as the buttons hide and show (#244).
+                    if (buttonsOnTap) AnimatedVisibility(!showButtons, enter = fadeIn() + expandHorizontally(), exit = fadeOut() + shrinkHorizontally()) {
+                        Text(
+                            "  · " + (if (comment.scoreHidden) "–" else compactNumber(comment.score)) + " points",
+                            fontSize = 13.sp,
+                            color = when (comment.likes) { true -> votes.up; false -> votes.down; null -> cs.onSurfaceVariant },
+                            maxLines = 1,
+                        )
+                    }
                 }
                 // New since your last visit: a dot at the row's end (#415), before a collapsed one's pill.
                 val newDot = isNew && settings.commentBadges
-                if (newDot || collapsed) Spacer(Modifier.weight(1f))
                 if (newDot) NewDot()
-                if (collapsed) {
-                    if (newDot) Spacer(Modifier.width(6.dp))
-                    CollapsePill(Icons.Rounded.UnfoldMore, "Expand", toggle)
+                // It grows in where the row ends, rather than jumping there (#434).
+                AnimatedVisibility(collapsed, enter = fadeIn() + scaleIn(initialScale = 0.6f), exit = fadeOut() + scaleOut(targetScale = 0.6f)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        if (newDot) Spacer(Modifier.width(6.dp))
+                        CollapsePill(Icons.Rounded.UnfoldMore, "Expand", toggle)
+                    }
                 }
             }
             if (collapsed) {
@@ -2674,8 +2689,12 @@ private fun CalmCommentButtons(comment: Comment, isOwn: Boolean, actions: Thread
     val up = comment.likes == true
     val down = comment.likes == false
     var menu by remember { mutableStateOf(false) }
+            // The words go only when they don't fit, measured (#434), not from a fixed width.
             BoxWithConstraints(Modifier.fillMaxWidth()) {
-            val compact = maxWidth < 300.dp
+            val score = if (comment.scoreHidden) "–" else compactNumber(comment.score)
+            // ↑ ↓, the gap, Reply's icon and padding, Collapse's icon and padding, the saved mark, ⋯.
+            val icons = 32.dp * 2 + 6.dp + 36.dp + 42.dp + (if (comment.saved) 16.dp else 0.dp) + 32.dp
+            val compact = !wordsFit(maxWidth, icons, score to 12.5.sp, "Reply" to 12.5.sp, "Collapse" to 12.sp)
             Row(Modifier.fillMaxWidth().padding(top = 2.dp), verticalAlignment = Alignment.CenterVertically) {
                 val muted = cs.onSurfaceVariant
                 // A vote colours its arrow and the score, with no circle behind it (#141).
@@ -3086,7 +3105,24 @@ private fun CommentMedia(body: String, extra: List<android.net.Uri>, nav: AppNav
                         if (value == null && redditId != null) value = CommentVideoStills.load(redditId)
                     }
                     val frame = still?.frame
-                    if (frame != null) {
+                    // It plays in place as feed videos do (#441): muted, looping, one at a time, while on
+                    // screen, per Settings › Autoplay media. A Reddit one once its shape is known, so
+                    // the comment doesn't change height under it.
+                    val settings by app.settings.state.collectAsState()
+                    val clip = remember(uri, redditId) {
+                        when {
+                            redditId != null -> "https://v.redd.it/$redditId/HLSPlaylist.m3u8"
+                            (uri.path ?: "").lowercase().endsWith(".gifv") -> uri.toString().replace(Regex("(?i)\\.gifv"), ".mp4")
+                            else -> uri.toString()
+                        }
+                    }
+                    if (autoplayNow(settings) && (redditId == null || still != null)) {
+                        BoxWithConstraints(Modifier.fillMaxWidth()) {
+                            val h = still?.let { (maxWidth / it.aspect.coerceIn(0.3f, 3f)).coerceAtMost(260.dp) } ?: 200.dp
+                            if (frame != null) Image(frame.asImageBitmap(), null, Modifier.fillMaxWidth().height(h).background(Color.Black), contentScale = ContentScale.Fit)
+                            InlineVideo(clip, height = h, onTap = { nav.openLink(uri.toString()) }, silent = redditId == null)
+                        }
+                    } else if (frame != null) {
                         BoxWithConstraints(Modifier.fillMaxWidth()) {
                             val h = (maxWidth / still!!.aspect.coerceIn(0.3f, 3f)).coerceAtMost(260.dp)
                             Image(
@@ -3258,4 +3294,19 @@ private object CommunityAbout {
             ?: app.scope.async { runCatching { app.repository.getSubredditAbout(name) }.getOrNull() }
                 .also { asked[key] = now to it }
     }
+}
+
+/**
+ * Whether [words] (text to its size) fit in [width] beside [fixed] (icons, padding): the
+ * comment buttons' words show only then (#434), at whatever font size is set.
+ */
+@Composable
+private fun wordsFit(width: Dp, fixed: Dp, vararg words: Pair<String, androidx.compose.ui.unit.TextUnit>): Boolean {
+    val measurer = androidx.compose.ui.text.rememberTextMeasurer(cacheSize = 8)
+    val density = LocalDensity.current
+    // SemiBold: the widest the rows use, so it never overflows by a hair.
+    val px = words.sumOf { (w, size) ->
+        measurer.measure(w, TextStyle(fontSize = size, fontWeight = FontWeight.SemiBold), maxLines = 1).size.width
+    }
+    return width >= fixed + with(density) { px.toDp() }
 }

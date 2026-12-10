@@ -196,7 +196,10 @@ private let restoredPage = "restored"
                 // end fetches more (see loadMore) instead of stopping there.
                 ui = .data(FeedState(posts: page.items, sort: sort, time: time, after: page.after ?? restoredPage))
             } else {
-                rebuild(showLoading: true)
+                // Tries again too (#442): this is the morning open after iOS ended the app
+                // overnight, when the network may not be up yet. With one try, a failure showed
+                // last night's saved page as if it were a load, kept for the "Keep feed for" time.
+                rebuild(showLoading: true, retry: true)
             }
         }
     }

@@ -55,6 +55,20 @@ class Release(val version: String, val date: String, val highlights: List<String
  */
 val CHANGELOG = listOf(
     Release(
+        "2.0.166", "Dec 10, 2026",
+        listOf(
+            "Opening the app after Android ended it overnight tries again when the network isn't up yet, rather than showing last night's posts as if they were new (#442)",
+            "Fixed a crash that could happen when coming back to the app after a while (#435)",
+            "Tapping a post's title opens the post, not its community: the community and user links take taps on their own text only (#440)",
+            "Sliding a finger along the bottom bar highlights each tab and opens the one you lift on, rather than loading every tab on the way (#432)",
+            "A collapsed comment keeps its header as it was: the name, flair and time stay put, and the Expand pill grows in at the end (#434)",
+            "Reply and Collapse keep their words wherever they fit, at any font size, rather than losing them from the 4th reply level (#434)",
+            "Videos in comments play by themselves, muted, as feed videos do (Settings › Autoplay media) (#441)",
+            "Closing an image from a gallery carousel shrinks it back into its place: the carousel follows along as you swipe in the viewer (#433)",
+            "Gallery dots stretch into a pill toward the next image as you swipe, in Browse media and post galleries; Browse media's counter has more room (#436)",
+        ),
+    ),
+    Release(
         "2.0.165", "Dec 9, 2026",
         listOf(
             "Back from a post, community or profile opened from a link in another app returns to that app; the arrow at the top still goes to Ilay's Home (#430)",
