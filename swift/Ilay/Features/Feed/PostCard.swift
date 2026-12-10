@@ -789,8 +789,22 @@ private struct TextBelowTitle: View {
         // A Reddit Home card gets its flair with the full post a moment later: fade it in.
         ZStack(alignment: .leading) {
             if !row.flair.isEmpty {
-                FlairView(runs: row.flair, symbol: row.config.display.isCalm ? row.flairSymbol : nil).padding(.top, 6)
+                // Opens the community's posts with this flair (#437): its search, the flair as a
+                // tag in the field, newest first.
+                if let text = row.post.linkFlairText, !text.contains("\"") {
+                    Button {
+                        app.navigator.push(.search(subreddit: row.post.subreddit, query: "flair_name:\"\(text)\"", sort: "new"))
+                    } label: {
+                        FlairView(runs: row.flair, symbol: row.config.display.isCalm ? row.flairSymbol : nil)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityHint("Shows the community's posts with this flair")
+                    .padding(.top, 6)
                     .transition(.opacity)
+                } else {
+                    FlairView(runs: row.flair, symbol: row.config.display.isCalm ? row.flairSymbol : nil).padding(.top, 6)
+                        .transition(.opacity)
+                }
             }
         }
         .animation(.easeOut(duration: 0.25), value: row.flair.isEmpty)

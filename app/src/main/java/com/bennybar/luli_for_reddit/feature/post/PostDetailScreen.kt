@@ -1416,7 +1416,7 @@ private fun PostHeader(post: Post, fresh: Boolean, translate: (@Composable (Dp) 
         // Settings › Post flair off (#359): none on the post page either.
         p.linkFlair?.takeIf { settings.postFlairs }?.let {
             Spacer(Modifier.height(8.dp))
-            com.bennybar.luli_for_reddit.feature.feed.Flair(it)
+            com.bennybar.luli_for_reddit.feature.feed.Flair(it, from = p)
         }
         p.crosspostFrom?.let { from ->
             Spacer(Modifier.height(8.dp))
@@ -1641,7 +1641,7 @@ private fun CalmPostHeader(
                 letterSpacing = (-0.01).em,
             )
         }
-        p.linkFlair?.takeIf { settings.postFlairs }?.let { CalmFlair(it, Modifier.padding(top = 8.dp)) }
+        p.linkFlair?.takeIf { settings.postFlairs }?.let { CalmFlair(it, Modifier.padding(top = 8.dp), from = p) }
         p.crosspostFrom?.let { from ->
             Spacer(Modifier.height(8.dp))
             // A tap opens the original post and its comments (#100).

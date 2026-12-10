@@ -55,6 +55,12 @@ class Release(val version: String, val date: String, val highlights: List<String
  */
 val CHANGELOG = listOf(
     Release(
+        "2.0.167", "Dec 10, 2026",
+        listOf(
+            "Tapping a post's flair shows the community's posts with that flair: its search, with the flair as a tag in the field, newest first, with search's sorts and times (#437)",
+        ),
+    ),
+    Release(
         "2.0.166", "Dec 10, 2026",
         listOf(
             "Opening the app after Android ended it overnight tries again when the network isn't up yet, rather than showing last night's posts as if they were new (#442)",

@@ -12,12 +12,15 @@ struct Release: Identifiable {
 /// 2.0 (the native app, with Reddit Home). Add the new release at the top
 /// with every release.
 let CHANGELOG = [
-    Release(version: "2.0.163", date: "Dec 9, 2026", highlights: [
-        "The New comment button shows while the comments load, and works then too (#424)",
-        "Join shows at once on the post page from your loaded subscriptions, rather than popping in with the comments (#424)",
+    Release(version: "2.0.167", date: "Dec 10, 2026", highlights: [
+        "Tapping a post's flair shows the community's posts with that flair: its search, with the flair as a tag in the field, newest first, with search's sorts and times (#437)",
     ]),
     Release(version: "2.0.166", date: "Dec 10, 2026", highlights: [
         "Opening the app after iOS ended it overnight tries again when the network isn't up yet, rather than showing last night's posts as if they were new (#442)",
+    ]),
+    Release(version: "2.0.163", date: "Dec 9, 2026", highlights: [
+        "The New comment button shows while the comments load, and works then too (#424)",
+        "Join shows at once on the post page from your loaded subscriptions, rather than popping in with the comments (#424)",
     ]),
     Release(version: "2.0.162", date: "Dec 9, 2026", highlights: [
         "The feed loads again by itself when the network comes back, if it couldn't reach Reddit when you opened the app (#428)",

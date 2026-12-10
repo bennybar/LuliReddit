@@ -347,7 +347,7 @@ struct PostRow: Identifiable, Equatable {
     }
 
     /// A small icon matching common flair words, for a flair with no images.
-    private static func flairSymbol(_ text: String) -> String {
+    static func flairSymbol(_ text: String) -> String {
         let t = text.lowercased()
         if t.contains("discuss") { return "bubble.left" }
         if t.contains("question") || t.contains("help") { return "questionmark.circle" }

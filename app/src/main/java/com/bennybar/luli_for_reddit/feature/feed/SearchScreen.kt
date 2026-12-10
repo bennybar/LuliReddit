@@ -35,6 +35,7 @@ import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Clear
 import androidx.compose.material.icons.rounded.History
@@ -179,6 +180,8 @@ class SearchViewModel(private val subreddit: String?) : ViewModel() {
         if (!keepsHistory) return
         // Only "From u/name" with no words of your own isn't a search to keep (#281).
         if (splitAuthorQuery(q).first != null && splitAuthorQuery(q).second.isBlank()) return
+        // A flair's posts open from a post's flair (#437): not a search you typed.
+        if (splitFlairQuery(q).first != null) return
         val list = (listOf(q) + _state.value.recent.filter { it != q }).take(12)
         app.prefs.setStringList(recentKey, list)
         _state.update { it.copy(recent = list) }
@@ -319,10 +322,14 @@ fun SearchScreen(subreddit: String?, query: String?, sort: String? = null, time:
     val initial = query?.trim().orEmpty()
     // A search in someone's posts ("author:name", from Profile) shows as a "From u/name"
     // chip in the field, which holds only your own words (#271).
-    val start = remember { splitAuthorQuery(state.query.ifEmpty { initial }) }
+    // A flair's posts ("flair_name:\"…\"", from a post's flair, #437) show as its tag the same way.
+    val start = remember { splitAuthorQuery(state.query.ifEmpty { initial }).let { (a, rest) -> splitFlairQuery(rest).let { (f, words) -> Triple(a, f, words) } } }
     var author by rememberSaveable { mutableStateOf(start.first) }
-    var text by rememberSaveable { mutableStateOf(start.second) }
-    fun withAuthor(words: String) = listOfNotNull(author?.let { "author:$it" }, words.trim().ifEmpty { null }).joinToString(" ")
+    var flair by rememberSaveable { mutableStateOf(start.second) }
+    var text by rememberSaveable { mutableStateOf(start.third) }
+    fun withAuthor(words: String) = listOfNotNull(
+        author?.let { "author:$it" }, flair?.let { "flair_name:\"$it\"" }, words.trim().ifEmpty { null },
+    ).joinToString(" ")
     val focus = remember { FocusRequester() }
     val scope = rememberCoroutineScope()
 
@@ -330,8 +337,10 @@ fun SearchScreen(subreddit: String?, query: String?, sort: String? = null, time:
     fun doSearch(q: String, save: Boolean = true) {
         val t = q.trim()
         if (t.isEmpty()) return
-        val (a, words) = splitAuthorQuery(t)
+        val (a, rest) = splitAuthorQuery(t)
+        val (f, words) = splitFlairQuery(rest)
         author = a
+        flair = f
         if (text != words) text = words
         focusManager.clearFocus()
         vm.search(t, saveRecent = save)
@@ -369,7 +378,7 @@ fun SearchScreen(subreddit: String?, query: String?, sort: String? = null, time:
 
     // While typing (#190): communities named like it, asked once typing pauses. One small
     // request a pause; none inside a subreddit's search.
-    val typing = !restricted && author == null && text.trim().length >= 2 && text.trim() != state.query
+    val typing = !restricted && author == null && flair == null && text.trim().length >= 2 && text.trim() != state.query
     val hideNsfw = app.contentFilters.state.collectAsStateWithLifecycle().value.hideNsfw
     val suggestions by produceState(emptyList<Subreddit>(), text, typing) {
         if (!typing) {
@@ -405,9 +414,15 @@ fun SearchScreen(subreddit: String?, query: String?, sort: String? = null, time:
                                         Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back")
                                     }
                                     author?.let { a ->
-                                        AuthorChip(a) {
+                                        TagChip(subredditName("u/$a"), "Search everyone's posts") {
                                             author = null
-                                            if (text.isNotBlank()) doSearch(text) else vm.clear()
+                                            if (text.isNotBlank() || flair != null) doSearch(withAuthor(text)) else vm.clear()
+                                        }
+                                    }
+                                    flair?.let { f ->
+                                        TagChip(f, "Search all posts", icon = flairIcon(f)) {
+                                            flair = null
+                                            if (text.isNotBlank() || author != null) doSearch(withAuthor(text)) else vm.clear()
                                         }
                                     }
                                 }
@@ -831,6 +846,13 @@ private fun FilterBar(state: SearchState, vm: SearchViewModel) {
     }
 }
 
+/** "flair_name:\"Flair\" rest" → ("Flair", "rest"): a community's posts with a flair (#437). */
+fun splitFlairQuery(q: String): Pair<String?, String> {
+    val m = Regex("""(?i)(?:^|\s)flair_name:"([^"]+)"""").find(q) ?: return null to q.trim()
+    val rest = (q.substring(0, m.range.first) + " " + q.substring(m.range.last + 1)).trim().replace(Regex("""\s+"""), " ")
+    return m.groupValues[1] to rest
+}
+
 /** "author:name rest" → ("name", "rest"): a search in someone's posts, and your own words (#271). */
 fun splitAuthorQuery(q: String): Pair<String?, String> {
     val m = Regex("""(?i)(?:^|\s)author:(\S+)""").find(q) ?: return null to q.trim()
@@ -840,20 +862,25 @@ fun splitAuthorQuery(q: String): Pair<String?, String> {
 
 /**
  * The "u/name" tag at the start of the search field, × to search everyone again (#271):
- * right after ←, its name as the "r/ and u/" setting shows names (#314).
+ * right after ←, its name as the "r/ and u/" setting shows names (#314). A flair's tag
+ * (#437) has the flair's icon, as Calm's flair pill.
  */
 @Composable
-private fun AuthorChip(name: String, onRemove: () -> Unit) {
+private fun TagChip(label: String, removeLabel: String, icon: ImageVector? = null, onRemove: () -> Unit) {
     val cs = MaterialTheme.colorScheme
     Row(verticalAlignment = Alignment.CenterVertically) {
         Surface(shape = CircleShape, color = cs.primaryContainer) {
-            Row(Modifier.padding(start = 12.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.padding(start = if (icon != null) 10.dp else 12.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                if (icon != null) {
+                    Icon(icon, null, Modifier.size(16.dp), tint = cs.onPrimaryContainer)
+                    Spacer(Modifier.width(6.dp))
+                }
                 Text(
-                    subredditName("u/$name"), Modifier.widthIn(max = 160.dp), style = MaterialTheme.typography.labelLarge,
+                    label, Modifier.widthIn(max = 160.dp), style = MaterialTheme.typography.labelLarge,
                     color = cs.onPrimaryContainer, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 )
                 IconButton(onClick = onRemove, Modifier.size(32.dp)) {
-                    Icon(Icons.Rounded.Close, "Search everyone's posts", Modifier.size(16.dp), tint = cs.onPrimaryContainer)
+                    Icon(Icons.Rounded.Close, removeLabel, Modifier.size(16.dp), tint = cs.onPrimaryContainer)
                 }
             }
         }

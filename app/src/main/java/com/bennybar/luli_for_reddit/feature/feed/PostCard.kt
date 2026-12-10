@@ -41,6 +41,7 @@ import androidx.compose.material.icons.rounded.Schedule
 import com.bennybar.luli_for_reddit.feature.reminders.PostReminders
 import com.bennybar.luli_for_reddit.feature.web.rememberWebSignIn
 import com.bennybar.luli_for_reddit.nav.Route
+import com.bennybar.luli_for_reddit.ui.rememberPressShape
 import androidx.compose.material3.TextButton
 import kotlin.math.roundToInt
 import android.annotation.SuppressLint
@@ -533,7 +534,7 @@ private fun LargeCard(p: Post, a: PostActions, s: Settings, dim: Modifier, glow:
             ) }
             ArrivingFlair(p, s) {
                 Spacer(Modifier.height(8.dp))
-                Flair(it)
+                Flair(it, from = p)
             }
             CrosspostLine(p)
             ReminderLine(p)
@@ -574,7 +575,7 @@ private fun CardsCard(p: Post, a: PostActions, s: Settings, dim: Modifier, glow:
             ) }
             ArrivingFlair(p, s) {
                 Spacer(Modifier.height(8.dp))
-                Flair(it)
+                Flair(it, from = p)
             }
             CrosspostLine(p)
             ReminderLine(p)
@@ -621,7 +622,7 @@ private fun MiniCard(p: Post, a: PostActions, s: Settings, dim: Modifier, glow: 
                     ) }
                     ArrivingFlair(p, s) {
                         Spacer(Modifier.height(6.dp))
-                        Flair(it)
+                        Flair(it, from = p)
                     }
                     CrosspostLine(p)
                     ReminderLine(p)
@@ -803,14 +804,30 @@ private fun Header(p: Post, a: PostActions, s: Settings) = ExactTaps {
     }
 }
 
+/**
+ * [from]'s flair opens its community's posts with that flair (#437): the community's search,
+ * the flair as a tag in its field, newest first. Pressed, the pill squares like other buttons.
+ */
 @Composable
-internal fun Flair(flair: UserFlair) {
+private fun Modifier.flairSearch(from: Post?, rest: Dp): Modifier {
+    val text = from?.linkFlairText?.takeIf { '"' !in it } ?: return background(MaterialTheme.colorScheme.secondaryContainer, RoundedCornerShape(rest))
+    val nav = LocalNavigator.current
+    val press = rememberPressShape(rest)
+    return background(MaterialTheme.colorScheme.secondaryContainer, press.shape)
+        .clip(press.shape)
+        .clickable(press.source, ripple(), onClickLabel = "Posts with this flair") {
+            nav.push(Route.Search(from.subreddit, "flair_name:\"$text\"", sort = "new"))
+        }
+}
+
+@Composable
+internal fun Flair(flair: UserFlair, from: Post? = null) {
     val cs = MaterialTheme.colorScheme
     val (text, emoji) = rememberFlairText(flair)
     Text(
         text,
         // A light tint, as on the selected filter chips: white flair emoji and text stay readable (#131).
-        Modifier.background(cs.secondaryContainer, RoundedCornerShape(8.dp)).padding(horizontal = 10.dp, vertical = 4.dp),
+        Modifier.flairSearch(from, 8.dp).padding(horizontal = 10.dp, vertical = 4.dp),
         fontSize = 12.sp,
         color = cs.onSecondaryContainer,
         inlineContent = emoji,
@@ -1412,7 +1429,7 @@ private fun CalmBody(p: Post, a: PostActions, s: Settings, mediaShape: androidx.
         letterSpacing = (-0.1).sp,
         color = cs.onSurface,
     ) }
-    ArrivingFlair(p, s) { CalmFlair(it, Modifier.padding(top = 8.dp)) }
+    ArrivingFlair(p, s) { CalmFlair(it, Modifier.padding(top = 8.dp), from = p) }
     CrosspostLine(p)
     ReminderLine(p)
     if (mediaShape != null) CalmMedia(p, a, s, mediaShape)
@@ -1717,7 +1734,7 @@ private fun CalmMedia(p: Post, a: PostActions, s: Settings, shape: androidx.comp
 }
 
 /** A small icon matching common flair words, for a flair with no images. */
-private fun flairIcon(text: String): ImageVector {
+internal fun flairIcon(text: String): ImageVector {
     val t = text.lowercase()
     return when {
         "discuss" in t -> Icons.Outlined.Forum
@@ -1732,13 +1749,13 @@ private fun flairIcon(text: String): ImageVector {
 
 /** Calm flair pill: 26dp, lightly tinted (#131), the flair's own images, or a matching icon when it has none. */
 @Composable
-fun CalmFlair(flair: UserFlair, modifier: Modifier = Modifier) {
+fun CalmFlair(flair: UserFlair, modifier: Modifier = Modifier, from: Post? = null) {
     val cs = MaterialTheme.colorScheme
     val (text, emoji) = rememberFlairText(flair)
     Row(
         modifier
             .height(26.dp)
-            .background(cs.secondaryContainer, RoundedCornerShape(13.dp))
+            .flairSearch(from, 13.dp)
             .padding(start = 8.dp, end = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -1946,7 +1963,7 @@ private fun CompactCard(p: Post, a: PostActions, s: Settings, dim: Modifier, glo
                     CompactTitle(p, FontWeight.Medium)
                     ArrivingFlair(p, s) {
                         Spacer(Modifier.height(6.dp))
-                        Flair(it)
+                        Flair(it, from = p)
                     }
                     CrosspostLine(p)
                     ReminderLine(p)
@@ -1989,7 +2006,7 @@ private fun CompactCardsCard(p: Post, a: PostActions, s: Settings, dim: Modifier
             CompactTitle(p, FontWeight.Normal)
             ArrivingFlair(p, s) {
                 Spacer(Modifier.height(6.dp))
-                Flair(it)
+                Flair(it, from = p)
             }
             CrosspostLine(p)
             ReminderLine(p)
