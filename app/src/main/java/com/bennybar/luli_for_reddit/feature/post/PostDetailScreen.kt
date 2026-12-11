@@ -236,6 +236,7 @@ import androidx.compose.material3.LocalTextStyle
 import kotlin.math.roundToInt
 import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.graphics.isSpecified
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.font.FontWeight
@@ -1953,7 +1954,9 @@ private fun CommentTile(
                 .padding(start = 10.dp + indent, end = 10.dp, bottom = 8.dp)
                 .shadow(1.dp, shape, ambientColor = Color.Black.copy(alpha = 0.05f), spotColor = Color.Black.copy(alpha = 0.08f))
                 .clip(shape)
-                .background(if (highlighted) cs.primaryContainer else cs.surfaceContainerLow)
+                // A tint of the accent over the card, as on iOS: primaryContainer is dark in some light
+                // palettes (Monochrome), and the text keeps the card's colours (#442).
+                .background(if (highlighted) cs.primary.copy(alpha = 0.18f).compositeOver(cs.surfaceContainerLow) else cs.surfaceContainerLow)
                 .then(if (highlighted) Modifier.border(1.5.dp, cs.primary, shape) else Modifier)
                 .voteGlow(voteEdge.takeIf { settings.voteGlow }, rtl)
                 // Colored depth edge (only on replies), full height — drawn,
@@ -2439,7 +2442,7 @@ private fun CalmThreadRow(
             // The highlight (search match, a reply just posted) fills the whole slice, the
             // container's top / bottom inset included, so it reaches the rounded edges (#353):
             // drawn after that padding it stopped 6dp short of a thread's first / last card edge.
-            .background(if (highlighted) cs.primaryContainer else com.bennybar.luli_for_reddit.feature.feed.calmCardColor())
+            .background(com.bennybar.luli_for_reddit.feature.feed.calmCardColor().let { if (highlighted) cs.primary.copy(alpha = 0.18f).compositeOver(it) else it })
             .padding(top = if (first) 6.dp else 0.dp, bottom = if (last) 6.dp else 0.dp),
     ) { content() }
 }

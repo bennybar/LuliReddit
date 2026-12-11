@@ -55,6 +55,12 @@ class Release(val version: String, val date: String, val highlights: List<String
  */
 val CHANGELOG = listOf(
     Release(
+        "2.0.172", "Dec 11, 2026",
+        listOf(
+            "A reply you just posted, and a comment search match, are highlighted with a light tint of your accent colour: in some palettes (Monochrome) the highlight was dark grey under dark text (#442)",
+        ),
+    ),
+    Release(
         "2.0.171", "Dec 11, 2026",
         listOf(
             "Settings › Translation: with \"Your AI service\" picked, an AI key row shows whether your key is set and takes you to Settings › AI to add it (r/IlayFR)",
