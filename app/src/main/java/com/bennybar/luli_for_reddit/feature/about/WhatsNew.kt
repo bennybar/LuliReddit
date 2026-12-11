@@ -55,6 +55,12 @@ class Release(val version: String, val date: String, val highlights: List<String
  */
 val CHANGELOG = listOf(
     Release(
+        "2.0.171", "Dec 11, 2026",
+        listOf(
+            "Settings › Translation: with \"Your AI service\" picked, an AI key row shows whether your key is set and takes you to Settings › AI to add it (r/IlayFR)",
+        ),
+    ),
+    Release(
         "2.0.170", "Dec 11, 2026",
         listOf(
             "Browse media has a seek bar for videos and GIFs, as the full-screen viewer has: tap or drag it to jump (r/IlayFR)",

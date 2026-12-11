@@ -1332,6 +1332,16 @@ fun SettingsList(
                 )?.let(ctrl::setTranslateService)
             },
         )
+        // Its key is the AI summaries' one, on the AI page: a way there, as Azure and DeepL have
+        // their key here (r/IlayFR: "the 1st one is ticked but there is no set up option").
+        if (s.translateService == "openai") {
+            tile(
+                "AI key",
+                if (aiKeySet) "Set · change it in Settings › AI" else "Add your AI key in Settings › AI to translate with it",
+                Icons.Outlined.Key,
+                onClick = { nav.push(Route.SettingsSection("AI")) },
+            )
+        }
         if (s.translateService == "azure") {
             tile(
                 "Azure Translator key",

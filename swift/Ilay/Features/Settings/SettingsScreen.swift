@@ -722,6 +722,13 @@ struct SettingsCatalog {
             ],
             set: ctrl.setTranslateService
         )
+        // Its key is the AI summaries' one, on the AI page: a way there, as Azure and DeepL have
+        // their key here (r/IlayFR: "the 1st one is ticked but there is no set up option").
+        if s.translateService == "openai" {
+            b.tile("AI key", secure.aiKey ? "Set · change it in Settings › AI" : "Add your AI key in Settings › AI to translate with it") {
+                app.navigator.push(.settingsSection(title: "AI"))
+            }
+        }
         if s.translateService == "azure" {
             b.tile("Azure Translator key", secure.azureKey ? "Key set — tap to change or remove" : "Add your Translator resource's key") {
                 prompts.ask(TextPrompt(
