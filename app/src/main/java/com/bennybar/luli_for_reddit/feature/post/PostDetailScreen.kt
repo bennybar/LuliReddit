@@ -238,7 +238,6 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.graphics.isSpecified
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalLayoutDirection
-import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
@@ -2064,16 +2063,15 @@ private fun CommentTile(
             } else {
                 // Its words without the markdown, as Calm's (#434): "***Right.**" showed as typed.
                 val snippet = remember(comment.body) { InboxSnippet.of(comment.body) }
-                // At the comment's own size (Settings › text size), only greyed (#434).
+                // In the comment's own text style and size (Settings › text size), only greyed (#434).
                 ScaledText(TextKind.COMMENT) {
                     Text(
                         snippet.media?.label ?: snippet.text,
                         Modifier.padding(start = 40.dp, end = 12.dp, bottom = 8.dp),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
-                        fontSize = 15.sp,
+                        style = MaterialTheme.typography.bodyMedium.copy(fontSize = 15.sp),
                         color = cs.onSurfaceVariant,
-                        fontStyle = FontStyle.Italic,
                     )
                 }
             }
@@ -2650,19 +2648,18 @@ private fun CalmCommentRow(
                     Row(Modifier.padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                         Icon(media.icon, null, Modifier.size(16.dp), tint = cs.onSurfaceVariant)
                         Spacer(Modifier.width(6.dp))
-                        ScaledText(TextKind.COMMENT) { Text(media.label, fontSize = 15.sp, color = cs.onSurfaceVariant, fontStyle = FontStyle.Italic) }
+                        ScaledText(TextKind.COMMENT) { Text(media.label, style = MaterialTheme.typography.bodyMedium.copy(fontSize = 15.sp), color = cs.onSurfaceVariant) }
                     }
                 } else {
-                    // At the comment's own size (Settings › text size), only greyed (#434).
+                    // In the comment's own text style and size (Settings › text size), only greyed (#434).
                     ScaledText(TextKind.COMMENT) {
                         Text(
                             snippet.text,
                             Modifier.padding(top = 4.dp),
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
-                            fontSize = 15.sp,
+                            style = MaterialTheme.typography.bodyMedium.copy(fontSize = 15.sp),
                             color = cs.onSurfaceVariant,
-                            fontStyle = FontStyle.Italic,
                         )
                     }
                 }

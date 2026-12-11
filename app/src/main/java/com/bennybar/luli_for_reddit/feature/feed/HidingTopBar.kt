@@ -1,12 +1,15 @@
 package com.bennybar.luli_for_reddit.feature.feed
 
+import androidx.compose.material.icons.outlined.DarkMode
+import androidx.compose.material.icons.outlined.LightMode
+import androidx.compose.material.icons.outlined.BrightnessAuto
+import androidx.compose.animation.Crossfade
 import com.bennybar.luli_for_reddit.settings.topBarMenu
 import com.bennybar.luli_for_reddit.ui.pressMorphCorner
 import com.bennybar.luli_for_reddit.ui.watchPress
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SegmentedButton
@@ -389,7 +392,18 @@ fun PanelThemeChoice(mode: ThemeMode, corners: PanelCorners) {
             .padding(start = 16.dp, top = 12.dp, end = 12.dp, bottom = 12.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Icon(Icons.Rounded.DarkMode, null, tint = cs.onSurfaceVariant)
+            // The picked mode's icon (#445), outlined as menus' are (#420): A for System, a sun, a moon.
+            Crossfade(mode, label = "themeIcon") { m ->
+                Icon(
+                    when (m) {
+                        ThemeMode.SYSTEM -> Icons.Outlined.BrightnessAuto
+                        ThemeMode.LIGHT -> Icons.Outlined.LightMode
+                        ThemeMode.DARK -> Icons.Outlined.DarkMode
+                    },
+                    null,
+                    tint = cs.onSurfaceVariant,
+                )
+            }
             Spacer(Modifier.width(14.dp))
             Text("Theme", fontSize = 16.sp)
         }

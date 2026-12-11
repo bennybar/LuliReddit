@@ -87,12 +87,22 @@ object Translate {
         return listOfNotNull(norm(language), script, region).joinToString("-")
     }
 
+    /**
+     * Whether [code] (Settings › Second language) is [language] itself: a regional
+     * variant (en-GB, pt-BR) is, a script (zh-Hant) isn't. Detection gives bare
+     * languages, and the phone's translator lists them too, so "en-GB" has to count
+     * as English for both (r/IlayFR: a second language of en-GB was "one your phone
+     * can't translate", and offered for English text).
+     */
+    fun sameLanguage(code: String, language: String): Boolean =
+        code == language || (code.substringBefore('-') == language && code.split('-').getOrNull(1)?.length != 4)
+
     /** Whether the phone itself can translate into [to] from any language (else the translation service does). */
     suspend fun phoneCanTranslateInto(context: Context, to: String): Boolean = withContext(Dispatchers.IO) {
         val caps = runCatching {
             manager(context)?.getOnDeviceTranslationCapabilities(TranslationSpec.DATA_FORMAT_TEXT, TranslationSpec.DATA_FORMAT_TEXT)
         }.getOrNull() ?: return@withContext false
-        caps.any { norm(it.targetSpec.locale.language) == to && it.state != TranslationCapability.STATE_NOT_AVAILABLE }
+        caps.any { sameLanguage(to, norm(it.targetSpec.locale.language)) && it.state != TranslationCapability.STATE_NOT_AVAILABLE }
     }
 
     /** Whether a translation service is set up for what the phone can't translate. */
@@ -105,7 +115,7 @@ object Translate {
      */
     suspend fun targets(context: Context, from: String): List<String> {
         val fallback = fallbackReady()
-        return listOf(primary, app.settings.value.translateSecondLanguage).filter { it.isNotEmpty() && it != from }.distinct()
+        return listOf(primary, app.settings.value.translateSecondLanguage).filter { it.isNotEmpty() && !sameLanguage(it, from) }.distinct()
             .filter { fallback || deviceState(context, from, it) != null }
     }
 
@@ -123,7 +133,7 @@ object Translate {
             manager(context)?.getOnDeviceTranslationCapabilities(TranslationSpec.DATA_FORMAT_TEXT, TranslationSpec.DATA_FORMAT_TEXT)
         }.getOrNull() ?: return@withContext null
         caps.firstOrNull {
-            norm(it.sourceSpec.locale.language) == from && norm(it.targetSpec.locale.language) == to &&
+            norm(it.sourceSpec.locale.language) == from && sameLanguage(to, norm(it.targetSpec.locale.language)) &&
                 it.state != TranslationCapability.STATE_NOT_AVAILABLE
         }?.state
     }
@@ -205,8 +215,8 @@ object Translate {
     private suspend fun onPhone(context: Context, texts: List<String>, from: String, to: String): List<String>? {
         val tm = manager(context) ?: return null
         val spec = TranslationContext.Builder(
-            TranslationSpec(ULocale(from), TranslationSpec.DATA_FORMAT_TEXT),
-            TranslationSpec(ULocale(to), TranslationSpec.DATA_FORMAT_TEXT),
+            TranslationSpec(ULocale.forLanguageTag(from), TranslationSpec.DATA_FORMAT_TEXT),
+            TranslationSpec(ULocale.forLanguageTag(to), TranslationSpec.DATA_FORMAT_TEXT),
         ).build()
         val translator = suspendCancellableCoroutine<Translator?> { cont ->
             runCatching { tm.createOnDeviceTranslator(spec, Runnable::run) { cont.resume(it) } }

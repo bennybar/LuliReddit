@@ -62,6 +62,15 @@ enum Translate {
         return ([norm(first.lowercased())] + [script, region].compactMap { $0 }).joined(separator: "-")
     }
 
+    /// Whether [code] (Settings › Second language) is [language] itself: a regional
+    /// variant (en-GB, pt-BR) is, a script (zh-Hant) isn't. Detection gives bare
+    /// languages, so "en-GB" counts as English (r/IlayFR: it was offered for English text).
+    static func sameLanguage(_ code: String, _ language: String) -> Bool {
+        if code == language { return true }
+        let parts = code.components(separatedBy: "-")
+        return parts[0] == language && (parts.count < 2 || parts[1].count != 4)
+    }
+
     /// Whether the phone itself can translate into [to] (else the translation service does).
     static func phoneCanTranslateInto(_ to: String) async -> Bool {
         let target = Locale.Language(identifier: to)
@@ -78,7 +87,7 @@ enum Translate {
     static func targets(from: String) async -> [String] {
         let fallback = await fallbackReady()
         var out: [String] = []
-        for to in [primary, app.settings.value.translateSecondLanguage].uniqued() where !to.isEmpty && to != from {
+        for to in [primary, app.settings.value.translateSecondLanguage].uniqued() where !to.isEmpty && !sameLanguage(to, from) {
             if fallback { out.append(to) } else if await canTranslateOnPhone(from: from, to: to) { out.append(to) }
         }
         return out

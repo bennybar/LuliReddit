@@ -180,7 +180,8 @@ internal fun mediaItemFor(url: String): MediaItem =
         if (path.endsWith(".mpd")) setMimeType(MimeTypes.APPLICATION_MPD)
     }.build()
 
-private fun fmt(ms: Long): String {
+/** A clip's time, m:ss or h:mm:ss: the viewer's and Browse media's seek bars. */
+internal fun videoTime(ms: Long): String {
     val total = (ms.coerceAtLeast(0)) / 1000
     val h = total / 3600
     val m = (total / 60) % 60
@@ -502,7 +503,7 @@ internal fun VideoViewer(route: MediaViewer.Video, progress: () -> Float = { 1f 
                         .padding(start = 16.dp, end = 16.dp, bottom = 28.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text(fmt(position), color = Color.White, fontSize = 12.sp)
+                    Text(videoTime(position), color = Color.White, fontSize = 12.sp)
                     Scrubber(
                         position = position,
                         duration = duration,
@@ -514,7 +515,7 @@ internal fun VideoViewer(route: MediaViewer.Video, progress: () -> Float = { 1f 
                         },
                         modifier = Modifier.weight(1f).padding(horizontal = 10.dp),
                     )
-                    Text(fmt(duration), color = Color.White, fontSize = 12.sp)
+                    Text(videoTime(duration), color = Color.White, fontSize = 12.sp)
                     Spacer(Modifier.width(4.dp))
                     SpeedButton(speed, onOpenChange = { speedMenu = it }) {
                         speed = it
@@ -610,7 +611,7 @@ private fun CircleBtn(icon: ImageVector, description: String, big: Boolean = fal
 
 /** An ~8dp thick progress bar you can tap or drag to seek. */
 @Composable
-private fun Scrubber(position: Long, duration: Long, buffered: Long, onSeek: (Long) -> Unit, modifier: Modifier) {
+internal fun Scrubber(position: Long, duration: Long, buffered: Long, onSeek: (Long) -> Unit, modifier: Modifier) {
     var dragFraction by remember { mutableStateOf<Float?>(null) }
     val played = dragFraction ?: if (duration > 0) (position.toFloat() / duration).coerceIn(0f, 1f) else 0f
     val buf = if (duration > 0) (buffered.toFloat() / duration).coerceIn(0f, 1f) else 0f

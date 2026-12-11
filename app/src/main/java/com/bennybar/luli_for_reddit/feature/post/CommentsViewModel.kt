@@ -250,7 +250,7 @@ class CommentsViewModel(
         language = lang
         _state.update { it.copy(translateTargets = targets) }
         val s = app.settings.value
-        if (s.autoTranslate && lang != s.translateSecondLanguage && Translate.primary in targets) translate(Translate.primary)
+        if (s.autoTranslate && !Translate.sameLanguage(s.translateSecondLanguage, lang) && Translate.primary in targets) translate(Translate.primary)
     }
 
     /** Shows the thread in [to], or the original when null. */
@@ -319,7 +319,7 @@ class CommentsViewModel(
             if (from == null) return@launch snack("Couldn't tell which language this comment is in")
             val targets = Translate.targets(ctx, from)
             val to = when (targets.size) {
-                0 -> return@launch snack("Nothing to translate it into: it's in your phone's language. Add a second language in Settings → Translation.")
+                0 -> return@launch snack(noTargets(from))
                 1 -> targets.single()
                 else -> pick(targets) ?: return@launch
             }
@@ -330,6 +330,19 @@ class CommentsViewModel(
             }
             if (out == null) return@launch snack("Couldn't translate this comment")
             _state.update { it.copy(commentTranslations = it.commentTranslations + (fullname to out)) }
+        }
+    }
+
+    /**
+     * Why there's nothing to translate [from] into: it's already in the phone's (and the
+     * second) language, or the phone can't translate it and no service is set up.
+     */
+    private fun noTargets(from: String): String {
+        val second = app.settings.value.translateSecondLanguage
+        return if (Translate.sameLanguage(Translate.primary, from) && (second.isEmpty() || Translate.sameLanguage(second, from))) {
+            "Nothing to translate it into: it's in your phone's language. Add a second language in Settings → Translation."
+        } else {
+            "Your phone can't translate ${Translate.languageName(from)}. Set up a translation service in Settings → Translation."
         }
     }
 

@@ -12,6 +12,10 @@ struct Release: Identifiable {
 /// 2.0 (the native app, with Reddit Home). Add the new release at the top
 /// with every release.
 let CHANGELOG = [
+    Release(version: "2.0.170", date: "Dec 11, 2026", highlights: [
+        "Translation: a second language with a region (English (UK)) isn't offered for text already in that language, and \"Nothing to translate\" now says when your phone can't translate a language rather than blaming your phone's language (r/IlayFR)",
+        "A collapsed comment's preview is in the comment's own font and size, no longer italic (#434)",
+    ]),
     Release(version: "2.0.169", date: "Dec 10, 2026", highlights: [
         "The side bar shows your picture and karma at once, as last loaded, and your favorite communities too, then updates them (#444)",
         "A collapsed comment's one-line preview is at the comment's own text size (#434)",

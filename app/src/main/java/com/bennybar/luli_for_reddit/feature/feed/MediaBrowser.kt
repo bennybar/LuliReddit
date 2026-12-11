@@ -1,5 +1,10 @@
 package com.bennybar.luli_for_reddit.feature.feed
 
+import com.bennybar.luli_for_reddit.feature.media.videoTime
+import com.bennybar.luli_for_reddit.feature.media.Scrubber
+import kotlinx.coroutines.delay
+import androidx.media3.common.C
+import androidx.compose.runtime.mutableLongStateOf
 import com.bennybar.luli_for_reddit.feature.media.SpeedButton
 import androidx.compose.material.icons.outlined.Chat
 import androidx.compose.material.icons.rounded.Replay
@@ -557,6 +562,40 @@ private fun VideoPage(p: Post, active: Boolean, video: BrowserVideo, decodeWidth
  * it) and its actions. The actions are the card's own ([PostActions]), so a
  * vote or save shows everywhere at once.
  */
+/**
+ * The clip's time and the full-screen viewer's seek bar (an r/IlayFR request), while the
+ * overlay shows: tap or drag it to jump. Not until the clip knows its length.
+ */
+@Composable
+private fun BrowserSeekBar(video: BrowserVideo) {
+    var position by remember { mutableLongStateOf(0L) }
+    var duration by remember { mutableLongStateOf(0L) }
+    var buffered by remember { mutableLongStateOf(0L) }
+    LaunchedEffect(video) {
+        while (true) {
+            position = video.player.currentPosition
+            duration = video.player.duration.takeIf { it != C.TIME_UNSET } ?: 0L
+            buffered = video.player.bufferedPosition
+            delay(200)
+        }
+    }
+    if (duration <= 0L) return
+    Row(Modifier.padding(end = 8.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(videoTime(position), color = Color.White, fontSize = 12.sp)
+        Scrubber(
+            position = position,
+            duration = duration,
+            buffered = buffered,
+            onSeek = { ms ->
+                video.player.seekTo(ms)
+                position = ms
+            },
+            modifier = Modifier.weight(1f).padding(horizontal = 10.dp),
+        )
+        Text(videoTime(duration), color = Color.White, fontSize = 12.sp)
+    }
+}
+
 @kotlin.OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun PostOverlay(p: Post, video: BrowserVideo?, modifier: Modifier) {
@@ -603,6 +642,7 @@ private fun PostOverlay(p: Post, video: BrowserVideo?, modifier: Modifier) {
             overflow = TextOverflow.Ellipsis,
         )
         Spacer(Modifier.height(8.dp))
+        if (video != null && video.owner == p.id) BrowserSeekBar(video)
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             VotePill(score, likes, onUp = { actions.vote(1) }, onDown = { actions.vote(-1) })
             Row(

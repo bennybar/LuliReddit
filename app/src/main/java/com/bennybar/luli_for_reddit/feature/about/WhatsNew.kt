@@ -55,6 +55,15 @@ class Release(val version: String, val date: String, val highlights: List<String
  */
 val CHANGELOG = listOf(
     Release(
+        "2.0.170", "Dec 11, 2026",
+        listOf(
+            "Browse media has a seek bar for videos and GIFs, as the full-screen viewer has: tap or drag it to jump (r/IlayFR)",
+            "Translation: a second language with a region (English (UK), Portuguese (Brazil)) works with your phone's translator, isn't offered for text already in that language, and \"Nothing to translate\" now says when your phone can't translate a language rather than blaming your phone's language (r/IlayFR)",
+            "The theme row in the ⋯ menu shows the picked mode's icon: auto for System, a sun for Light, a moon for Dark (#445)",
+            "A collapsed comment's preview is in the comment's own font and size, no longer italic (#434)",
+        ),
+    ),
+    Release(
         "2.0.169", "Dec 10, 2026",
         listOf(
             "The side bar shows your picture and karma at once, as last loaded, and your favorite communities too, then updates them (#444)",

@@ -277,7 +277,7 @@ final class CommentsViewModel {
         language = lang
         ui.translateTargets = targets
         let s = app.settings.value
-        if s.autoTranslate, lang != s.translateSecondLanguage, targets.contains(Translate.primary) { translate(Translate.primary) }
+        if s.autoTranslate, !Translate.sameLanguage(s.translateSecondLanguage, lang), targets.contains(Translate.primary) { translate(Translate.primary) }
     }
 
     /// Shows the thread in [to], or the original when nil.
@@ -351,7 +351,13 @@ final class CommentsViewModel {
             let targets = await Translate.targets(from: from)
             let to: String
             switch targets.count {
-            case 0: return app.navigator.showSnackbar("Nothing to translate it into: it's in your phone's language. Add a second language in Settings → Translation.")
+            case 0:
+                // Already in the phone's (and the second) language, or the phone can't translate it and no service is set up.
+                let second = app.settings.value.translateSecondLanguage
+                return app.navigator.showSnackbar(
+                    Translate.sameLanguage(Translate.primary, from) && (second.isEmpty || Translate.sameLanguage(second, from))
+                        ? "Nothing to translate it into: it's in your phone's language. Add a second language in Settings → Translation."
+                        : "Your phone can't translate \(Translate.languageName(from)). Set up a translation service in Settings → Translation.")
             case 1: to = targets[0]
             default:
                 guard let picked = await pick(targets) else { return }

@@ -226,7 +226,7 @@ private fun SummarySheet(
         summaryLanguage = lang
         targets = Translate.targets(app.context, lang)
         val s = app.settings.value
-        if (s.autoTranslate && lang != s.translateSecondLanguage && Translate.primary in targets) translateTo(Translate.primary)
+        if (s.autoTranslate && !Translate.sameLanguage(s.translateSecondLanguage, lang) && Translate.primary in targets) translateTo(Translate.primary)
     }
 
     // Opens fully, at most 92% tall, and scrolls inside. (It used to open half
