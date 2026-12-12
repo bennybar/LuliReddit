@@ -1954,9 +1954,10 @@ private fun CommentTile(
                 .padding(start = 10.dp + indent, end = 10.dp, bottom = 8.dp)
                 .shadow(1.dp, shape, ambientColor = Color.Black.copy(alpha = 0.05f), spotColor = Color.Black.copy(alpha = 0.08f))
                 .clip(shape)
-                // A tint of the accent over the card, as on iOS: primaryContainer is dark in some light
+                // A light tint of the accent over the card (10%: 18% was still too dark with a dark
+                // accent, #448): primaryContainer is dark in some light
                 // palettes (Monochrome), and the text keeps the card's colours (#442).
-                .background(if (highlighted) cs.primary.copy(alpha = 0.18f).compositeOver(cs.surfaceContainerLow) else cs.surfaceContainerLow)
+                .background(if (highlighted) cs.primary.copy(alpha = 0.10f).compositeOver(cs.surfaceContainerLow) else cs.surfaceContainerLow)
                 .then(if (highlighted) Modifier.border(1.5.dp, cs.primary, shape) else Modifier)
                 .voteGlow(voteEdge.takeIf { settings.voteGlow }, rtl)
                 // Colored depth edge (only on replies), full height — drawn,
@@ -2442,7 +2443,7 @@ private fun CalmThreadRow(
             // The highlight (search match, a reply just posted) fills the whole slice, the
             // container's top / bottom inset included, so it reaches the rounded edges (#353):
             // drawn after that padding it stopped 6dp short of a thread's first / last card edge.
-            .background(com.bennybar.luli_for_reddit.feature.feed.calmCardColor().let { if (highlighted) cs.primary.copy(alpha = 0.18f).compositeOver(it) else it })
+            .background(com.bennybar.luli_for_reddit.feature.feed.calmCardColor().let { if (highlighted) cs.primary.copy(alpha = 0.10f).compositeOver(it) else it })
             .padding(top = if (first) 6.dp else 0.dp, bottom = if (last) 6.dp else 0.dp),
     ) { content() }
 }
@@ -3046,11 +3047,23 @@ private fun CommunityTraveller(post: Post, lift: CommunityLift, calm: Boolean) {
                 }
             },
             color = if (from.isSpecified && to.isSpecified) androidx.compose.ui.graphics.lerp(from, to, step) else Color.Unspecified,
-            style = lift.barStyle.copy(fontWeight = lift.headerStyle.fontWeight),
+            // The letters' spacing too, from the header's to the bar's, in the same steps (#449):
+            // the bar's tighter spacing from the start made the name squeeze as it took off.
+            style = lift.barStyle.copy(
+                fontWeight = lift.headerStyle.fontWeight,
+                letterSpacing = (lift.headerStyle.spacingEm() + (lift.barStyle.spacingEm() - lift.headerStyle.spacingEm()) * step).em,
+            ),
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
     }
+}
+
+/** The letter spacing as a share of the font size (em), whichever unit the style gives it in. */
+private fun TextStyle.spacingEm(): Float = when {
+    letterSpacing.isEm -> letterSpacing.value
+    letterSpacing.isSp && fontSize.isSp && fontSize.value > 0f -> letterSpacing.value / fontSize.value
+    else -> 0f
 }
 
 /**

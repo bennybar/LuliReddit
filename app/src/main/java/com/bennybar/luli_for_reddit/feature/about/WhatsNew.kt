@@ -55,6 +55,17 @@ class Release(val version: String, val date: String, val highlights: List<String
  */
 val CHANGELOG = listOf(
     Release(
+        "2.0.173", "Dec 12, 2026",
+        listOf(
+            "Long-press a link in a post or comment to copy it, share it or open it in your browser (#451)",
+            "Search results have a Browse media button: page through the results' images and videos full screen (r/IlayFR)",
+            "Explore: Popular and All form one connected pair in either order, All first included (#450)",
+            "The highlight on a reply you just posted is lighter (#448)",
+            "A community's name keeps its letter spacing as it moves from the post up into the top bar (#449)",
+            "Back from Search to the page it opened from shrinks the search bar into its button again after you've opened a community from the results (#446)",
+        ),
+    ),
+    Release(
         "2.0.172", "Dec 11, 2026",
         listOf(
             "A reply you just posted, and a comment search match, are highlighted with a light tint of your accent colour: in some palettes (Monochrome) the highlight was dark grey under dark text (#442)",

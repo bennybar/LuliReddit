@@ -108,8 +108,8 @@ struct ExploreTab: View {
                 ForEach(order, id: \.self) { section in
                     switch section {
                     // Next to each other, Popular and All share a row; apart, a row each (#171).
-                    case .popular: feedsSection(popular: true, all: pairedFeeds(order))
-                    case .all: if !pairedFeeds(order) { feedsSection(popular: false, all: true) }
+                    case .popular: if !pairedFeeds(order) { feedsSection(popular: true, all: false) } else if !allFirst(order) { feedsSection(popular: true, all: true) }
+                    case .all: if !pairedFeeds(order) { feedsSection(popular: false, all: true) } else if allFirst(order) { feedsSection(popular: true, all: true, allFirst: true) }
                     case .customFeeds: customFeedsSection(multis: multis, anonymous: anonymous)
                     // The ones you haven't joined, up to 10; signed out too (without Join).
                     // It steps aside while filtering, like the lists of your communities.
@@ -207,15 +207,20 @@ struct ExploreTab: View {
         return app.settings.value.exploreSections.first(where: \.shown)?.section.rawValue ?? "subs"
     }
 
+    /// Popular and All next to each other, in either order (#450), share a row.
     private func pairedFeeds(_ order: [ExploreSection]) -> Bool {
-        guard let i = order.firstIndex(of: .all), i > 0 else { return false }
-        return order[i - 1] == .popular
+        guard let p = order.firstIndex(of: .popular), let a = order.firstIndex(of: .all) else { return false }
+        return abs(p - a) == 1
     }
 
-    private func feedsSection(popular: Bool, all: Bool) -> some View {
+    private func allFirst(_ order: [ExploreSection]) -> Bool {
+        (order.firstIndex(of: .all) ?? 0) < (order.firstIndex(of: .popular) ?? 0)
+    }
+
+    private func feedsSection(popular: Bool, all: Bool, allFirst: Bool = false) -> some View {
         Section {
             HStack(spacing: 10) {
-                if popular { destinationButton("Popular", "flame") { app.navigator.openSubreddit("popular") } }
+                if popular && !allFirst { popularButton }
                 // With the Posts tab on r/all (Settings), this one opens the frontpage instead.
                 if all {
                     if app.settings.value.postsTabAll {
@@ -224,11 +229,16 @@ struct ExploreTab: View {
                         destinationButton("All", "globe") { app.navigator.openSubreddit("all") }
                     }
                 }
+                if popular && allFirst { popularButton }
             }
             .listRowBackground(Color.clear)
             .listRowInsets(EdgeInsets())
         }
         .id((popular ? ExploreSection.popular : .all).rawValue)
+    }
+
+    private var popularButton: some View {
+        destinationButton("Popular", "flame") { app.navigator.openSubreddit("popular") }
     }
 
     @ViewBuilder private func customFeedsSection(multis: [Multireddit], anonymous: Bool) -> some View {

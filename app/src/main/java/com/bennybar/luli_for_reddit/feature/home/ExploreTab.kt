@@ -100,6 +100,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -291,7 +293,11 @@ internal fun ExploreTab(selected: Boolean = true) {
             // Popular and All are sections of their own (#171): next to each other they're a
             // connected pair (#35), round outer corners and tight inner ones; apart, a button each.
             val shown = settings.exploreSections.filter { it.shown }.map { it.section }
-            val paired = shown.indexOf(ExploreSection.ALL).let { it > 0 && shown[it - 1] == ExploreSection.POPULAR }
+            val popularAt = shown.indexOf(ExploreSection.POPULAR)
+            val allAt = shown.indexOf(ExploreSection.ALL)
+            // Next to each other in either order (#450): the pair, in the order picked.
+            val paired = popularAt >= 0 && allAt >= 0 && kotlin.math.abs(popularAt - allAt) == 1
+            val allFirst = allAt < popularAt
             fun LazyListScope.feeds(popular: Boolean, all: Boolean) {
                 item(key = if (popular) "popular" else "all") {
                     Row(Modifier.padding(start = 12.dp, top = 12.dp, end = 12.dp)) {
@@ -301,31 +307,46 @@ internal fun ExploreTab(selected: Boolean = true) {
                         val lastPress = remember { MutableInteractionSource() }
                         val first = calmSegmentShape(26.dp, if (count == 1) 26.dp else 8.dp, 26.dp, false, firstPress)
                         val last = calmSegmentShape(if (count == 1) 26.dp else 8.dp, 26.dp, 26.dp, false, lastPress)
-                        if (popular) {
+                        @Composable
+                        fun RowScope.PopularButton(shape: Shape, press: MutableInteractionSource) {
                             OutlinedButton(
                                 onClick = { nav.openSubreddit("popular") },
                                 modifier = Modifier.weight(1f).defaultMinSize(minHeight = 52.dp),
-                                shape = first,
-                                interactionSource = firstPress,
+                                shape = shape,
+                                interactionSource = press,
                             ) {
                                 Icon(Icons.Rounded.LocalFireDepartment, null, Modifier.size(18.dp))
                                 Spacer(Modifier.width(8.dp))
                                 Text("Popular")
                             }
                         }
-                        if (count == 2) Spacer(Modifier.width(ConnectedGap))
-                        if (all) {
+                        @Composable
+                        fun RowScope.AllButton(shape: Shape, press: MutableInteractionSource) {
                             // With the Posts tab on r/all (Settings), this one opens the frontpage instead.
                             val postsAll = settings.postsTabAll
                             OutlinedButton(
                                 onClick = { if (postsAll) nav.push(Route.Frontpage) else nav.openSubreddit("all") },
                                 modifier = Modifier.weight(1f).defaultMinSize(minHeight = 52.dp),
-                                shape = last,
-                                interactionSource = lastPress,
+                                shape = shape,
+                                interactionSource = press,
                             ) {
                                 Icon(if (postsAll) Icons.Rounded.Home else Icons.Rounded.Public, null, Modifier.size(18.dp))
                                 Spacer(Modifier.width(8.dp))
                                 Text(if (postsAll) "Frontpage" else "All")
+                            }
+                        }
+                        when {
+                            count == 1 && popular -> PopularButton(first, firstPress)
+                            count == 1 -> AllButton(first, firstPress)
+                            !allFirst -> {
+                                PopularButton(first, firstPress)
+                                Spacer(Modifier.width(ConnectedGap))
+                                AllButton(last, lastPress)
+                            }
+                            else -> {
+                                AllButton(first, firstPress)
+                                Spacer(Modifier.width(ConnectedGap))
+                                PopularButton(last, lastPress)
                             }
                         }
                     }
@@ -386,8 +407,8 @@ internal fun ExploreTab(selected: Boolean = true) {
             }
             fun LazyListScope.place(section: ExploreSection) {
                 when (section) {
-                    ExploreSection.POPULAR -> feeds(popular = true, all = paired)
-                    ExploreSection.ALL -> if (!paired) feeds(popular = false, all = true)
+                    ExploreSection.POPULAR -> if (!paired) feeds(popular = true, all = false) else if (!allFirst) feeds(popular = true, all = true)
+                    ExploreSection.ALL -> if (!paired) feeds(popular = false, all = true) else if (allFirst) feeds(popular = true, all = true)
                     ExploreSection.CUSTOM_FEEDS -> customFeeds()
                     // The ones you haven't joined, up to 10.
                     ExploreSection.POPULAR_COMMUNITIES -> {

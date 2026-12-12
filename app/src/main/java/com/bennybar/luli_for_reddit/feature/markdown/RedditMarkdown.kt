@@ -1,5 +1,12 @@
 package com.bennybar.luli_for_reddit.feature.markdown
 
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -311,12 +318,12 @@ private fun Block(b: MdBlock, ctx: MdContext) {
     when (b) {
         is MdBlock.Paragraph -> {
             val s = remember(b, ctx.revealed, ctx.textColor, ctx.link, ctx.fontSize) { ctx.annotate(b.inlines) }
-            Text(s, style = ctx.base)
+            MdText(s, ctx, ctx.base)
         }
         is MdBlock.Heading -> {
             val style = ctx.headings[(b.level - 1).coerceIn(0, 5)].copy(color = ctx.textColor)
             val s = remember(b, ctx.revealed, ctx.textColor, ctx.link, style.fontSize) { ctx.annotate(b.inlines, style.fontSize) }
-            Text(s, style = style)
+            MdText(s, ctx, style)
         }
         is MdBlock.Quote -> {
             // Reddit-style blockquote: left accent bar + subtle background,
@@ -426,16 +433,88 @@ private fun Table(t: MdBlock.Table, ctx: MdContext) {
 @Composable
 private fun Cell(inlines: List<MdInline>, ctx: MdContext, header: Boolean, align: TextAlign) {
     val s = remember(inlines, ctx.revealed, ctx.textColor, ctx.link, ctx.fontSize) { ctx.annotate(inlines) }
-    Text(
+    MdText(
         s,
+        ctx,
+        ctx.base.copy(fontWeight = if (header) FontWeight.Bold else ctx.base.fontWeight, textAlign = align),
         Modifier
             .fillMaxWidth()
             .then(if (header) Modifier.background(ctx.codeBg) else Modifier)
             .border(0.5.dp, ctx.border)
             .padding(horizontal = 10.dp, vertical = 6.dp),
-        style = ctx.base.copy(fontWeight = if (header) FontWeight.Bold else ctx.base.fontWeight, textAlign = align),
         softWrap = false,
     )
+}
+
+/**
+ * A block's text. On a link the press is the link's own (#451): a tap opens it as
+ * before, a long press offers Copy / Share / Open in browser (the address is often
+ * hidden behind its words) instead of starting a text selection.
+ */
+@Composable
+private fun MdText(s: AnnotatedString, ctx: MdContext, style: TextStyle, modifier: Modifier = Modifier, softWrap: Boolean = true) {
+    val hasLinks = remember(s) { s.getLinkAnnotations(0, s.length).any { it.hrefTag() != null } }
+    if (!hasLinks) {
+        Text(s, modifier, style = style, softWrap = softWrap)
+        return
+    }
+    var layout by remember { mutableStateOf<TextLayoutResult?>(null) }
+    val latest by rememberUpdatedState(s)
+    val onLink by rememberUpdatedState(ctx.onLink)
+    val haptic = LocalHapticFeedback.current
+    Text(
+        s,
+        modifier.pointerInput(Unit) {
+            awaitEachGesture {
+                // Before the text's own link and selection handling see it.
+                val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                val href = layout?.let { linkAt(latest, it, down.position) } ?: return@awaitEachGesture
+                down.consume()
+                var tapped = false
+                val held = withTimeoutOrNull(viewConfiguration.longPressTimeoutMillis) {
+                    while (true) {
+                        val c = awaitPointerEvent(PointerEventPass.Initial).changes.firstOrNull { it.id == down.id } ?: break
+                        if (!c.pressed) {
+                            c.consume()
+                            tapped = true
+                            break
+                        }
+                        // A scroll starting on the link: let it go.
+                        if ((c.position - down.position).getDistance() > viewConfiguration.touchSlop) break
+                        c.consume()
+                    }
+                } == null
+                when {
+                    tapped -> onLink(href)
+                    held -> {
+                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                        com.bennybar.luli_for_reddit.feature.post.showLinkActionsSheet(href)
+                        // The rest of this press is the sheet's opening, not a tap on the link.
+                        do {
+                            val e = awaitPointerEvent(PointerEventPass.Initial)
+                            e.changes.forEach { it.consume() }
+                        } while (e.changes.any { it.pressed })
+                    }
+                }
+            }
+        },
+        style = style,
+        softWrap = softWrap,
+        onTextLayout = { layout = it },
+    )
+}
+
+/** A link's address (not a spoiler's tap target). */
+private fun AnnotatedString.Range<LinkAnnotation>.hrefTag(): String? =
+    (item as? LinkAnnotation.Clickable)?.tag?.takeUnless { it.startsWith("spoiler") }
+
+/** The link under [pos] in [l], if any (not past a line's end). */
+private fun linkAt(s: AnnotatedString, l: TextLayoutResult, pos: Offset): String? {
+    if (pos.y < 0f || pos.y > l.size.height) return null
+    val line = l.getLineForVerticalPosition(pos.y)
+    if (pos.x < l.getLineLeft(line) || pos.x > l.getLineRight(line)) return null
+    val o = l.getOffsetForPosition(pos)
+    return s.getLinkAnnotations(o, o + 1).firstNotNullOfOrNull { it.hrefTag() }
 }
 
 /** All inline runs, blocks separated by newlines (for maxLines previews). */

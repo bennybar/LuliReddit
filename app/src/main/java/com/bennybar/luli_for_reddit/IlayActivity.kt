@@ -425,8 +425,14 @@ private fun AppRoot(pendingLink: MutableStateFlow<Uri?>) {
                 screen<Route.RedditWeb> { val r = it.toRoute<Route.RedditWeb>(); RedditWebScreen(r.url, r.title) }
                 screen<Route.Search> {
                     val r = it.toRoute<Route.Search>()
-                    // Remembered: popping Search changes the controller's "previous" mid-transition.
-                    val from = remember { controller.previousBackStackEntry?.id }
+                    // The entry just under Search's own, remembered: popping Search changes the
+                    // controller's "previous" mid-transition. Not the controller's "previous": coming
+                    // back to Search with a back swipe draws it while the page over it is still on
+                    // the stack, which made Search its own "previous" and Back from it a plain fade (#446).
+                    val from = remember {
+                        val stack = controller.currentBackStack.value
+                        stack.getOrNull(stack.indexOfFirst { e -> e.id == it.id } - 1)?.id
+                    }
                     CompositionLocalProvider(LocalSearchOpenedFrom provides from) { SearchScreen(r.subreddit, r.query, r.sort, r.time) }
                 }
                 screen<Route.Submit> { SubmitScreen(it.toRoute<Route.Submit>().subreddit) }

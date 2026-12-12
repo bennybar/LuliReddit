@@ -12,6 +12,9 @@ struct Release: Identifiable {
 /// 2.0 (the native app, with Reddit Home). Add the new release at the top
 /// with every release.
 let CHANGELOG = [
+    Release(version: "2.0.173", date: "Dec 12, 2026", highlights: [
+        "Explore: Popular and All form one connected pair in either order, All first included (#450)",
+    ]),
     Release(version: "2.0.171", date: "Dec 11, 2026", highlights: [
         "Settings › Translation: with \"Your AI service\" picked, an AI key row shows whether your key is set and takes you to Settings › AI to add it (r/IlayFR)",
     ]),

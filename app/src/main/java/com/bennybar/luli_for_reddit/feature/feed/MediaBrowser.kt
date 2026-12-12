@@ -1,5 +1,6 @@
 package com.bennybar.luli_for_reddit.feature.feed
 
+import kotlinx.coroutines.flow.MutableStateFlow
 import com.bennybar.luli_for_reddit.feature.media.videoTime
 import com.bennybar.luli_for_reddit.feature.media.Scrubber
 import kotlinx.coroutines.delay
@@ -176,6 +177,47 @@ class MediaPaging {
     }
 }
 
+/** What Browse media pages through: a feed's posts, or a search's results. */
+private class BrowseFeed(
+    val posts: List<Post>,
+    /** The first page is in. */
+    val ready: Boolean,
+    val hasMore: Boolean,
+    val loadingMore: Boolean,
+    /** Set on close to the post it ended on; the list scrolls to it. */
+    val browsedTo: MutableStateFlow<String?>,
+    val loadMore: () -> Unit,
+)
+
+@Composable
+private fun rememberBrowseFeed(feedKey: String): BrowseFeed {
+    if (feedKey == SearchBrowse.KEY) {
+        // Gone (Android ended the app while it was open): nothing to show.
+        val vm = remember { SearchBrowse.vm?.get() } ?: return remember { BrowseFeed(emptyList(), true, false, false, MutableStateFlow(null)) {} }
+        val s by vm.state.collectAsStateWithLifecycle()
+        return BrowseFeed(s.posts, !s.loading, !s.postsAfter.isNullOrEmpty(), s.loadingMore, vm.browsedTo, vm::loadMorePosts)
+    }
+    val controller = rememberFeedController(feedKey)
+    val ui by controller.ui.collectAsStateWithLifecycle()
+    val state = (ui as? FeedUi.Data)?.state
+    return BrowseFeed(state?.posts ?: emptyList(), state != null, state?.hasMore == true, state?.loadingMore == true, controller.browsedTo, controller::loadMore)
+}
+
+/**
+ * Browse media over search results (r/IlayFR): the open Search screen's results, so a
+ * search like nsfw:yes or a flair's posts can be paged through as a feed can.
+ */
+internal object SearchBrowse {
+    const val KEY = "search::"
+    var vm: java.lang.ref.WeakReference<SearchViewModel>? = null
+}
+
+/** Opens Browse media on [vm]'s post results, at the post at the top of [listState]. */
+internal fun openSearchMediaBrowser(nav: AppNavigator, vm: SearchViewModel, listState: LazyListState) {
+    SearchBrowse.vm = java.lang.ref.WeakReference(vm)
+    openMediaBrowser(nav, SearchBrowse.KEY, listState)
+}
+
 /** Opens Browse media on [feedKey] at the post at the top of its list ([listState]). */
 fun openMediaBrowser(nav: AppNavigator, feedKey: String, listState: LazyListState) {
     // The first post card still showing below the list's top padding (the top bar).
@@ -308,10 +350,8 @@ internal fun FeedMediaBrowser(route: MediaViewer.Feed) {
     val density = LocalDensity.current
     val scope = rememberCoroutineScope()
     val settings by app.settings.state.collectAsStateWithLifecycle()
-    val controller = rememberFeedController(route.feedKey)
-    val ui by controller.ui.collectAsStateWithLifecycle()
-    val state = (ui as? FeedUi.Data)?.state
-    val shown = rememberShownPosts(route.feedKey, state?.posts ?: emptyList())
+    val feed = rememberBrowseFeed(route.feedKey)
+    val shown = rememberShownPosts(route.feedKey, feed.posts)
     val media = remember(shown) { shown.filter(::isBrowsableMedia) }
     val start = remember { mediaStartIndex(shown, route.startId) }
     // One page past the last media post: loading more, or the end.
@@ -349,14 +389,14 @@ internal fun FeedMediaBrowser(route: MediaViewer.Feed) {
     // it to the top would jump it, after the browser has gone, by the gap
     // above the card, and under the floating chips (#107).
     val startPost = remember { media.getOrNull(start)?.id }
-    DisposableEffect(controller) {
-        onDispose { lastViewed.value?.takeIf { it != startPost }?.let { controller.browsedTo.value = it } }
+    DisposableEffect(feed.browsedTo) {
+        onDispose { lastViewed.value?.takeIf { it != startPost }?.let { feed.browsedTo.value = it } }
     }
 
     val paging = remember { MediaPaging() }
-    LaunchedEffect(pager.currentPage, media.size, state?.hasMore, state?.loadingMore) {
-        val s = state ?: return@LaunchedEffect
-        if (paging.shouldLoad(pager.currentPage, media.size, s.hasMore, s.loadingMore)) controller.loadMore()
+    LaunchedEffect(pager.currentPage, media.size, feed.ready, feed.hasMore, feed.loadingMore) {
+        if (!feed.ready) return@LaunchedEffect
+        if (paging.shouldLoad(pager.currentPage, media.size, feed.hasMore, feed.loadingMore)) feed.loadMore()
     }
 
     // Swipe down past the first post to dismiss, as the other viewers do.
@@ -417,7 +457,7 @@ internal fun FeedMediaBrowser(route: MediaViewer.Feed) {
             val p = media.getOrNull(i)
             if (p == null) {
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    if (state == null || state.loadingMore || (state.hasMore && paging.barren < MediaPaging.MAX_BARREN)) {
+                    if (!feed.ready || feed.loadingMore || (feed.hasMore && paging.barren < MediaPaging.MAX_BARREN)) {
                         Loading(color = Color.White)
                     } else {
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {

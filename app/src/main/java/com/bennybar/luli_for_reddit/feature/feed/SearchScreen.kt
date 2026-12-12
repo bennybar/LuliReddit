@@ -1,5 +1,8 @@
 package com.bennybar.luli_for_reddit.feature.feed
 
+import kotlinx.coroutines.flow.filterNotNull
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.material.icons.outlined.VideoLibrary
 import com.bennybar.luli_for_reddit.ui.groupRowClip
 import kotlinx.coroutines.delay
 import androidx.compose.runtime.produceState
@@ -152,6 +155,9 @@ data class SearchState(
 class SearchViewModel(private val subreddit: String?) : ViewModel() {
     private val _state = MutableStateFlow(SearchState())
     val state: StateFlow<SearchState> = _state
+
+    /** Set by Browse media on close (the post it ended on): the results scroll to it. */
+    val browsedTo = MutableStateFlow<String?>(null)
 
     // Bumped per search: a slow earlier search (e.g. before a sort change) must
     // not overwrite the results of a newer one.
@@ -763,9 +769,20 @@ private fun PostsTab(state: SearchState, vm: SearchViewModel) {
     val hideNsfw = app.contentFilters.state.collectAsStateWithLifecycle().value.hideNsfw
     val posts = remember(state.posts, hideNsfw) { if (hideNsfw) state.posts.filter { !it.over18 } else state.posts }
     val scope = rememberCoroutineScope()
+    val nav = LocalNavigator.current
+    val listState = rememberLazyListState()
+    // Back from Browse media: the post it ended on comes to the top.
+    val latestPosts by rememberUpdatedState(posts)
+    LaunchedEffect(vm) {
+        vm.browsedTo.filterNotNull().collect { id ->
+            vm.browsedTo.value = null
+            val i = latestPosts.indexOfFirst { it.id == id }
+            if (i >= 0) listState.scrollToItem(i)
+        }
+    }
     Column(Modifier.fillMaxSize()) {
         // The chips stay through a search (#58), so the new pick can be seen landing.
-        FilterBar(state, vm)
+        FilterBar(state, vm, onBrowseMedia = if (posts.any(::isBrowsableMedia)) ({ openSearchMediaBrowser(nav, vm, listState) }) else null)
         if (state.loading) {
             Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) { Loading() }
         } else RefreshBox(
@@ -782,7 +799,6 @@ private fun PostsTab(state: SearchState, vm: SearchViewModel) {
             },
             modifier = Modifier.weight(1f),
         ) {
-            val listState = rememberLazyListState()
             // Page in more results 5 cards from the end.
             LoadMoreNearEnd(listState, fromEnd = 5, page = state.posts.size to state.postsAfter, onLoadMore = vm::loadMorePosts)
             LazyColumn(
@@ -810,14 +826,32 @@ private fun PostsTab(state: SearchState, vm: SearchViewModel) {
 }
 
 @Composable
-private fun FilterBar(state: SearchState, vm: SearchViewModel) {
+private fun FilterBar(state: SearchState, vm: SearchViewModel, onBrowseMedia: (() -> Unit)?) {
     val cs = MaterialTheme.colorScheme
     var timeOpen by remember { mutableStateOf(false) }
+    // The row keeps its place by its first item (the sorts): Browse media, arriving with
+    // the results ahead of them, would stay off screen to the left.
+    val row = rememberLazyListState()
+    val canBrowse = onBrowseMedia != null
+    LaunchedEffect(canBrowse) { if (canBrowse) row.scrollToItem(0) }
     LazyRow(
+        state = row,
         contentPadding = PaddingValues(start = 10.dp, top = 8.dp, end = 10.dp, bottom = 2.dp),
         horizontalArrangement = Arrangement.spacedBy(6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        // The results' images and videos full screen, one per page, as a feed's (r/IlayFR).
+        // First: at the row's end it was off screen, past the sorts and the time range.
+        if (onBrowseMedia != null) item(key = "browseMedia") {
+            AssistChip(
+                onClick = onBrowseMedia,
+                label = { Text("Browse media") },
+                leadingIcon = { Icon(Icons.Outlined.VideoLibrary, null, Modifier.size(16.dp)) },
+                shape = CircleShape,
+                border = null,
+                colors = AssistChipDefaults.assistChipColors(containerColor = cs.surfaceContainerHigh),
+            )
+        }
         // The sort as one connected button group (#35); the time range sits beside it,
         // for every sort: Reddit's search filters any sort by time (#255).
         item(key = "sort") {
