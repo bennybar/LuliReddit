@@ -95,6 +95,8 @@ fun ContentFiltersScreen() {
                 )
             }
             item("flair") { FilterSection("Flairs", "e.g. Politics", "flair", filters.flairs) }
+            // A comment's ⋯ › Hide comments from… (#453): listed here to have them back.
+            item("user") { FilterSection("Users whose comments are hidden", "e.g. spez", "user", filters.users) }
             item("gap") { Spacer(Modifier.height(12.dp)) }
             item("nsfw") {
                 SwitchTile(

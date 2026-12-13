@@ -893,6 +893,8 @@ suspend fun confirmBlockUser(username: String) {
     if (ok != true) return
     try {
         app.repository.blockUser(username)
+        // Their comments and posts go at once (#453), not at the next sync.
+        app.contentFilters.add("blocked", username)
         snack("Blocked u/$username")
     } catch (e: Exception) {
         snack("Could not block: ${errorText(e)}")

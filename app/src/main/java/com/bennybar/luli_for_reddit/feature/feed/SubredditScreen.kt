@@ -743,7 +743,9 @@ private fun SubredditAbout(s: Subreddit) = AboutCard(s.description)
 internal fun AboutCard(description: String) {
     val cs = MaterialTheme.colorScheme
     var open by rememberSaveable { mutableStateOf(false) }
-    var long by remember { mutableStateOf(false) }
+    // Saved as Show all's state is: changing the sort rebuilds the header, and a plain remember
+    // dropped Show all for a frame (until the text measured itself again), jolting the chips (#456).
+    var long by rememberSaveable(description) { mutableStateOf(false) }
     if (description.isEmpty()) {
         Spacer(Modifier.height(4.dp))
         return

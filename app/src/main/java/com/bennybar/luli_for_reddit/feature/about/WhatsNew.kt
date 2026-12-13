@@ -55,6 +55,18 @@ class Release(val version: String, val date: String, val highlights: List<String
  */
 val CHANGELOG = listOf(
     Release(
+        "2.0.175", "Dec 13, 2026",
+        listOf(
+            "A comment's ⋯ menu can hide all comments from that user; \"N comments hidden · Why?\" at the end of a thread says whose, and Show brings them back. Users you've blocked, on Reddit or here, have their comments and posts left out (#453)",
+            "Search results: Browse media is a floating button, the sorts are filter chips and the time range is a clock button at the end of their row, always in view (#457)",
+            "Communities and users in search results sit in grouped containers, their rows pressing as the rest of the app's (#452)",
+            "The ⋯ menu panel grows out of its button and shrinks back into it (#454), and closes when you leave the app (#455)",
+            "On a post's page, pressing one vote arrow no longer lights up the other one too (#443)",
+            "Changing a community's sort no longer makes its description card jump (#456)",
+            "Browse media follows the \"r/ and u/ before names\" setting (#458)",
+        ),
+    ),
+    Release(
         "2.0.174", "Dec 13, 2026",
         listOf(
             "Browse media: opening a community, a profile or the comments from it and going back brings you back to Browse media, on the post you left (r/IlayFR)",

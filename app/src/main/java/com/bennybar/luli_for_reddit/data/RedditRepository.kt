@@ -1054,6 +1054,10 @@ class RedditRepository(val client: RedditClient) {
     /** Blocks a user (you stop seeing their posts/comments/messages). */
     suspend fun blockUser(username: String) { client.post("/api/block_user", mapOf("name" to username)) }
 
+    /** The users you've blocked (#453): their names. */
+    suspend fun getBlockedUsers(): List<String> =
+        client.get("/prefs/blocked")["data"]["children"].arr()?.mapNotNull { it["name"].str() } ?: emptyList()
+
     suspend fun submitCrosspost(
         subreddit: String,
         title: String,

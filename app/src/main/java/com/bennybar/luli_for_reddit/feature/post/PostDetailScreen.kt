@@ -107,6 +107,7 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -347,7 +348,13 @@ fun PostDetailScreen(subreddit: String, postId: String, focusCommentId: String?)
         }
     }
     // Translated (Translate in the top bar, or Settings → Auto-translate).
-    val thread = remember(ui.thread, ui.translation, ui.commentTranslations) { ui.thread?.translated(ui.shownTexts) }
+    val translated = remember(ui.thread, ui.translation, ui.commentTranslations) { ui.thread?.translated(ui.shownTexts) }
+    // Without the comments of users you've blocked or hidden (#453); Reddit's blocked list, once a run.
+    val filters by app.contentFilters.state.collectAsStateWithLifecycle()
+    LaunchedEffect(Unit) { app.contentFilters.syncBlocked() }
+    val (thread, hiddenAuthors) = remember(translated, filters.users, filters.blocked) {
+        translated?.withoutHiddenUsers(filters) ?: (null to emptyList())
+    }
     val flat = thread?.flat ?: emptyList()
     val since = dwell.since
     dwell.post = thread?.post ?: initialPost
@@ -609,6 +616,7 @@ fun PostDetailScreen(subreddit: String, postId: String, focusCommentId: String?)
                     RefreshBox(isRefreshing = ui.refreshing, onRefresh = vm::refresh, modifier = Modifier.weight(1f)) {
                         CommentList(
                             thread = thread,
+                            hiddenAuthors = hiddenAuthors,
                             loadingPost = initialPost,
                             listState = listState,
                             username = username,
@@ -935,6 +943,11 @@ private class ThreadActions(val vm: CommentsViewModel?, val nav: AppNavigator, v
         scope.launch { confirmBlockUser(c.author) }
     }
 
+    fun hideUser(c: Comment) {
+        app.contentFilters.add("user", c.author)
+        nav.showSnackbar("Comments from ${userName(c.author)} hidden")
+    }
+
     fun report(c: Comment) {
         scope.launch { showReportDialog(c.fullname, c.subreddit) }
     }
@@ -951,6 +964,7 @@ private class ThreadActions(val vm: CommentsViewModel?, val nav: AppNavigator, v
 @Composable
 private fun CommentList(
     thread: PostThread?, // null while it loads: [loadingPost] and a spinner
+    hiddenAuthors: List<HiddenAuthor>,
     loadingPost: Post?,
     listState: LazyListState,
     username: String,
@@ -1073,6 +1087,21 @@ private fun CommentList(
                         }
                     }
                     }
+                }
+            }
+            // "3 comments hidden · Why?" (#453), as a feed's hidden posts (#419).
+            if (thread != null && hiddenAuthors.isNotEmpty()) item(key = "hiddenComments", contentType = "hiddenComments") {
+                val n = hiddenAuthors.sumOf { it.count }
+                Box(Modifier.fillMaxWidth().padding(vertical = 16.dp), contentAlignment = Alignment.Center) {
+                    Text(
+                        "$n ${if (n == 1) "comment" else "comments"} hidden · Why?",
+                        Modifier.clip(CircleShape)
+                            .clickable(onClickLabel = "See why comments are hidden") { actions.scope.launch { com.bennybar.luli_for_reddit.feature.feed.showHiddenComments(hiddenAuthors) } }
+                            .padding(horizontal = 12.dp, vertical = 6.dp),
+                        color = MaterialTheme.colorScheme.primary,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Medium,
+                    )
                 }
             }
         }
@@ -1444,7 +1473,8 @@ private fun PostHeader(post: Post, fresh: Boolean, translate: (@Composable (Dp) 
         PostBody(p)
         Spacer(Modifier.height(12.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
-            VotePill(score, likes, onUp = { vote(1) }, onDown = { vote(-1) })
+            // The feed's pill: each arrow has its own press (#443); this page had its own copy, still sharing one.
+            com.bennybar.luli_for_reddit.feature.feed.VotePill(score, likes, onUp = { vote(1) }, onDown = { vote(-1) })
             Spacer(Modifier.width(8.dp))
             // The comment count, and the comments' sort joined to it (#402): it was in the bar.
             val sortPress = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
@@ -1836,32 +1866,6 @@ private fun PostMedia(p: Post, nav: AppNavigator, radius: androidx.compose.ui.un
                     Icon(Icons.Rounded.PlayArrow, "Play", Modifier.size(36.dp), tint = Color.White)
                 }
             }
-        }
-    }
-}
-
-@Composable
-private fun VotePill(score: Int, likes: Boolean?, onUp: () -> Unit, onDown: () -> Unit) {
-    val cs = MaterialTheme.colorScheme
-    val votes = LocalVoteColors.current
-    val up = likes == true
-    val down = likes == false
-    // Either arrow pressed squares the pill off a little (M3 Expressive's press morph, #361).
-    val press = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
-    Row(
-        Modifier.clip(com.bennybar.luli_for_reddit.ui.pressMorphShape(press, 20.dp)).background(cs.surfaceContainerHigh),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        IconButton(onClick = onUp, modifier = Modifier.size(40.dp), interactionSource = press) {
-            Icon(Icons.Rounded.ArrowUpward, "Upvote", Modifier.size(20.dp), tint = if (up) votes.up else cs.onSurfaceVariant)
-        }
-        Text(
-            compactNumber(score),
-            fontWeight = FontWeight.Bold,
-            color = if (up) votes.up else if (down) votes.down else cs.onSurfaceVariant,
-        )
-        IconButton(onClick = onDown, modifier = Modifier.size(40.dp), interactionSource = press) {
-            Icon(Icons.Rounded.ArrowDownward, "Downvote", Modifier.size(20.dp), tint = if (down) votes.down else cs.onSurfaceVariant)
         }
     }
 }
@@ -2333,6 +2337,13 @@ private fun ColumnScope.CommentMenuItems(
             add {
                 DropdownMenuItem(text = { Text("Report") }, leadingIcon = { Icon(Icons.Outlined.Flag, null) }, onClick = { pick { actions.report(c) } }) // #221, as iOS
                 DropdownMenuItem(text = { Text("Colour ${userName(c.author)}") }, leadingIcon = { Icon(Icons.Outlined.Palette, null) }, onClick = { pick { actions.colour(c) } }) // #407
+                // Their comments left out of every thread, here only (#453); undone from "N comments hidden · Why?".
+                DropdownMenuItem(
+                    // A word joiner after "u/": a long name wraps whole, not after the slash.
+                    text = { Text("Hide comments from ${userName(c.author).replace("/", "/\u2060")}") },
+                    leadingIcon = { Icon(Icons.Outlined.VisibilityOff, null) },
+                    onClick = { pick { actions.hideUser(c) } },
+                )
                 DropdownMenuItem(text = { Text("Block ${userName(c.author)}") }, leadingIcon = { Icon(Icons.Outlined.Block, null) }, onClick = { pick { actions.block(c) } })
             }
         }

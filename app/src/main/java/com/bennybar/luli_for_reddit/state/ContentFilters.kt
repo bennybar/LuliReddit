@@ -1,5 +1,6 @@
 package com.bennybar.luli_for_reddit.state
 
+import com.bennybar.luli_for_reddit.app
 import androidx.compose.runtime.Immutable
 import com.bennybar.luli_for_reddit.core.AppJson
 import com.bennybar.luli_for_reddit.core.arr
@@ -29,9 +30,24 @@ data class ContentFilters(
     val subreddits: List<String> = emptyList(), // lowercase names, without "r/"
     val hideNsfw: Boolean = false,
     val collapseAutoMod: Boolean = false,
+    /** Users whose comments are hidden (a comment's ⋯ › Hide comments from…, #453): lowercase, without "u/". */
+    val users: List<String> = emptyList(),
+    /** Users you've blocked, as Reddit last listed them plus any blocked here since (#453): lowercase. */
+    val blocked: List<String> = emptyList(),
 ) {
     val isEmpty: Boolean
-        get() = keywords.isEmpty() && domains.isEmpty() && flairs.isEmpty() && subreddits.isEmpty() && !hideNsfw
+        get() = keywords.isEmpty() && domains.isEmpty() && flairs.isEmpty() && subreddits.isEmpty() && blocked.isEmpty() && !hideNsfw
+
+    /** Why a comment by [author] is hidden (#453): "blocked", "user" (its comments hidden), or null. */
+    fun commentRule(author: String): String? {
+        if (users.isEmpty() && blocked.isEmpty()) return null
+        val a = author.lowercase()
+        return when (a) {
+            in blocked -> "blocked"
+            in users -> "user"
+            else -> null
+        }
+    }
 
     /**
      * Whether [p] is hidden. A filtered subreddit still shows on its own page
@@ -46,6 +62,8 @@ data class ContentFilters(
      */
     fun rule(p: Post, viewingSubreddit: String? = null): Pair<String, String>? {
         if (hideNsfw && p.over18) return "nsfw" to ""
+        // A blocked user's posts, as Reddit leaves them out (#453).
+        if (blocked.isNotEmpty() && p.author.lowercase() in blocked) return "blocked" to p.author.lowercase()
         val sub = p.subreddit.lowercase()
         if (sub in subreddits && viewingSubreddit?.lowercase() != sub) return "subreddit" to sub
         keywordRegex?.find(p.title)?.let { m -> return "keyword" to (keywords.firstOrNull { it.equals(m.value, ignoreCase = true) } ?: m.value.lowercase()) }
@@ -83,7 +101,10 @@ class ContentFiltersStore(private val prefs: Prefs) : UserScoped {
         _state.value = if (raw == null) ContentFilters() else runCatching {
             val m = AppJson.parseToJsonElement(raw)
             fun g(k: String) = m[k].arr()?.map { it.jsonPrimitive.content } ?: emptyList()
-            ContentFilters(g("keywords"), g("domains"), g("flairs"), g("subreddits"), m["hideNsfw"].isTrue(), m["collapseAutoMod"].isTrue())
+            ContentFilters(
+                g("keywords"), g("domains"), g("flairs"), g("subreddits"), m["hideNsfw"].isTrue(), m["collapseAutoMod"].isTrue(),
+                g("users"), g("blocked"),
+            )
         }.getOrDefault(ContentFilters())
     }
 
@@ -96,15 +117,18 @@ class ContentFiltersStore(private val prefs: Prefs) : UserScoped {
                 put("keywords", arr(next.keywords)); put("domains", arr(next.domains))
                 put("flairs", arr(next.flairs)); put("subreddits", arr(next.subreddits))
                 put("hideNsfw", next.hideNsfw); put("collapseAutoMod", next.collapseAutoMod)
+                put("users", arr(next.users)); put("blocked", arr(next.blocked))
             }.toString(),
         )
     }
 
-    /** [type] ∈ keyword | domain | subreddit | flair. */
+    /** [type] ∈ keyword | domain | subreddit | flair | user | blocked. */
     private fun list(type: String) = when (type) {
         "keyword" -> value.keywords
         "domain" -> value.domains
         "subreddit" -> value.subreddits
+        "user" -> value.users
+        "blocked" -> value.blocked
         else -> value.flairs
     }
 
@@ -112,12 +136,15 @@ class ContentFiltersStore(private val prefs: Prefs) : UserScoped {
         "keyword" -> value.copy(keywords = v)
         "domain" -> value.copy(domains = v)
         "subreddit" -> value.copy(subreddits = v)
+        "user" -> value.copy(users = v)
+        "blocked" -> value.copy(blocked = v)
         else -> value.copy(flairs = v)
     }
 
     fun add(type: String, raw: String) {
         var v = raw.trim().lowercase()
         if (type == "subreddit") v = v.replaceFirst(Regex("^/?r/"), "")
+        if (type == "user" || type == "blocked") v = v.replaceFirst(Regex("^/?u/"), "")
         if (v.isEmpty() || v in list(type)) return
         set(withList(type, list(type) + v))
     }
@@ -125,6 +152,22 @@ class ContentFiltersStore(private val prefs: Prefs) : UserScoped {
     fun remove(type: String, v: String) = set(withList(type, list(type) - v))
     fun setHideNsfw(v: Boolean) = set(value.copy(hideNsfw = v))
     fun setCollapseAutoMod(v: Boolean) = set(value.copy(collapseAutoMod = v))
+
+    /** The account [syncBlocked] last ran for: once per account a run, so threads don't each ask. */
+    private var blockedSyncedFor: String? = null
+
+    /**
+     * Reddit's list of the users you've blocked (#453), so their comments and posts are left
+     * out here too, blocked on the website or in another app included. Kept on the device.
+     */
+    suspend fun syncBlocked() {
+        val session = app.session.session ?: return
+        if (session.anonymous || blockedSyncedFor == key) return
+        blockedSyncedFor = key
+        runCatching { app.repository.getBlockedUsers() }
+            .onSuccess { names -> set(value.copy(blocked = names.map { it.lowercase() }.distinct())) }
+            .onFailure { blockedSyncedFor = null }
+    }
 
     companion object {
         private const val BASE = "content_filters"

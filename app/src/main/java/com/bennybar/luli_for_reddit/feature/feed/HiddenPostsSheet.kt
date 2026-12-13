@@ -12,6 +12,8 @@ import androidx.compose.material.icons.outlined.TaskAlt
 import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material.icons.rounded.DoNotDisturbOn
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.outlined.Block
+import com.bennybar.luli_for_reddit.ui.userName
 import androidx.compose.material.icons.rounded.SwipeLeft
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -37,7 +39,8 @@ private class HiddenGroup(
     val title: String,
     val where: String,
     val icon: ImageVector,
-    val action: String,
+    /** Null: nothing to undo here (a blocked user: unblocked on Reddit). */
+    val action: String?,
     val count: Int,
     val undo: () -> Unit,
 )
@@ -75,6 +78,10 @@ suspend fun showHiddenPosts(feedKey: String, posts: List<Post>) {
                 "nsfw" -> HiddenGroup(
                     "NSFW posts", "Settings › Hide NSFW posts", Icons.Outlined.FilterAlt, "Turn off", list.size,
                 ) { app.contentFilters.setHideNsfw(false) }
+                // Unblocking is Reddit's: a sync would only block them here again (#453).
+                "blocked" -> HiddenGroup(
+                    userName(why.value), "You blocked them. Unblock them in Reddit's settings", Icons.Outlined.Block, null, list.size,
+                ) {}
                 else -> HiddenGroup(
                     when (why.type) {
                         "subreddit" -> "r/${why.value}"
@@ -87,19 +94,41 @@ suspend fun showHiddenPosts(feedKey: String, posts: List<Post>) {
             }
         }
     }
+    showHiddenSheet("Why posts are hidden", "Of the posts loaded in this feed. Tap a button to show those posts again.", "post", groups)
+}
+
+/**
+ * "3 comments hidden · Why?" under a thread (#453): whose comments it left out, blocked or
+ * hidden from their ⋯, each hidden one with Show to have them back.
+ */
+suspend fun showHiddenComments(authors: List<com.bennybar.luli_for_reddit.feature.post.HiddenAuthor>) {
+    if (authors.isEmpty()) return
+    val groups = authors.sortedByDescending { it.count }.map { a ->
+        if (a.reason == "blocked") HiddenGroup(
+            userName(a.name), "You blocked them. Unblock them in Reddit's settings", Icons.Outlined.Block, null, a.count,
+        ) {}
+        else HiddenGroup(
+            userName(a.name), "You hid their comments, in every thread", Icons.Outlined.VisibilityOff, "Show", a.count,
+        ) { app.contentFilters.remove("user", a.name.lowercase()) }
+    }
+    showHiddenSheet("Why comments are hidden", "With the replies under them. Tap Show to see someone's comments again.", "comment", groups)
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+private suspend fun showHiddenSheet(title: String, intro: String, noun: String, groups: List<HiddenGroup>) {
     Overlays.show<Unit> { done ->
         val cs = MaterialTheme.colorScheme
         val undone = remember { mutableStateListOf<Int>() }
         ModalBottomSheet(onDismissRequest = { done(null) }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
             Column(Modifier.navigationBarsPadding().verticalScroll(rememberScrollState()).padding(bottom = 16.dp)) {
                 Text(
-                    "Why posts are hidden",
+                    title,
                     Modifier.padding(horizontal = 20.dp),
                     style = MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.Bold,
                 )
                 Text(
-                    "Of the posts loaded in this feed. Tap a button to show those posts again.",
+                    intro,
                     Modifier.padding(start = 20.dp, top = 6.dp, end = 20.dp, bottom = 12.dp),
                     style = MaterialTheme.typography.bodyMedium,
                     color = cs.onSurfaceVariant,
@@ -109,12 +138,13 @@ suspend fun showHiddenPosts(feedKey: String, posts: List<Post>) {
                         item(
                             g.title,
                             g.icon,
-                            "${g.count} ${if (g.count == 1) "post" else "posts"} · ${g.where}",
-                            trailing = {
-                                if (i in undone) Icon(Icons.Rounded.Check, "Done", tint = cs.primary)
-                                else TextButton(onClick = { g.undo(); undone.add(i) }) { Text(g.action) }
+                            "${g.count} ${if (g.count == 1) noun else noun + "s"} · ${g.where}",
+                            trailing = when {
+                                g.action == null -> null
+                                i in undone -> ({ Icon(Icons.Rounded.Check, "Done", tint = cs.primary) })
+                                else -> ({ TextButton(onClick = { g.undo(); undone.add(i) }) { Text(g.action) } })
                             },
-                        ) { if (i !in undone) { g.undo(); undone.add(i) } }
+                        ) { if (g.action != null && i !in undone) { g.undo(); undone.add(i) } }
                     }
                 }
                 Button(onClick = { done(null) }, Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp)) { Text("Done") }

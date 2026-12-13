@@ -1,5 +1,15 @@
 package com.bennybar.luli_for_reddit.feature.feed
 
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.material3.ripple
+import com.bennybar.luli_for_reddit.ui.rememberPressShape
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.clickable
 import kotlinx.coroutines.flow.filterNotNull
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.material.icons.outlined.VideoLibrary
@@ -8,7 +18,6 @@ import kotlinx.coroutines.delay
 import androidx.compose.runtime.produceState
 import com.bennybar.luli_for_reddit.ui.SearchIcon
 import com.bennybar.luli_for_reddit.ui.subredditName
-import com.bennybar.luli_for_reddit.ui.ConnectedChoice
 import com.bennybar.luli_for_reddit.ui.RefreshBox
 import com.bennybar.luli_for_reddit.ui.Loading
 import androidx.compose.material3.LocalContentColor
@@ -47,8 +56,6 @@ import androidx.compose.material.icons.rounded.Clear
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.NorthWest
 import androidx.compose.material.icons.rounded.Schedule
-import androidx.compose.material3.AssistChip
-import androidx.compose.material3.AssistChipDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -546,12 +553,14 @@ fun SearchScreen(subreddit: String?, query: String?, sort: String? = null, time:
                             val hideNsfw = app.contentFilters.state.collectAsStateWithLifecycle().value.hideNsfw
                             val subs = if (hideNsfw) state.subs.filter { !it.over18 } else state.subs
                             RefreshableResults(subs.isEmpty(), "No subreddits found", vm, state.query) {
-                                items(subs, key = { it.name }) { s ->
+                                // One grouped container, its rows pressing as the app's others (#452).
+                                itemsIndexed(subs, key = { _, it -> it.name }) { i, s ->
                                     ResultTile(
                                         s.name,
                                         s.iconUrl,
                                         subredditName(s.namePrefixed),
                                         "${compactNumber(s.subscribers)} members",
+                                        Modifier.inGroup(i, subs.size, cs.surfaceContainerLow),
                                     ) {
                                         vm.rememberOpened("r", s.name, s.iconUrl)
                                         nav.openSubreddit(s.name)
@@ -562,12 +571,13 @@ fun SearchScreen(subreddit: String?, query: String?, sort: String? = null, time:
                         else -> if (state.usersError != null) {
                             ErrorView(state.usersError, onRetry = { vm.search(state.query, saveRecent = false) })
                         } else RefreshableResults(state.users.isEmpty(), "No users found", vm, state.query) {
-                            items(state.users, key = { it.name }) { u ->
+                            itemsIndexed(state.users, key = { _, it -> it.name }) { i, u ->
                                 ResultTile(
                                     u.name,
                                     u.iconUrl,
                                     userName(u.name),
                                     "${compactNumber(u.linkKarma + u.commentKarma)} karma",
+                                    Modifier.inGroup(i, state.users.size, cs.surfaceContainerLow),
                                 ) {
                                     vm.rememberOpened("u", u.name, u.iconUrl)
                                     nav.openUser(u.name)
@@ -736,7 +746,7 @@ private fun RefreshableResults(
         },
         modifier = Modifier.fillMaxSize(),
     ) {
-        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 130.dp)) {
+        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(top = 8.dp, bottom = 130.dp)) {
             if (empty) {
                 item {
                     Spacer(Modifier.height(120.dp))
@@ -780,9 +790,11 @@ private fun PostsTab(state: SearchState, vm: SearchViewModel) {
             if (i >= 0) listState.scrollToItem(i)
         }
     }
+    val fab = rememberFabScroll()
+    Box(Modifier.fillMaxSize().nestedScroll(fab)) {
     Column(Modifier.fillMaxSize()) {
         // The chips stay through a search (#58), so the new pick can be seen landing.
-        FilterBar(state, vm, onBrowseMedia = if (posts.any(::isBrowsableMedia)) ({ openSearchMediaBrowser(nav, vm, listState) }) else null)
+        FilterBar(state, vm)
         if (state.loading) {
             Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) { Loading() }
         } else RefreshBox(
@@ -823,61 +835,61 @@ private fun PostsTab(state: SearchState, vm: SearchViewModel) {
             }
         }
     }
+        // The results' images and videos full screen, one per page, as a feed's (r/IlayFR): a
+        // floating button, as Home's, folding to its icon on the way down (#457).
+        if (!state.loading && posts.any(::isBrowsableMedia)) {
+            CollapsingFab(
+                Icons.Outlined.VideoLibrary,
+                "Browse media",
+                fab.expanded,
+                { openSearchMediaBrowser(nav, vm, listState) },
+                Modifier.align(Alignment.BottomEnd).navigationBarsPadding().padding(16.dp),
+            )
+        }
+    }
 }
 
 @Composable
-private fun FilterBar(state: SearchState, vm: SearchViewModel, onBrowseMedia: (() -> Unit)?) {
+private fun FilterBar(state: SearchState, vm: SearchViewModel) {
     val cs = MaterialTheme.colorScheme
     var timeOpen by remember { mutableStateOf(false) }
-    // The row keeps its place by its first item (the sorts): Browse media, arriving with
-    // the results ahead of them, would stay off screen to the left.
-    val row = rememberLazyListState()
-    val canBrowse = onBrowseMedia != null
-    LaunchedEffect(canBrowse) { if (canBrowse) row.scrollToItem(0) }
-    LazyRow(
-        state = row,
-        contentPadding = PaddingValues(start = 10.dp, top = 8.dp, end = 10.dp, bottom = 2.dp),
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        // The results' images and videos full screen, one per page, as a feed's (r/IlayFR).
-        // First: at the row's end it was off screen, past the sorts and the time range.
-        if (onBrowseMedia != null) item(key = "browseMedia") {
-            AssistChip(
-                onClick = onBrowseMedia,
-                label = { Text("Browse media") },
-                leadingIcon = { Icon(Icons.Outlined.VideoLibrary, null, Modifier.size(16.dp)) },
-                shape = CircleShape,
-                border = null,
-                colors = AssistChipDefaults.assistChipColors(containerColor = cs.surfaceContainerHigh),
-            )
+    // The sorts as filter chips, as a feed's; the time range a label-less clock button cutting
+    // the row off at the end, as the Profile tab's sort (#457), so it's never scrolled away.
+    // No divider under it: the tabs' is just above (#457).
+    Row(Modifier.padding(top = 6.dp, bottom = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+        LazyRow(
+            Modifier.weight(1f),
+            contentPadding = PaddingValues(start = 10.dp, end = 4.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            for ((k, label) in SEARCH_SORTS) item(key = k) {
+                FeedChip(label, selected = k == state.sort) { vm.setSort(k) }
+            }
         }
-        // The sort as one connected button group (#35); the time range sits beside it,
-        // for every sort: Reddit's search filters any sort by time (#255).
-        item(key = "sort") {
-            ConnectedChoice(SEARCH_SORTS.entries.map { it.key to it.value }, state.sort, vm::setSort, fill = false)
-        }
-        item(key = "time") {
-            Box(Modifier.padding(start = 6.dp)) {
-                AssistChip(
-                    onClick = { timeOpen = true },
-                    label = { Text(SEARCH_TIMES[state.time] ?: "All time") },
-                    leadingIcon = { Icon(Icons.Rounded.Schedule, null, Modifier.size(16.dp)) },
-                    shape = CircleShape,
-                    border = null,
-                    colors = AssistChipDefaults.assistChipColors(containerColor = cs.surfaceContainerHigh),
-                )
-                DropdownMenu(timeOpen, onDismissRequest = { timeOpen = false }) {
-                    for ((k, label) in SEARCH_TIMES) {
-                        DropdownMenuItem(
-                            text = { Text(label) },
-                            trailingIcon = if (k == state.time) ({ Icon(Icons.Rounded.Check, null, Modifier.size(18.dp)) }) else null,
-                            onClick = {
-                                timeOpen = false
-                                vm.setTime(k)
-                            },
-                        )
-                    }
+        // Reddit's search filters any sort by time (#255).
+        val label = "Time: " + (SEARCH_TIMES[state.time] ?: "All time")
+        val press = rememberPressShape(20.dp)
+        Box(Modifier.padding(start = 2.dp, end = 10.dp)) {
+            Box(
+                Modifier.size(40.dp).clip(press.shape)
+                    .background(cs.surfaceContainerHigh)
+                    .clickable(press.source, ripple(), onClickLabel = label) { timeOpen = true }
+                    .semantics { contentDescription = label; role = Role.Button },
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(Icons.Rounded.Schedule, null, Modifier.size(20.dp), tint = if (state.time == "all") cs.onSurface else cs.primary)
+            }
+            DropdownMenu(timeOpen, onDismissRequest = { timeOpen = false }) {
+                for ((k, label) in SEARCH_TIMES) {
+                    DropdownMenuItem(
+                        text = { Text(label) },
+                        trailingIcon = if (k == state.time) ({ Icon(Icons.Rounded.Check, null, Modifier.size(18.dp)) }) else null,
+                        onClick = {
+                            timeOpen = false
+                            vm.setTime(k)
+                        },
+                    )
                 }
             }
         }

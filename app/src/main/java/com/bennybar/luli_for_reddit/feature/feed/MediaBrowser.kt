@@ -654,7 +654,8 @@ private fun PostOverlay(p: Post, video: BrowserVideo?, modifier: Modifier) {
     Column(modifier.fillMaxWidth().padding(start = 16.dp, top = 56.dp, end = 8.dp, bottom = 8.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
-                p.subredditPrefixed,
+                // With or without r/ and u/, as the setting has it everywhere else (#458).
+                com.bennybar.luli_for_reddit.ui.subredditName(p.subredditPrefixed.ifEmpty { p.subreddit }, settings.subredditPrefix),
                 Modifier.clickable(onClickLabel = "Open subreddit", onClick = actions::openSubreddit),
                 color = white,
                 fontSize = 14.sp,
@@ -662,7 +663,7 @@ private fun PostOverlay(p: Post, video: BrowserVideo?, modifier: Modifier) {
                 maxLines = 1,
             )
             Text(
-                " · u/${p.author}",
+                " · ${com.bennybar.luli_for_reddit.ui.userName(p.author, settings.subredditPrefix)}",
                 Modifier.weight(1f, fill = false).clickable(onClickLabel = "Open profile", onClick = actions::openAuthor),
                 color = white.copy(alpha = 0.8f),
                 fontSize = 13.sp,

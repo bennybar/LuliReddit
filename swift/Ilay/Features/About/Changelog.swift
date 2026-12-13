@@ -12,6 +12,9 @@ struct Release: Identifiable {
 /// 2.0 (the native app, with Reddit Home). Add the new release at the top
 /// with every release.
 let CHANGELOG = [
+    Release(version: "2.0.175", date: "Dec 13, 2026", highlights: [
+        "Browse media follows the \"r/ and u/ before names\" setting (#458)",
+    ]),
     Release(version: "2.0.173", date: "Dec 12, 2026", highlights: [
         "Explore: Popular and All form one connected pair in either order, All first included (#450)",
     ]),

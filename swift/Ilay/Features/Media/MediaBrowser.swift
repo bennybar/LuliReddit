@@ -682,10 +682,12 @@ private struct MediaBrowserOverlay: View {
         let ov = app.postOverrides.effective(post)
         let colors = IlayTheme.voteColors(dark: true)
         let tick = { UIImpactFeedbackGenerator(style: .light).impactOccurred() }
-        let subreddit = post.subredditPrefixed.isEmpty ? "r/\(post.subreddit)" : post.subredditPrefixed
+        // With or without r/ and u/, as the setting has it everywhere else (#458).
+        let prefix = app.settings.value.subredditPrefix
+        let subreddit = subredditName(post.subredditPrefixed.isEmpty ? post.subreddit : post.subredditPrefixed, prefix: prefix)
         return HStack(alignment: .bottom, spacing: 12) {
             VStack(alignment: .leading, spacing: 4) {
-                Text("\(subreddit) · u/\(post.author) · \(timeAgo(post.createdUtc))")
+                Text("\(subreddit) · \(userName(post.author, prefix: prefix)) · \(timeAgo(post.createdUtc))")
                     .font(.footnote.weight(.semibold))
                     .lineLimit(1)
                 Text(post.title)

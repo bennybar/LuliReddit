@@ -55,6 +55,35 @@ data class ThreadUiState(
         get() = if (translation == null && commentTranslations.isEmpty()) null else (translation ?: emptyMap()) + commentTranslations
 }
 
+/** A user whose comments a thread leaves out (#453): [reason] "blocked" or "user" (hidden from their ⋯). */
+data class HiddenAuthor(val name: String, val reason: String, val count: Int)
+
+/**
+ * [this] without the comments of users you've blocked or hidden the comments of (#453), each
+ * with the replies under it, and who was left out how many times, for "N comments hidden · Why?".
+ */
+fun PostThread.withoutHiddenUsers(f: com.bennybar.luli_for_reddit.state.ContentFilters): Pair<PostThread, List<HiddenAuthor>> {
+    if (f.users.isEmpty() && f.blocked.isEmpty()) return this to emptyList()
+    val out = ArrayList<Comment>(flat.size)
+    val hidden = LinkedHashMap<String, HiddenAuthor>()
+    var skipBelow = -1 // the depth of the hidden comment whose replies are being skipped
+    for (c in flat) {
+        if (skipBelow >= 0) {
+            if (c.depth > skipBelow) continue
+            skipBelow = -1
+        }
+        val why = if (c.isMore) null else f.commentRule(c.author)
+        if (why != null) {
+            val k = c.author.lowercase()
+            hidden[k] = HiddenAuthor(c.author, why, (hidden[k]?.count ?: 0) + 1)
+            skipBelow = c.depth
+            continue
+        }
+        out += c
+    }
+    return (if (hidden.isEmpty()) this else copy(flat = out)) to hidden.values.toList()
+}
+
 /** [this] with [texts] (ThreadUiState.translation) in place of the original post and comment texts. */
 fun PostThread.translated(texts: Map<String, String>?): PostThread {
     if (texts == null) return this

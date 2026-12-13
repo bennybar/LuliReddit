@@ -1,5 +1,18 @@
 package com.bennybar.luli_for_reddit.feature.feed
 
+import androidx.compose.animation.core.rememberTransition
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.CubicBezierEasing
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.graphics.Outline
+import androidx.compose.ui.geometry.RoundRect
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.material.icons.outlined.DarkMode
 import androidx.compose.material.icons.outlined.LightMode
 import androidx.compose.material.icons.outlined.BrightnessAuto
@@ -28,8 +41,6 @@ import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -256,8 +267,22 @@ fun showTopPanel(panel: @Composable (close: (then: () -> Unit) -> Unit) -> Unit)
             }
         }
         BackHandler { close() }
+        // Leaving the app with it open: gone at once, not still open on coming back (#455).
+        LifecycleEventEffect(Lifecycle.Event.ON_STOP) { done() }
+        val transition = rememberTransition(visible, label = "topPanel")
+        // 0 → 1: the panel grows out of the ⋯ button, top-end, into its full size (#454),
+        // the way search's bar grows out of its button; closing, it shrinks back into it.
+        val grow by transition.animateFloat(
+            { tween(if (targetState) 340 else 220, easing = PanelEasing) },
+            label = "grow",
+        ) { if (it) 1f else 0f }
+        val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+        val density = LocalDensity.current
+        val buttonPx = with(density) { 40.dp.toPx() }
+        val startRadius = with(density) { 20.dp.toPx() }
+        val endRadius = with(density) { 32.dp.toPx() }
         Box(Modifier.fillMaxSize()) {
-            AnimatedVisibility(visible, enter = fadeIn(tween(200)), exit = fadeOut(tween(200))) {
+            transition.AnimatedVisibility({ it }, enter = fadeIn(tween(200)), exit = fadeOut(tween(200))) {
                 Box(
                     Modifier
                         .fillMaxSize()
@@ -265,15 +290,35 @@ fun showTopPanel(panel: @Composable (close: (then: () -> Unit) -> Unit) -> Unit)
                         .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { close() },
                 )
             }
-            AnimatedVisibility(
-                visible,
-                Modifier.statusBarsPadding().padding(start = 12.dp, top = 8.dp, end = 12.dp),
-                enter = fadeIn(tween(200)) + slideInVertically(tween(200)) { -it / 6 },
-                exit = fadeOut(tween(200)) + slideOutVertically(tween(200)) { -it / 6 },
+            Box(
+                Modifier
+                    .statusBarsPadding()
+                    .padding(start = 12.dp, top = 8.dp, end = 12.dp)
+                    .graphicsLayer {
+                        val p = grow
+                        // Fully shown a quarter of the way in, so it reads as the button growing.
+                        alpha = (p * 4f).coerceIn(0f, 1f)
+                        // At rest, unclipped: the panel's shadow sits outside it.
+                        clip = p < 1f
+                        if (p < 1f) {
+                            shape = object : Shape {
+                                override fun createOutline(size: Size, layoutDirection: LayoutDirection, density: Density): Outline {
+                                    val w = buttonPx + (size.width - buttonPx) * p
+                                    val h = buttonPx + (size.height - buttonPx) * p
+                                    val left = if (rtl) 0f else size.width - w
+                                    val r = startRadius + (endRadius - startRadius) * p
+                                    return Outline.Rounded(RoundRect(left, 0f, left + w, h, CornerRadius(r)))
+                                }
+                            }
+                        }
+                    },
             ) { panel { then -> close(then) } }
         }
     }
 }
+
+/** Material 3's emphasized decelerate: the panel opens quickly and settles. */
+private val PanelEasing = CubicBezierEasing(0.05f, 0.7f, 0.1f, 1f)
 
 /** A button in a [showTopPanel] menu; [half]: a short one, which shares its row with the next short one (#152). */
 class MenuAction(val icon: ImageVector, val label: String, val half: Boolean = false, val onClick: () -> Unit)
