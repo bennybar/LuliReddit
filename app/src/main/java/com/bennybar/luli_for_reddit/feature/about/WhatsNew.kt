@@ -55,6 +55,16 @@ class Release(val version: String, val date: String, val highlights: List<String
  */
 val CHANGELOG = listOf(
     Release(
+        "2.0.176", "Dec 13, 2026",
+        listOf(
+            "A community's description card no longer jumps when you change the sort: 2.0.175's fix missed the moment the posts load (#460)",
+            "The ⋯ menu panel opens with a little bounce, and follows the back gesture: swipe back and it shrinks toward its button (#461)",
+            "Settings opened from the ⋯ panel has the same top bar as Settings in the side bar: the full search bar, or the search button that grows into one (#464)",
+            "Pressing a post's community icon shows a circle, and its community name and username show a pill; the username showed nothing before (#463)",
+            "Search results: the Browse media button has a filled icon, as the app's other floating buttons (#459), and the time button has the same room either side as the Profile tab's (#462)",
+        ),
+    ),
+    Release(
         "2.0.175", "Dec 13, 2026",
         listOf(
             "A comment's ⋯ menu can hide all comments from that user; \"N comments hidden · Why?\" at the end of a thread says whose, and Show brings them back. Users you've blocked, on Reddit or here, have their comments and posts left out (#453)",

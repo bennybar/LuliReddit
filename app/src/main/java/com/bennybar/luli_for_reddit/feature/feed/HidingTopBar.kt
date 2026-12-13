@@ -34,7 +34,10 @@ import kotlinx.coroutines.flow.first
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.activity.compose.BackHandler
+import androidx.activity.compose.PredictiveBackHandler
+import androidx.compose.animation.core.spring
+import androidx.compose.ui.graphics.TransformOrigin
+import kotlin.coroutines.cancellation.CancellationException
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.core.animate
@@ -266,14 +269,26 @@ fun showTopPanel(panel: @Composable (close: (then: () -> Unit) -> Unit) -> Unit)
                 after?.invoke()
             }
         }
-        BackHandler { close() }
+        // Predictive back (#461): the swipe shrinks it toward its button; let go and it closes,
+        // pull back and it opens out again.
+        var back by remember { mutableFloatStateOf(0f) }
+        PredictiveBackHandler { events ->
+            try {
+                events.collect { back = it.progress }
+                close()
+            } catch (e: CancellationException) {
+                back = 0f
+                throw e
+            }
+        }
         // Leaving the app with it open: gone at once, not still open on coming back (#455).
         LifecycleEventEffect(Lifecycle.Event.ON_STOP) { done() }
         val transition = rememberTransition(visible, label = "topPanel")
         // 0 → 1: the panel grows out of the ⋯ button, top-end, into its full size (#454),
         // the way search's bar grows out of its button; closing, it shrinks back into it.
         val grow by transition.animateFloat(
-            { tween(if (targetState) 340 else 220, easing = PanelEasing) },
+            // Opening springs a little past full size and settles (#461); closing doesn't bounce.
+            { if (targetState) spring(dampingRatio = 0.62f, stiffness = 420f) else tween(220, easing = PanelEasing) },
             label = "grow",
         ) { if (it) 1f else 0f }
         val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
@@ -295,7 +310,12 @@ fun showTopPanel(panel: @Composable (close: (then: () -> Unit) -> Unit) -> Unit)
                     .statusBarsPadding()
                     .padding(start = 12.dp, top = 8.dp, end = 12.dp)
                     .graphicsLayer {
-                        val p = grow
+                        val p = (grow - back * 0.35f).coerceAtLeast(0f)
+                        // Past full size (the spring's overshoot): a touch bigger, from the button's corner.
+                        val over = (p - 1f).coerceAtLeast(0f)
+                        scaleX = 1f + over * 0.35f
+                        scaleY = 1f + over * 0.35f
+                        transformOrigin = TransformOrigin(if (rtl) 0f else 1f, 0f)
                         // Fully shown a quarter of the way in, so it reads as the button growing.
                         alpha = (p * 4f).coerceIn(0f, 1f)
                         // At rest, unclipped: the panel's shadow sits outside it.

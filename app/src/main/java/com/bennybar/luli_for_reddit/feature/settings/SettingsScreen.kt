@@ -333,13 +333,14 @@ fun SettingsScreen(section: String? = null) {
     val nav = LocalNavigator.current
     val listState = rememberLazyListState()
     // Opened from the side bar, as a page of its own: the big header with Expandable,
-    // as Saved and History (#268). Pushed from elsewhere (←), the plain bar.
+    // as Saved and History (#268). Settings itself pushed from elsewhere (the ⋯ panel, ←) looks
+    // the same (#464); one section pushed on its own, the plain bar.
     val sideBar = LocalSideBar.current != null
-    val header = rememberPageHeader(listState).takeIf { sideBar }
-    // From the side bar, search lives in the bar: with the big header a 🔍 that opens a field
-    // across it (#247), with the Full bar the tabs' round search bar (#285).
+    val header = rememberPageHeader(listState).takeIf { sideBar || section == null }
+    // Search lives in the bar: with the big header a 🔍 that opens a field across it (#247),
+    // with the Full bar the tabs' round search bar (#285).
     val queryState = remember { mutableStateOf("") }
-    val barSearch = if (sideBar && section == null) rememberBarSearch("Search settings", queryState) else null
+    val barSearch = if (section == null) rememberBarSearch("Search settings", queryState) else null
     Scaffold(
         Modifier.collapsingHeader(header),
         topBar = {

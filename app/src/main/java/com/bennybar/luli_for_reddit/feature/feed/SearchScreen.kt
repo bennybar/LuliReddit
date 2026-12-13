@@ -12,7 +12,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.clickable
 import kotlinx.coroutines.flow.filterNotNull
 import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.material.icons.outlined.VideoLibrary
+import androidx.compose.material.icons.rounded.VideoLibrary
 import com.bennybar.luli_for_reddit.ui.groupRowClip
 import kotlinx.coroutines.delay
 import androidx.compose.runtime.produceState
@@ -839,7 +839,8 @@ private fun PostsTab(state: SearchState, vm: SearchViewModel) {
         // floating button, as Home's, folding to its icon on the way down (#457).
         if (!state.loading && posts.any(::isBrowsableMedia)) {
             CollapsingFab(
-                Icons.Outlined.VideoLibrary,
+                // Filled, as the app's other floating buttons; the ⋯ panel's stays outlined (#459).
+                Icons.Rounded.VideoLibrary,
                 "Browse media",
                 fab.expanded,
                 { openSearchMediaBrowser(nav, vm, listState) },
@@ -870,7 +871,8 @@ private fun FilterBar(state: SearchState, vm: SearchViewModel) {
         // Reddit's search filters any sort by time (#255).
         val label = "Time: " + (SEARCH_TIMES[state.time] ?: "All time")
         val press = rememberPressShape(20.dp)
-        Box(Modifier.padding(start = 2.dp, end = 10.dp)) {
+        // The same room either side of it as the Profile tab's sort button (#462).
+        Box(Modifier.padding(horizontal = 6.dp)) {
             Box(
                 Modifier.size(40.dp).clip(press.shape)
                     .background(cs.surfaceContainerHigh)

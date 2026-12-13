@@ -743,9 +743,10 @@ private fun SubredditAbout(s: Subreddit) = AboutCard(s.description)
 internal fun AboutCard(description: String) {
     val cs = MaterialTheme.colorScheme
     var open by rememberSaveable { mutableStateOf(false) }
-    // Saved as Show all's state is: changing the sort rebuilds the header, and a plain remember
-    // dropped Show all for a frame (until the text measured itself again), jolting the chips (#456).
-    var long by rememberSaveable(description) { mutableStateOf(false) }
+    // Whether it runs past 3 lines, known from the last time this description was laid out:
+    // changing the sort shows the posts in another list while they load, which builds the card
+    // anew, and until its text measured itself again Show all was gone, jolting the chips (#456, #460).
+    var long by remember(description) { mutableStateOf(AboutLong.known[description] == true) }
     if (description.isEmpty()) {
         Spacer(Modifier.height(4.dp))
         return
@@ -763,13 +764,23 @@ internal fun AboutCard(description: String) {
                 style = style,
                 maxLines = 3,
                 overflow = TextOverflow.Ellipsis,
-                onTextLayout = { if (it.hasVisualOverflow) long = true },
+                onTextLayout = {
+                    if (it.hasVisualOverflow) {
+                        long = true
+                        AboutLong.known[description] = true
+                    }
+                },
             )
             if (long) TextButton(onClick = { open = !open }, contentPadding = PaddingValues(horizontal = 0.dp)) {
                 Text(if (open) "Show less" else "Show all")
             }
         }
     }
+}
+
+/** Descriptions found to run past [AboutCard]'s 3 lines, for this run of the app (#460). */
+private object AboutLong {
+    val known = HashMap<String, Boolean>()
 }
 
 @Composable

@@ -760,7 +760,8 @@ private fun Header(p: Post, a: PostActions, s: Settings) = ExactTaps {
                     container = cs.secondaryContainer,
                     content = cs.onSecondaryContainer,
                     fontSize = 13.sp,
-                    modifier = Modifier.clickable(onClick = a::openSubreddit),
+                    // Pressed as the circle it is, not a square (#463).
+                    modifier = Modifier.clip(CircleShape).clickable(onClick = a::openSubreddit),
                 )
                 if (s.postAvatars) PosterBadge(p, 13.dp, cs.surfaceContainerLow, Modifier.align(Alignment.BottomEnd).offset(3.dp, 3.dp))
             }
@@ -1578,7 +1579,8 @@ private fun CalmHeader(p: Post, a: PostActions, s: Settings) {
                     size = 36.dp,
                     container = bg,
                     content = fg,
-                    modifier = Modifier.clickable(onClick = a::openSubreddit),
+                    // Pressed as the circle it is, not a square (#463).
+                    modifier = Modifier.clip(CircleShape).clickable(onClick = a::openSubreddit),
                 )
                 if (s.postAvatars) {
                     val ring = if (LocalCalmOnCard.current) calmCardColor() else cs.surface
@@ -1590,7 +1592,8 @@ private fun CalmHeader(p: Post, a: PostActions, s: Settings) {
         Column(Modifier.weight(1f)) {
             Text(
                 subredditName(p.subredditPrefixed.ifEmpty { p.subreddit }, s.subredditPrefix),
-                Modifier.clickable(onClick = a::openSubreddit),
+                // A pill around the name while pressed, not a rectangle (#463).
+                Modifier.offset(x = (-4).dp).clip(CircleShape).clickable(onClick = a::openSubreddit).padding(horizontal = 4.dp),
                 fontSize = 14.sp,
                 fontWeight = FontWeight.SemiBold,
                 color = cs.onSurface,
@@ -1624,7 +1627,10 @@ private fun CalmHeader(p: Post, a: PostActions, s: Settings) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
                         nameThen(userName(p.author), " · ${timeAgo(p.createdUtc)}", userColor(p.author)),
-                        Modifier.clickable(onClick = a::openAuthor),
+                        // A pill too, with the press drawn (#463): it showed none.
+                        Modifier.offset(x = (-4).dp).clip(CircleShape)
+                            .clickable(remember { MutableInteractionSource() }, ripple(), onClick = a::openAuthor)
+                            .padding(horizontal = 4.dp),
                         inlineContent = namePillContent(userName(p.author), userColor(p.author), 12.sp),
                         fontSize = 12.sp,
                         color = cs.onSurfaceVariant,
