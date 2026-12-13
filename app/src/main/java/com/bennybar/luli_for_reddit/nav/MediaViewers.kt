@@ -81,6 +81,9 @@ class ViewerStack(restored: List<MediaViewer> = emptyList()) {
 
     val isOpen get() = entries.any { !it.closing }
 
+    /** The post Browse media is on, set as its page settles: Back to it reopens there (r/IlayFR). */
+    var browsingPostId: String? = null
+
     fun open(viewer: MediaViewer) {
         entries += Entry(viewer, nextId++, visible = false)
     }

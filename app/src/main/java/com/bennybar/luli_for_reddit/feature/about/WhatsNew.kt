@@ -55,6 +55,14 @@ class Release(val version: String, val date: String, val highlights: List<String
  */
 val CHANGELOG = listOf(
     Release(
+        "2.0.174", "Dec 13, 2026",
+        listOf(
+            "Browse media: opening a community, a profile or the comments from it and going back brings you back to Browse media, on the post you left (r/IlayFR)",
+            "Browse media shows the post's flair under its title and the poster's flair beside their name (r/IlayFR)",
+            "A post's ⋯ menu can download its image, GIF, video or all of a gallery's images, without opening it (r/IlayFR)",
+        ),
+    ),
+    Release(
         "2.0.173", "Dec 12, 2026",
         listOf(
             "Long-press a link in a post or comment to copy it, share it or open it in your browser (#451)",

@@ -1,5 +1,8 @@
 package com.bennybar.luli_for_reddit.nav
 
+import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.Lifecycle
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
@@ -57,8 +60,26 @@ class AppNavigator(
 
     /** Opens a screen; an open media viewer would hide it, so it's closed first. */
     fun push(route: Route) {
+        // From Browse media (a community, a profile, the comments): Back from that page
+        // opens it again, on the post it was on, rather than leaving you on the feed (r/IlayFR).
+        val browsing = viewers.entries.lastOrNull { !it.closing && it.viewer is MediaViewer.Feed }?.viewer as? MediaViewer.Feed
+        val opener = controller.currentBackStackEntry?.id
         viewers.clear()
         controller.navigate(route) { launchSingleTop = route is Route.Home }
+        val entry = controller.currentBackStackEntry
+        if (browsing != null && entry != null && entry.id != opener) {
+            val reopen = browsing.copy(startId = viewers.browsingPostId ?: browsing.startId)
+            entry.lifecycle.addObserver(object : LifecycleEventObserver {
+                override fun onStateChanged(source: LifecycleOwner, event: Lifecycle.Event) {
+                    // Destroyed once it's popped and its exit has run. Only when that leaves the page
+                    // Browse media was on: not when the page is replaced (the side bar) or the
+                    // activity is recreated.
+                    if (event != Lifecycle.Event.ON_DESTROY) return
+                    source.lifecycle.removeObserver(this)
+                    if (controller.currentBackStackEntry?.id == opener) viewers.open(reopen)
+                }
+            })
+        }
     }
 
     fun pop(): Boolean = controller.popBackStack()

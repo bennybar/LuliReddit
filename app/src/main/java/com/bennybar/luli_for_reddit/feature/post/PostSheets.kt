@@ -1,5 +1,7 @@
 package com.bennybar.luli_for_reddit.feature.post
 
+import com.bennybar.luli_for_reddit.model.PostType
+import androidx.compose.material.icons.outlined.Download
 import androidx.compose.ui.text.style.TextOverflow
 import com.bennybar.luli_for_reddit.ui.rememberPressShape
 import com.bennybar.luli_for_reddit.ui.sendingButtonColors
@@ -602,6 +604,16 @@ private fun PostActionsSheet(post: Post, onComment: (() -> Unit)?, onSort: (susp
                     ) {
                         if (seen) app.history.removeViewed(post.id) else app.history.markViewed(post)
                     }
+                }
+                // The post's image, gallery or video, without opening it (r/IlayFR).
+                if (com.bennybar.luli_for_reddit.feature.feed.isBrowsableMedia(post)) {
+                    val what = when (post.type) {
+                        PostType.VIDEO -> "video"
+                        PostType.GIF -> "GIF"
+                        PostType.GALLERY -> if (post.gallery.size > 1) "all ${post.gallery.size} images" else "image"
+                        else -> "image"
+                    }
+                    act(Icons.Outlined.Download, "Download $what") { com.bennybar.luli_for_reddit.feature.media.downloadPostMedia(post) }
                 }
                 act(
                     if (savedOffline) Icons.Rounded.OfflinePin else Icons.Outlined.DownloadForOffline,

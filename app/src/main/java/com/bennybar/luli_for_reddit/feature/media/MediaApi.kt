@@ -160,6 +160,33 @@ suspend fun openPostVideo(nav: AppNavigator, post: Post, thumb: String? = null) 
 }
 
 /**
+ * Saves a post's media from its ⋯ menu (r/IlayFR): the files its viewer's Download
+ * saves, so a post in the feed or Browse media needn't be opened first. The image, each
+ * of a gallery's images in turn, the GIF's mp4, or the video (RedGifs in HD, with sound).
+ */
+suspend fun downloadPostMedia(post: Post) {
+    when (post.type) {
+        PostType.IMAGE -> saveMediaToGallery(post.previewUrl ?: post.url, isVideo = false, title = post.title)
+        PostType.GIF -> if (post.gifMp4Url != null) saveMediaToGallery(post.gifMp4Url, isVideo = true, title = post.title)
+            else saveMediaToGallery(post.url, isVideo = false, title = post.title)
+        PostType.GALLERY -> for (g in post.gallery) saveMediaToGallery(g.url, isVideo = false, title = post.title)
+        PostType.VIDEO -> {
+            var download = post.fallbackVideoUrl ?: postVideoUrl(post)
+            if (post.hlsUrl == null && post.fallbackVideoUrl == null && Redgifs.id(post.url) != null) {
+                Redgifs.resolve(post.url)?.let { download = it }
+            }
+            // As the viewer's Download: an HLS playlist only when it's Reddit's own (#261).
+            if (".m3u8" in download && Uri.parse(download).host != "v.redd.it") {
+                app.navigatorOrNull?.showSnackbar("This video can't be downloaded")
+                return
+            }
+            saveMediaToGallery(download, isVideo = true, title = post.title)
+        }
+        PostType.SELF, PostType.LINK -> Unit
+    }
+}
+
+/**
  * Downloads a media file to the folder picked in Settings, else the device
  * gallery's "Ilay" album, with a cancellable progress dialog showing
  * downloaded / total size.

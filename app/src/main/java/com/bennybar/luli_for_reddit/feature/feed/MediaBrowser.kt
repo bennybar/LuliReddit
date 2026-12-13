@@ -383,6 +383,7 @@ internal fun FeedMediaBrowser(route: MediaViewer.Feed) {
     LaunchedEffect(settled?.id) {
         val p = settled ?: return@LaunchedEffect
         lastViewed.value = p.id
+        nav.viewers.browsingPostId = p.id
         app.forYou.learner.viewMedia(p)
     }
     // Closed on the post it opened on, the list is already there: scrolling
@@ -640,6 +641,7 @@ private fun BrowserSeekBar(video: BrowserVideo) {
 @Composable
 private fun PostOverlay(p: Post, video: BrowserVideo?, modifier: Modifier) {
     val nav = LocalNavigator.current
+    val settings by app.settings.state.collectAsStateWithLifecycle()
     val actions = remember(p, nav) { PostActions(p, nav) }
     val ov by rememberOverride(p)
     val likes = if (ov != null) ov!!.likes else p.likes
@@ -668,6 +670,11 @@ private fun PostOverlay(p: Post, video: BrowserVideo?, modifier: Modifier) {
                 overflow = TextOverflow.Ellipsis,
             )
             Text(" · ${timeAgo(p.createdUtc)}", color = white.copy(alpha = 0.8f), fontSize = 13.sp, maxLines = 1)
+            // The poster's flair, as on the cards (#415), and the post's under the title (r/IlayFR).
+            p.authorFlair?.takeIf { settings.userFlairsPosts }?.let {
+                Spacer(Modifier.width(6.dp))
+                com.bennybar.luli_for_reddit.feature.post.FlairChip(it, Modifier.weight(1f, fill = false))
+            }
         }
         Spacer(Modifier.height(4.dp))
         Text(
@@ -681,6 +688,7 @@ private fun PostOverlay(p: Post, video: BrowserVideo?, modifier: Modifier) {
             maxLines = if (expanded) 12 else 3,
             overflow = TextOverflow.Ellipsis,
         )
+        p.linkFlair?.takeIf { settings.postFlairs }?.let { CalmFlair(it, Modifier.padding(top = 6.dp), from = p) }
         Spacer(Modifier.height(8.dp))
         if (video != null && video.owner == p.id) BrowserSeekBar(video)
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
