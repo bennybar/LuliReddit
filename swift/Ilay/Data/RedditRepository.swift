@@ -1011,6 +1011,12 @@ final class RedditRepository: Sendable {
     /// Blocks a user (you stop seeing their posts/comments/messages).
     func blockUser(_ username: String) async throws { try await client.post("/api/block_user", [("name", username)]) }
 
+    /// The users you've blocked (#453): their names.
+    func getBlockedUsers() async throws -> [String] {
+        let json = try await client.get("/prefs/blocked", [])
+        return json["data"]["children"].arr()?.compactMap { $0["name"].str() } ?? []
+    }
+
     func submitCrosspost(_ subreddit: String, title: String, crosspostFullname: String, nsfw: Bool = false, spoiler: Bool = false) async throws -> String {
         let res = try await client.post("/api/submit", [
             ("api_type", "json"), ("sr", subreddit), ("title", title), ("kind", "crosspost"),

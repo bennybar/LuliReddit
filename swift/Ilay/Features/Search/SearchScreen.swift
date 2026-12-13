@@ -523,8 +523,9 @@ struct SearchScreen: View {
         } else if let error {
             ErrorView(message: error, onRetry: { vm.search(vm.query, saveRecent: false) })
         } else {
+            // One grouped container, as Recent and Saved (#452).
             List { rows() }
-                .listStyle(.plain)
+                .listStyle(.insetGrouped)
                 .refreshable { await vm.refresh() }
                 .overlay {
                     if empty { ContentUnavailableView.search(text: vm.query) }

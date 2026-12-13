@@ -8,6 +8,8 @@ struct ThreadListContent {
     /// The post as just fetched with its comments, not the feed's copy shown while loading.
     var fresh = false
     var thread: PostThread?
+    /// Whose comments the thread leaves out (#453): "N comments hidden · Why?" under it.
+    var hidden: [HiddenAuthor] = []
     var loading = true
     var since: Int?
     var me = ""
@@ -69,6 +71,7 @@ struct CommentListView: UIViewControllerRepresentable {
 private enum RowId {
     static let header = "\u{1}header"
     static let status = "\u{1}status"
+    static let hidden = "\u{1}hidden"
 }
 
 /// A comment's cell: depth guides and the vote edge are bare layers. No backing store
@@ -383,6 +386,8 @@ final class CommentListController: UIViewController, UICollectionViewDelegate {
     private var ids: [String] = []
     private var env = ThreadRowEnv()
     private var statusText: String?
+    /// "N comments hidden · Why?" (#453): whose, for its sheet.
+    private var hiddenAuthors: [HiddenAuthor] = []
     private var lastCollapsed = Set<String>()
     private var lastButtons = Set<String>()
     // A scroll under way: the row and where it should end up. Rows not measured yet
@@ -448,6 +453,28 @@ final class CommentListController: UIViewController, UICollectionViewDelegate {
             .margins(.all, 0)
             .minSize(height: 0)
         }
+        // "3 comments hidden · Why?" (#453), as a feed's hidden posts (#419).
+        let hiddenCell = UICollectionView.CellRegistration<UICollectionViewListCell, String> { [unowned self] cell, _, _ in
+            cell.backgroundConfiguration = .clear()
+            let authors = hiddenAuthors
+            let n = authors.reduce(0) { $0 + $1.count }
+            cell.contentConfiguration = UIHostingConfiguration {
+                Button {
+                    Task { await showHiddenComments(authors) }
+                } label: {
+                    Text(verbatim: "\(n) \(n == 1 ? "comment" : "comments") hidden · Why?")
+                        .font(.footnote.weight(.medium))
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 6)
+                }
+                .buttonStyle(.plain)
+                .foregroundStyle(env.accent)
+                .accessibilityHint("See why comments are hidden")
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 16)
+            }
+            .margins(.all, 0)
+        }
         let statusCell = UICollectionView.CellRegistration<UICollectionViewListCell, String> { [unowned self] cell, _, _ in
             cell.backgroundConfiguration = .clear()
             let text = statusText
@@ -464,6 +491,7 @@ final class CommentListController: UIViewController, UICollectionViewDelegate {
             switch id {
             case RowId.header: return view.dequeueConfiguredReusableCell(using: headerCell, for: indexPath, item: id)
             case RowId.status: return view.dequeueConfiguredReusableCell(using: statusCell, for: indexPath, item: id)
+            case RowId.hidden: return view.dequeueConfiguredReusableCell(using: hiddenCell, for: indexPath, item: id)
             default:
                 if rows[id]?.comment.isMore == true { return view.dequeueConfiguredReusableCell(using: moreCell, for: indexPath, item: id) }
                 return view.dequeueConfiguredReusableCell(using: commentCell, for: indexPath, item: id)
@@ -556,6 +584,8 @@ final class CommentListController: UIViewController, UICollectionViewDelegate {
         }
         let newStatus: String? = content.thread == nil ? nil : flat.isEmpty ? "No comments yet" : nil
         if content.thread == nil || flat.isEmpty { newIds.append(RowId.status) }
+        let newHidden = content.thread == nil ? [] : content.hidden
+        if !newHidden.isEmpty { newIds.append(RowId.hidden) }
 
         var changed: [String] = []
         // A "more" row's id is its first child's (Reddit names it t1_...), so loading the
@@ -572,22 +602,25 @@ final class CommentListController: UIViewController, UICollectionViewDelegate {
         }
         let headerChanged = previous?.post != content.post || previous?.fresh != content.fresh || previous?.translation != content.translation || previous?.headerThread != content.headerThread || envChanged
         let statusChanged = statusText != newStatus
+        let hiddenChanged = hiddenAuthors != newHidden
         let collapseChanged = (thread?.collapsed ?? []) != lastCollapsed
         // Comment buttons only on tap: the row grows and shrinks smoothly (#244).
         let buttonsChanged = (thread?.buttonsShown ?? []) != lastButtons
         let idsChanged = newIds != ids
         rows = newRows
         statusText = newStatus
+        hiddenAuthors = newHidden
         lastCollapsed = thread?.collapsed ?? []
         lastButtons = thread?.buttonsShown ?? []
 
-        if !idsChanged, changed.isEmpty, changedKind.isEmpty, !headerChanged, !statusChanged { return }
+        if !idsChanged, changed.isEmpty, changedKind.isEmpty, !headerChanged, !statusChanged, !hiddenChanged { return }
         var snapshot = NSDiffableDataSourceSnapshot<Int, String>()
         snapshot.appendSections([0])
         snapshot.appendItems(newIds)
         var reconfigure = changed
         if headerChanged, newIds.contains(RowId.header), ids.contains(RowId.header) { reconfigure.append(RowId.header) }
         if statusChanged, newIds.contains(RowId.status), ids.contains(RowId.status) { reconfigure.append(RowId.status) }
+        if hiddenChanged, newIds.contains(RowId.hidden), ids.contains(RowId.hidden) { reconfigure.append(RowId.hidden) }
         if !reconfigure.isEmpty { snapshot.reconfigureItems(reconfigure) }
         if !changedKind.isEmpty { snapshot.reloadItems(changedKind) }
         ids = newIds

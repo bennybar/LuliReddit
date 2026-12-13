@@ -794,6 +794,8 @@ private struct CrosspostSheet: View {
     guard ok == true else { return }
     do {
         try await app.repository.blockUser(username)
+        // Their comments and posts go at once (#453), not at the next sync.
+        app.contentFilters.add("blocked", username)
         snack("Blocked u/\(username)")
     } catch {
         snack("Could not block: \(errorText(error))")

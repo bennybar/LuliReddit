@@ -134,6 +134,12 @@ import SwiftUI
         Task { await confirmBlockUser(c.author) }
     }
 
+    /// Their comments left out of every thread (#453); undone from "N comments hidden · Why?".
+    func hideUser(_ c: Comment) {
+        app.contentFilters.add("user", c.author)
+        snack("Comments from \(userName(c.author, prefix: app.settings.value.subredditPrefix)) hidden")
+    }
+
     func report(_ c: Comment) {
         Task { await showReportDialog(c.fullname, subreddit: c.subreddit) }
     }
@@ -202,6 +208,7 @@ import SwiftUI
             groups.append(group([
                 item("Report", "flag") { [self] in report(c) },
                 item("Colour \(userName(c.author, prefix: app.settings.value.subredditPrefix))", "paintpalette") { Task { await pickUserColor(c.author) } }, // #407
+                item("Hide comments from \(userName(c.author, prefix: app.settings.value.subredditPrefix))", "eye.slash") { [self] in hideUser(c) },
                 item("Block \(userName(c.author, prefix: app.settings.value.subredditPrefix))", "hand.raised", destructive: true) { [self] in block(c) },
             ]))
         }

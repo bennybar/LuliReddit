@@ -12,19 +12,25 @@ struct ContentFilters: Equatable, Sendable, Copyable {
     var subreddits: [String] // lowercase names, without "r/"
     var hideNsfw: Bool
     var collapseAutoMod: Bool
+    /// Users whose comments are hidden (a comment's ⋯ › Hide comments from…, #453): lowercase, without "u/".
+    var users: [String]
+    /// Users you've blocked, as Reddit last listed them plus any blocked here since (#453): lowercase.
+    var blocked: [String]
 
     /// All keywords as one whole-word, any-script pattern ("cat" doesn't hide
     /// "vacation"), compiled once per filter set — it used to be compiled per
     /// keyword per post, each time a feed list was recomputed.
     private var keywordRegex: Re?
 
-    init(keywords: [String] = [], domains: [String] = [], flairs: [String] = [], subreddits: [String] = [], hideNsfw: Bool = false, collapseAutoMod: Bool = false) {
+    init(keywords: [String] = [], domains: [String] = [], flairs: [String] = [], subreddits: [String] = [], hideNsfw: Bool = false, collapseAutoMod: Bool = false, users: [String] = [], blocked: [String] = []) {
         self.keywords = keywords
         self.domains = domains
         self.flairs = flairs
         self.subreddits = subreddits
         self.hideNsfw = hideNsfw
         self.collapseAutoMod = collapseAutoMod
+        self.users = users
+        self.blocked = blocked
         keywordRegex = ContentFilters.regex(keywords)
     }
 
@@ -37,10 +43,19 @@ struct ContentFilters: Equatable, Sendable, Copyable {
 
     static func == (a: ContentFilters, b: ContentFilters) -> Bool {
         a.keywords == b.keywords && a.domains == b.domains && a.flairs == b.flairs && a.subreddits == b.subreddits
-            && a.hideNsfw == b.hideNsfw && a.collapseAutoMod == b.collapseAutoMod
+            && a.hideNsfw == b.hideNsfw && a.collapseAutoMod == b.collapseAutoMod && a.users == b.users && a.blocked == b.blocked
     }
 
-    var isEmpty: Bool { keywords.isEmpty && domains.isEmpty && flairs.isEmpty && subreddits.isEmpty && !hideNsfw }
+    var isEmpty: Bool { keywords.isEmpty && domains.isEmpty && flairs.isEmpty && subreddits.isEmpty && blocked.isEmpty && !hideNsfw }
+
+    /// Why a comment by [author] is hidden (#453): "blocked", "user" (its comments hidden), or nil.
+    func commentRule(_ author: String) -> String? {
+        if users.isEmpty && blocked.isEmpty { return nil }
+        let a = author.lowercased()
+        if blocked.contains(a) { return "blocked" }
+        if users.contains(a) { return "user" }
+        return nil
+    }
 
     /// Whether [p] is hidden. A filtered subreddit still shows on its own page
     /// ([viewingSubreddit]) — the filter keeps it out of everything else.
@@ -51,6 +66,8 @@ struct ContentFilters: Equatable, Sendable, Copyable {
     /// "N posts hidden" (#419), which says which filter hid what.
     func rule(_ p: Post, viewingSubreddit: String? = nil) -> (type: String, value: String)? {
         if hideNsfw && p.over18 { return ("nsfw", "") }
+        // A blocked user's posts, as Reddit leaves them out (#453).
+        if !blocked.isEmpty, blocked.contains(p.author.lowercased()) { return ("blocked", p.author.lowercased()) }
         let sub = p.subreddit.lowercased()
         if subreddits.contains(sub), viewingSubreddit?.lowercased() != sub { return ("subreddit", sub) }
         if let m = keywordRegex?.firstMatch(p.title) {
@@ -68,6 +85,7 @@ struct ContentFilters: Equatable, Sendable, Copyable {
 final class ContentFiltersStore: UserScoped {
     private static let base = "content_filters"
     private static let leadingR = Re(#"^/?r/"#)
+    private static let leadingU = Re(#"^/?u/"#)
 
     @ObservationIgnored private let prefs: Prefs
     @ObservationIgnored private var key = ContentFiltersStore.base
@@ -82,7 +100,7 @@ final class ContentFiltersStore: UserScoped {
             return
         }
         func g(_ k: String) -> [String] { m[k].arr()?.compactMap { $0.content() } ?? [] }
-        value = ContentFilters(keywords: g("keywords"), domains: g("domains"), flairs: g("flairs"), subreddits: g("subreddits"), hideNsfw: m["hideNsfw"].isTrue(), collapseAutoMod: m["collapseAutoMod"].isTrue())
+        value = ContentFilters(keywords: g("keywords"), domains: g("domains"), flairs: g("flairs"), subreddits: g("subreddits"), hideNsfw: m["hideNsfw"].isTrue(), collapseAutoMod: m["collapseAutoMod"].isTrue(), users: g("users"), blocked: g("blocked"))
     }
 
     private func set(_ next: ContentFilters) {
@@ -91,16 +109,19 @@ final class ContentFiltersStore: UserScoped {
             "keywords": .strings(next.keywords), "domains": .strings(next.domains),
             "flairs": .strings(next.flairs), "subreddits": .strings(next.subreddits),
             "hideNsfw": .bool(next.hideNsfw), "collapseAutoMod": .bool(next.collapseAutoMod),
+            "users": .strings(next.users), "blocked": .strings(next.blocked),
         ]
         prefs.setString(key, json.encoded())
     }
 
-    /// [type] ∈ keyword | domain | subreddit | flair.
+    /// [type] ∈ keyword | domain | subreddit | flair | user | blocked.
     private func list(_ type: String) -> [String] {
         switch type {
         case "keyword": return value.keywords
         case "domain": return value.domains
         case "subreddit": return value.subreddits
+        case "user": return value.users
+        case "blocked": return value.blocked
         default: return value.flairs
         }
     }
@@ -111,6 +132,8 @@ final class ContentFiltersStore: UserScoped {
             case "keyword": $0.keywords = v
             case "domain": $0.domains = v
             case "subreddit": $0.subreddits = v
+            case "user": $0.users = v
+            case "blocked": $0.blocked = v
             default: $0.flairs = v
             }
         }
@@ -119,6 +142,7 @@ final class ContentFiltersStore: UserScoped {
     func add(_ type: String, _ raw: String) {
         var v = raw.trimmed.lowercased()
         if type == "subreddit" { v = ContentFiltersStore.leadingR.replace(v, with: "") }
+        if type == "user" || type == "blocked" { v = ContentFiltersStore.leadingU.replace(v, with: "") }
         if v.isEmpty || list(type).contains(v) { return }
         set(withList(type, list(type) + [v]))
     }
@@ -126,4 +150,21 @@ final class ContentFiltersStore: UserScoped {
     func remove(_ type: String, _ v: String) { set(withList(type, list(type).filter { $0 != v })) }
     func setHideNsfw(_ v: Bool) { set(value.with { $0.hideNsfw = v }) }
     func setCollapseAutoMod(_ v: Bool) { set(value.with { $0.collapseAutoMod = v }) }
+
+    /// The account [syncBlocked] last ran for: once per account a run, so threads don't each ask.
+    @ObservationIgnored private var blockedSyncedFor: String?
+
+    /// Reddit's list of the users you've blocked (#453), so their comments and posts are left
+    /// out here too, blocked on the website or in another app included. Kept on the device.
+    func syncBlocked() async {
+        guard let session = app.session.session, !session.anonymous, blockedSyncedFor != key else { return }
+        blockedSyncedFor = key
+        do {
+            let names = try await app.repository.getBlockedUsers()
+            var seen = Set<String>()
+            set(value.with { $0.blocked = names.map { $0.lowercased() }.filter { seen.insert($0).inserted } })
+        } catch {
+            blockedSyncedFor = nil
+        }
+    }
 }

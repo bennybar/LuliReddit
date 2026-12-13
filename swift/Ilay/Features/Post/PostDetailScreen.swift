@@ -126,6 +126,9 @@ struct PostDetailScreen: View {
             .onChange(of: flat.count, initial: true) { _, _ in resumePosition() }
             .onChange(of: ui.fullPagePending) { _, _ in resumePosition() }
             .onChange(of: vm.revision) { _, _ in syncActions() }
+            // Hidden or blocked users changed (#453); Reddit's blocked list, once a run.
+            .onChange(of: app.contentFilters.value) { _, _ in vm.refilter() }
+            .task { await app.contentFilters.syncBlocked() }
             .onChange(of: revealId) { _, id in if let id { reveal(id) } }
             .task(id: thread.flatMap { !username.isEmpty && $0.post.author == username ? $0.post.subreddit : nil }) {
                 if let post = thread?.post, !username.isEmpty, post.author == username {
@@ -232,6 +235,7 @@ struct PostDetailScreen: View {
                 post: thread.map { $0.post.keepingShown(initialPost) } ?? initialPost,
                 fresh: thread != nil,
                 thread: thread,
+                hidden: vm.hiddenAuthors,
                 loading: ui.loading,
                 since: dwell.since,
                 me: username,

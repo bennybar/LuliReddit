@@ -2,6 +2,13 @@ import Foundation
 import Observation
 
 /// A loaded thread: the post, its comment tree and per-view state.
+/// A user whose comments a thread leaves out (#453): [reason] "blocked" or "user" (hidden from their ⋯).
+struct HiddenAuthor: Equatable, Sendable {
+    let name: String
+    let reason: String
+    let count: Int
+}
+
 struct PostThread: Equatable, Sendable, Copyable {
     var post: Post
     var comments: [Comment]
@@ -18,6 +25,35 @@ struct PostThread: Equatable, Sendable, Copyable {
         self.collapsed = collapsed
         self.loadingMore = loadingMore
         flat = CommentTree.flatten(comments, collapsed)
+    }
+
+    /// This thread without the comments of users you've blocked or hidden the comments of (#453),
+    /// each with the replies under it, and who was left out how many times, for "N comments hidden · Why?".
+    func withoutHiddenUsers(_ f: ContentFilters) -> (PostThread, [HiddenAuthor]) {
+        if f.users.isEmpty && f.blocked.isEmpty { return (self, []) }
+        var out: [Comment] = []
+        out.reserveCapacity(flat.count)
+        var hidden: [String: HiddenAuthor] = [:]
+        var order: [String] = []
+        var skipBelow = -1 // the depth of the hidden comment whose replies are being skipped
+        for c in flat {
+            if skipBelow >= 0 {
+                if c.depth > skipBelow { continue }
+                skipBelow = -1
+            }
+            if !c.isMore, let why = f.commentRule(c.author) {
+                let k = c.author.lowercased()
+                if hidden[k] == nil { order.append(k) }
+                hidden[k] = HiddenAuthor(name: c.author, reason: why, count: (hidden[k]?.count ?? 0) + 1)
+                skipBelow = c.depth
+                continue
+            }
+            out.append(c)
+        }
+        if order.isEmpty { return (self, []) }
+        var t = self
+        t.flat = out
+        return (t, order.compactMap { hidden[$0] })
     }
 
     /// This thread with [texts] (ThreadUiState.translation) in place of the original post and comment texts.
@@ -85,12 +121,26 @@ final class CommentsViewModel {
     var ui = ThreadUiState() {
         didSet {
             revision += 1
-            // Translated: Translate in the top bar, or Settings → Auto-translate.
-            shown = ui.thread?.translated(ui.shownTexts)
+            reshow()
         }
     }
-    /// The thread as shown: [ui]'s, translated when that's on.
+    /// The thread as shown: [ui]'s, translated when that's on, without hidden users' comments (#453).
     private(set) var shown: PostThread?
+    /// Whose comments [shown] leaves out, for "N comments hidden · Why?" (#453).
+    private(set) var hiddenAuthors: [HiddenAuthor] = []
+
+    private func reshow() {
+        // Translated: Translate in the top bar, or Settings → Auto-translate.
+        let filtered = ui.thread?.translated(ui.shownTexts).withoutHiddenUsers(app.contentFilters.value)
+        shown = filtered?.0
+        hiddenAuthors = filtered?.1 ?? []
+    }
+
+    /// Hidden or blocked users changed (#453): the thread again, without theirs.
+    func refilter() {
+        reshow()
+        revision += 1
+    }
     /// Bumped on every change of [ui]: lets the comment list skip work for anything else that redraws the screen.
     private(set) var revision = 0
 

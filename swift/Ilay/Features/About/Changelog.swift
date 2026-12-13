@@ -13,6 +13,8 @@ struct Release: Identifiable {
 /// with every release.
 let CHANGELOG = [
     Release(version: "2.0.175", date: "Dec 13, 2026", highlights: [
+        "A comment's ⋯ menu can hide all comments from that user; \"N comments hidden · Why?\" at the end of a thread says whose, and Show brings them back. Users you've blocked, on Reddit or here, have their comments and posts left out (#453)",
+        "Communities and users in search results sit in grouped containers (#452)",
         "Browse media follows the \"r/ and u/ before names\" setting (#458)",
     ]),
     Release(version: "2.0.173", date: "Dec 12, 2026", highlights: [

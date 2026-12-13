@@ -27,6 +27,10 @@ struct ContentFiltersScreen: View {
             Section("Flairs") {
                 FilterSection(hint: "e.g. Politics", type: "flair", values: filters.flairs)
             }
+            // A comment's ⋯ › Hide comments from… (#453): listed here to have them back.
+            Section("Users whose comments are hidden") {
+                FilterSection(hint: "e.g. spez", type: "user", values: filters.users)
+            }
             Section {
                 Toggle(isOn: Binding(get: { filters.hideNsfw }, set: store.setHideNsfw)) {
                     SettingLabel(title: "Hide NSFW posts", subtitle: "Remove them from feeds and search instead of blurring")
