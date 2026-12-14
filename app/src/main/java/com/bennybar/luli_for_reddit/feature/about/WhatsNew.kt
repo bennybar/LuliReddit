@@ -55,6 +55,12 @@ class Release(val version: String, val date: String, val highlights: List<String
  */
 val CHANGELOG = listOf(
     Release(
+        "2.0.179", "Dec 14, 2026",
+        listOf(
+            "Settings › Feed › Feed activity: when Home / For You loaded, what started it and what came back, to copy into a report if the feed shows old posts on opening (#470)",
+        ),
+    ),
+    Release(
         "2.0.178", "Dec 14, 2026",
         listOf(
             "Browse media can show only images, or only videos and GIFs: the filter button at its top, kept for next time (#468)",

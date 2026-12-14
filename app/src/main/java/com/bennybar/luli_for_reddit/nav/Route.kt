@@ -28,6 +28,7 @@ sealed interface Route {
     @Serializable data object Saved : Route
     @Serializable data object Offline : Route
     @Serializable data object NotificationActivity : Route
+    @Serializable data object FeedActivity : Route
     @Serializable data object Drafts : Route
     @Serializable data object WhatsNew : Route
     @Serializable data object CustomFeeds : Route

@@ -421,6 +421,7 @@ private fun AppRoot(pendingLink: MutableStateFlow<Uri?>) {
                 screen<Route.Saved> { SavedScreen() }
                 screen<Route.Offline> { OfflineScreen() }
                 screen<Route.NotificationActivity> { NotificationActivityScreen() }
+                screen<Route.FeedActivity> { com.bennybar.luli_for_reddit.feature.feed.FeedActivityScreen() }
                 screen<Route.Drafts> { DraftsScreen() }
                 screen<Route.RedditWeb> { val r = it.toRoute<Route.RedditWeb>(); RedditWebScreen(r.url, r.title) }
                 screen<Route.Search> {

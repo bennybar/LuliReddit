@@ -538,6 +538,9 @@ fun SettingsList(
             "Refresh feed on open", "Home / For You: coming back to Ilay after a minute or more loads new posts, however long the feed is kept",
             Icons.Rounded.Refresh, s.refreshFeedOnOpen, ctrl::setRefreshFeedOnOpen,
         )
+        tile("Feed activity", "When Home / For You loaded, and why: copy it into a report if the feed shows old posts", Icons.Outlined.History) {
+            nav.push(Route.FeedActivity)
+        }
         switch(
             "\"New posts\" button", "Back on a feed that has newer posts, offer them with a button at the top. Off: pull down to refresh instead",
             Icons.Rounded.ArrowUpward, s.newPostsPill, ctrl::setNewPostsPill,
