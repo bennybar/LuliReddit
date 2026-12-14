@@ -56,8 +56,8 @@ fun FeedActivityScreen() {
         ) {
             item(key = "about") {
                 Text(
-                    "When the Posts tab loaded, what started it and what came back. If the feed shows old posts " +
-                        "when you open Ilay, tap Copy and paste it into your report.\n\n$settingsLine",
+                    "When your feeds loaded (Home, For You, communities), what started it and what came back. If a feed shows " +
+                        "old posts when you open Ilay, tap Copy and paste it into your report.\n\n$settingsLine",
                     Modifier
                         .fillMaxWidth()
                         .padding(bottom = 12.dp)

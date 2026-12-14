@@ -55,6 +55,15 @@ class Release(val version: String, val date: String, val highlights: List<String
  */
 val CHANGELOG = listOf(
     Release(
+        "2.0.180", "Dec 14, 2026",
+        listOf(
+            "A RedGifs clip your phone can't play in HD plays RedGifs' SD file, with the same sound, in Browse media and the full-screen viewer (#469)",
+            "Browse media tries a video's other addresses before saying it can't be played, as the feed does",
+            "A community feed that opened before the network was up loads again when it's back, as Home does (#470)",
+            "Feed activity covers community feeds too, with their checks for new posts (#470)",
+        ),
+    ),
+    Release(
         "2.0.179", "Dec 14, 2026",
         listOf(
             "Settings › Feed › Feed activity: when Home / For You loaded, what started it and what came back, to copy into a report if the feed shows old posts on opening (#470)",

@@ -11,12 +11,12 @@ import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
 
 /**
- * Settings › Feed › Feed activity (#470): when the frontpage loaded, what started it and what
+ * Settings › Feed › Feed activity (#470): when the feeds loaded, what started it and what
  * came back (counts only, no post titles), so a "the feed didn't refresh" report shows which
  * step didn't happen. The last [MAX] lines, newest first, kept in a file across restarts.
  */
 object FeedLog {
-    private const val MAX = 300
+    private const val MAX = 500
     private val file get() = File(app.context.filesDir, "feed_log.txt")
     private val time = DateTimeFormatter.ofPattern("MMM d HH:mm:ss")
     private val _lines = MutableStateFlow<List<String>>(emptyList())

@@ -46,6 +46,9 @@ object Redgifs {
             // once: one lookup (and one token) for both.
             scope.async { lookup(key).also { lookups.remove(key) } }
         }.await() ?: return null
+        // Some HD files are more than a phone can decode ("format isn't supported", #469)
+        // while the feed plays the SD one: the players fall back to it, same sound.
+        if (hd && h != null && s != null) com.bennybar.luli_for_reddit.feature.media.VideoFallbacks.remember(h, listOf(s))
         return if (hd) h ?: s else s ?: h
     }
 

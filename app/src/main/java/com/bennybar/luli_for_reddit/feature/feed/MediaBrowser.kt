@@ -8,6 +8,7 @@ import com.bennybar.luli_for_reddit.settings.BrowseMediaKind
 import androidx.compose.material.icons.rounded.Pause
 import kotlinx.coroutines.flow.MutableStateFlow
 import com.bennybar.luli_for_reddit.feature.media.videoTime
+import com.bennybar.luli_for_reddit.feature.media.VideoFallbacks
 import com.bennybar.luli_for_reddit.feature.media.Scrubber
 import kotlinx.coroutines.delay
 import androidx.media3.common.C
@@ -284,6 +285,8 @@ private class BrowserVideo(context: Context, muted: Boolean) {
         private set
     var muted by mutableStateOf(muted)
         private set
+    private var primaryUrl: String? = null // the address the clip started at
+    private var playingUrl: String? = null // that one, or the fallback playing now
     /** Playback speed (#260): each clip starts at 1×. */
     var speed by mutableFloatStateOf(1f)
         private set
@@ -301,8 +304,17 @@ private class BrowserVideo(context: Context, muted: Boolean) {
             }
 
             override fun onPlayerError(error: PlaybackException) {
-                failed = true
                 Analytics.mediaError(player.currentMediaItem?.localConfiguration?.uri?.host, "video")
+                // The clip's next address before giving up, as the feed and the full-screen
+                // viewer do: Reddit's DASH or mp4 copy (#371), RedGifs' SD file (#469).
+                val next = primaryUrl?.let { VideoFallbacks.next(it, playingUrl ?: it) }
+                if (next != null) {
+                    playingUrl = next
+                    player.setMediaItem(mediaItemFor(next), player.currentPosition.coerceAtLeast(0L))
+                    player.prepare()
+                    return
+                }
+                failed = true
             }
 
             override fun onPlaybackStateChanged(state: Int) {
@@ -353,6 +365,8 @@ private class BrowserVideo(context: Context, muted: Boolean) {
             else -> postVideoUrl(p)
         }
         owner = p.id
+        primaryUrl = url
+        playingUrl = url
         firstFrame = false
         failed = false
         ended = false
