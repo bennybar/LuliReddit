@@ -1,5 +1,6 @@
 package com.bennybar.luli_for_reddit.feature.feed
 
+import androidx.compose.material.icons.rounded.VideoLibrary
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import com.bennybar.luli_for_reddit.ui.pressMorphCorner
 import com.bennybar.luli_for_reddit.ui.SearchIcon
@@ -129,6 +130,7 @@ fun FeedFab(
     onTop: () -> Unit,
     onRefresh: () -> Unit,
     onHideRead: () -> Unit,
+    onBrowseMedia: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val (icon, onClick) = when (kind) {
@@ -138,6 +140,7 @@ fun FeedFab(
         HomeFab.SCROLL_TOP -> Icons.Rounded.VerticalAlignTop to onTop
         HomeFab.REFRESH -> Icons.Rounded.Refresh to onRefresh
         HomeFab.HIDE_READ -> Icons.Outlined.VisibilityOff to onHideRead
+        HomeFab.BROWSE_MEDIA -> Icons.Rounded.VideoLibrary to onBrowseMedia
     }
     if (hideOnScroll) {
         // Gone while scrolling down, back whole on the way up (#301), as Material's FABs hide.

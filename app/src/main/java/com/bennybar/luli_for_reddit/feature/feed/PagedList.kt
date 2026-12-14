@@ -75,6 +75,9 @@ data class PagedState<T>(
 class PagedSource<T>(private val fetch: suspend (String?) -> Listing<T>) : ViewModel() {
     private val _state = MutableStateFlow(PagedState<T>())
     val state: StateFlow<PagedState<T>> = _state
+
+    /** Set by Browse media on close (the post it ended on, #465): the list scrolls to it. */
+    val browsedTo = MutableStateFlow<String?>(null)
     private var lastLoaded = 0L
     private var loadJob: Job? = null
     private var moreJob: Job? = null
@@ -163,6 +166,8 @@ fun <T> PagedList(
     itemSpacing: Dp = 8.dp,
     /** A row that needs its place in the list (a connected group's first and last round off). */
     rowContent: (@Composable (item: T, index: Int, count: Int) -> Unit)? = null,
+    /** The list's scroll state, for a caller that needs to know what's showing (Browse media, #465). */
+    listState: LazyListState? = null,
     itemContent: @Composable (T) -> Unit = {},
 ) {
     val state by source.state.collectAsStateWithLifecycle()
@@ -214,10 +219,19 @@ fun <T> PagedList(
             }
         }
         else -> RefreshBox(refreshing, onRefresh = ::refresh, modifier = modifier.fillMaxSize()) {
-            val listState = rememberLazyListState()
+            val listState = listState ?: rememberLazyListState()
             LaunchedEffect(listState, scrollTop) { scrollTop?.drop(1)?.collect { listState.animateScrollToItem(0) } }
             LoadMoreNearEnd(listState, fromEnd = 4, page = state.items.size to state.after, onLoadMore = source::loadMore)
             val items = remember(state.items) { state.items.distinctBy(itemKey) }
+            val latestItems by androidx.compose.runtime.rememberUpdatedState(items)
+            LaunchedEffect(source, listState) {
+                source.browsedTo.collect { key ->
+                    if (key == null) return@collect
+                    source.browsedTo.value = null
+                    val i = latestItems.indexOfFirst { itemKey(it) == key }
+                    if (i >= 0) listState.scrollToItem(i)
+                }
+            }
             LazyColumn(
                 Modifier.fillMaxSize().then(listModifier),
                 state = listState,

@@ -1861,7 +1861,7 @@ private fun showSwipeSettings() {
             @Composable
             fun SwipeRow(label: String, key: String, value: SwipeAction, forPosts: Boolean) {
                 val options = SwipeAction.entries.filter {
-                    if (forPosts) it != SwipeAction.COLLAPSE
+                    if (forPosts) it != SwipeAction.COLLAPSE && it != SwipeAction.TRANSLATE
                     else it != SwipeAction.HIDE && it != SwipeAction.DISMISS && it != SwipeAction.HIDE_SUB
                 }
                 var open by remember { mutableStateOf(false) }

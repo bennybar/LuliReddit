@@ -432,7 +432,7 @@ fun PostCard(listed: Post, modifier: Modifier = Modifier, swipeOverride: Pair<Sw
         // Only Home / For You can dismiss; elsewhere this side does nothing.
         SwipeAction.DISMISS -> if (dismissible) SwipeSpec(action.icon, cs.secondary) { dismissPost(post) } else null
         SwipeAction.HIDE_SUB -> if (frontpage) SwipeSpec(action.icon, cs.tertiary) { hideSubFromHome(post) } else null
-        SwipeAction.COLLAPSE, SwipeAction.NONE -> null
+        SwipeAction.COLLAPSE, SwipeAction.TRANSLATE, SwipeAction.NONE -> null
     }
     // A screen can replace the swipe actions (Saved: both sides unsave).
     val startSpec = swipeOverride?.first ?: remember(settings.swipePostStart, actions, votes, cs, dismissible, frontpage) { swipe(settings.swipePostStart) }

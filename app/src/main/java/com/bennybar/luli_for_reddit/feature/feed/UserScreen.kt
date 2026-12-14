@@ -1,5 +1,7 @@
 package com.bennybar.luli_for_reddit.feature.feed
 
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.material.icons.outlined.VideoLibrary
 import androidx.compose.material.icons.outlined.Palette
 import com.bennybar.luli_for_reddit.ui.pickUserColor
 import androidx.compose.foundation.layout.RowScope
@@ -147,6 +149,7 @@ fun UserScreen(username: String) {
     val me = currentSessionUsername()
     val isSelf = me.isNotEmpty() && me.equals(username, ignoreCase = true)
     val settings by app.settings.state.collectAsStateWithLifecycle()
+    val posts = remember { ProfilePosts() }
     // Expandable, Medium or Tall: the community page's header, the banner under the status
     // bar and the bar's buttons over it (#293); Folded and the Full bar keep the plain bar.
     val bannerHeader = settings.topBarMode == TopBarMode.EXPANDABLE && settings.headerHeight != HeaderHeight.FOLDED
@@ -167,6 +170,10 @@ fun UserScreen(username: String) {
                 showBarMenu(
                     listOf(
                         MenuAction(Icons.Rounded.MailOutline, "Send message") { nav.push(Route.ComposeMessage(to = username)) },
+                        // Their media posts, paged through as a feed's (#465).
+                        MenuAction(Icons.Outlined.VideoLibrary, "Browse media") {
+                            posts.source?.let { openPagedMediaBrowser(nav, "u_$username", it, posts.listState) }
+                        },
                         MenuAction(Icons.Outlined.Share, "Share", onClick = share),
                         // #406
                         MenuAction(Icons.Outlined.Palette, "Colour user") { scope.launch { pickUserColor(username) } },
@@ -189,6 +196,7 @@ fun UserScreen(username: String) {
                     leading = { IconButton(onClick = { nav.pop() }) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back") } },
                     actions = actions,
                 ),
+                posts = posts,
             )
         }
         return
@@ -197,7 +205,7 @@ fun UserScreen(username: String) {
         topBar = { BloomTopBar("u/$username", actions = actions) },
         containerColor = MaterialTheme.colorScheme.surface,
     ) { padding ->
-        UserProfileBody(username, Modifier.fillMaxSize().padding(top = padding.calculateTopPadding()))
+        UserProfileBody(username, Modifier.fillMaxSize().padding(top = padding.calculateTopPadding()), posts = posts)
     }
 }
 
@@ -218,6 +226,8 @@ fun UserProfileBody(
     // The community page's header (#293): the banner under the status bar, this bar's
     // buttons over it. Null: the plain header under the screen's own bar.
     bannerBar: BannerBar? = null,
+    // The Posts tab's list, for the bar's Browse media (#465).
+    posts: ProfilePosts? = null,
 ) {
     val scope = rememberCoroutineScope()
     val vm = viewModel(key = "user_$username") { UserAboutViewModel(username) }
@@ -362,7 +372,8 @@ fun UserProfileBody(
                     rememberPagedSource("u_${username}_posts_$sortKey${if (hideNsfw) "_sfw" else ""}") { a ->
                         repo.getUserPosts(username, after = a, sort = sort, time = sortTime)
                             .let { if (hideNsfw) it.copy(items = it.items.filter { p -> !p.over18 }) else it }
-                    },
+                    }.also { posts?.source = it },
+                    listState = posts?.let { p -> remember(sortKey, hideNsfw) { LazyListState().also { p.listState = it } } },
                     itemKey = Post::id,
                     listModifier = listModifier,
                     scrollTop = toTop,
@@ -603,4 +614,10 @@ private fun StableTabRow(tabs: List<String>, selected: Int, modifier: Modifier =
             }
         }
     }
+}
+
+/** The profile's Posts list, handed from its tab up to the bar's Browse media (#465). */
+class ProfilePosts {
+    var source: PagedSource<Post>? = null
+    var listState = LazyListState()
 }

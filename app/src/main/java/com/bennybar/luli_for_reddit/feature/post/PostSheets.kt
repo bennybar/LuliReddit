@@ -1,5 +1,7 @@
 package com.bennybar.luli_for_reddit.feature.post
 
+import androidx.compose.material.icons.outlined.BookmarkBorder
+import androidx.compose.material.icons.rounded.Bookmark
 import com.bennybar.luli_for_reddit.model.PostType
 import androidx.compose.material.icons.outlined.Download
 import androidx.compose.ui.text.style.TextOverflow
@@ -614,6 +616,14 @@ private fun PostActionsSheet(post: Post, onComment: (() -> Unit)?, onSort: (susp
                         else -> "image"
                     }
                     act(Icons.Outlined.Download, "Download $what") { com.bennybar.luli_for_reddit.feature.media.downloadPostMedia(post) }
+                }
+                // Reddit's Save here too (#467): on a post's page the row's bookmark could be pushed
+                // off the edge, and Reddit's own menu has it.
+                if (!anonymousSession()) {
+                    val saved = app.postOverrides.effective(post).saved
+                    act(if (saved) Icons.Rounded.Bookmark else Icons.Outlined.BookmarkBorder, if (saved) "Unsave" else "Save") {
+                        com.bennybar.luli_for_reddit.feature.feed.PostActions(post, app.navigator).toggleSave()
+                    }
                 }
                 act(
                     if (savedOffline) Icons.Rounded.OfflinePin else Icons.Outlined.DownloadForOffline,

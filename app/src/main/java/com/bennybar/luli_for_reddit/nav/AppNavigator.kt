@@ -1,5 +1,6 @@
 package com.bennybar.luli_for_reddit.nav
 
+import androidx.navigation.NavController
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.Lifecycle
@@ -69,14 +70,19 @@ class AppNavigator(
         val entry = controller.currentBackStackEntry
         if (browsing != null && entry != null && entry.id != opener) {
             val reopen = browsing.copy(startId = viewers.browsingPostId ?: browsing.startId)
+            // As soon as Back leaves it for the page Browse media was on, and already shown:
+            // reopened once the page's exit had run, then fading in, the feed flashed in
+            // between (#465). Not when the page is replaced (the side bar) or the activity
+            // is recreated.
+            val back = NavController.OnDestinationChangedListener { c, _, _ ->
+                if (c.currentBackStackEntry?.id == opener && !viewers.isOpen) viewers.open(reopen, visible = true)
+            }
+            controller.addOnDestinationChangedListener(back)
             entry.lifecycle.addObserver(object : LifecycleEventObserver {
                 override fun onStateChanged(source: LifecycleOwner, event: Lifecycle.Event) {
-                    // Destroyed once it's popped and its exit has run. Only when that leaves the page
-                    // Browse media was on: not when the page is replaced (the side bar) or the
-                    // activity is recreated.
                     if (event != Lifecycle.Event.ON_DESTROY) return
                     source.lifecycle.removeObserver(this)
-                    if (controller.currentBackStackEntry?.id == opener) viewers.open(reopen)
+                    controller.removeOnDestinationChangedListener(back)
                 }
             })
         }

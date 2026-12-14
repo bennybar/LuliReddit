@@ -55,6 +55,18 @@ class Release(val version: String, val date: String, val highlights: List<String
  */
 val CHANGELOG = listOf(
     Release(
+        "2.0.177", "Dec 14, 2026",
+        listOf(
+            "Browse media: a pause button, and the speed and sound buttons moved next to the seek bar, so Share and ⋯ no longer go off the screen on videos (#465)",
+            "Browse media on profiles: in a user's ⋯ menu (#465)",
+            "Browse media can be your floating button, on Home and in communities: Settings › Navigation › Floating button (#465)",
+            "Back from a community, profile or comments opened from Browse media goes straight to it, without the feed flashing first (#465)",
+            "A post's page always shows its Save button: with Translate there too, it could be pushed off the edge, and now Share makes room instead. Save is in the post's ⋯ menu too (#467)",
+            "Translate can be a comment swipe action: Settings › Posts & comments › Swipe actions (#466)",
+            "Usernames on comments and on a post's page press as a pill (#463), and the ⋯ panel's shadow no longer blinks as it bounces open (#461)",
+        ),
+    ),
+    Release(
         "2.0.176", "Dec 13, 2026",
         listOf(
             "A community's description card no longer jumps when you change the sort: 2.0.175's fix missed the moment the posts load (#460)",

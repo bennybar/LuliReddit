@@ -1425,7 +1425,7 @@ private fun PostHeader(post: Post, fresh: Boolean, translate: (@Composable (Dp) 
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
                 nameThen(userName(p.author), " · ${timeAgo(p.createdUtc)}", userColor(p.author)),
-                Modifier.clickable { nav.openUser(p.author) },
+                Modifier.clip(CircleShape).clickable { nav.openUser(p.author) },
                 inlineContent = namePillContent(userName(p.author), userColor(p.author), 12.sp) { nav.openUser(p.author) },
                 fontSize = 12.sp,
                 color = cs.onSurfaceVariant,
@@ -1505,6 +1505,36 @@ private fun PostHeader(post: Post, fresh: Boolean, translate: (@Composable (Dp) 
             ToggleIcon(saved, { toggleSave() }, Icons.Rounded.Bookmark, Icons.Rounded.BookmarkBorder, "Save")
         }
         HorizontalDivider(Modifier.padding(vertical = 12.dp))
+    }
+}
+
+/**
+ * A row of [leading] children from the start and the rest from the end, vertically centred.
+ * When they don't all fit, child [droppable] is left out rather than pushing the last ones
+ * off the edge (#467).
+ */
+@Composable
+private fun ActionRow(modifier: Modifier, leading: Int, droppable: Int, content: @Composable () -> Unit) {
+    androidx.compose.ui.layout.Layout(content, modifier) { measurables, constraints ->
+        val loose = constraints.copy(minWidth = 0, minHeight = 0)
+        val placeables = measurables.map { it.measure(loose) }
+        val width = constraints.maxWidth
+        val shown = if (placeables.sumOf { it.width } > width && droppable < placeables.size) placeables.indices - droppable else placeables.indices.toList()
+        val height = shown.maxOfOrNull { placeables[it].height } ?: 0
+        layout(width, height) {
+            var x = 0
+            for (i in shown.filter { it < leading }) {
+                val pl = placeables[i]
+                pl.place(x, (height - pl.height) / 2)
+                x += pl.width
+            }
+            var end = width
+            for (i in shown.filter { it >= leading }.reversed()) {
+                val pl = placeables[i]
+                end -= pl.width
+                pl.place(end, (height - pl.height) / 2)
+            }
+        }
     }
 }
 
@@ -1596,7 +1626,7 @@ private fun CalmPostHeader(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
                         nameThen(userName(p.author), " · ${timeAgo(p.createdUtc)}", userColor(p.author)),
-                        Modifier.clickable { nav.openUser(p.author) },
+                        Modifier.clip(CircleShape).clickable { nav.openUser(p.author) },
                         inlineContent = namePillContent(userName(p.author), userColor(p.author), 12.5.sp) { nav.openUser(p.author) },
                         fontSize = 12.5.sp,
                         color = cs.onSurfaceVariant,
@@ -1694,18 +1724,20 @@ private fun CalmPostHeader(
         PostMedia(p, nav, radius = 22.dp)
         PollOptions(p)
         PostBody(p)
-        Row(Modifier.padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+        // Share is the first to go when the row runs out of room (Translate showing, a narrow
+        // phone, big text): it's in the ⋯ menu too, and Save, pushed off the edge, wasn't (#467).
+        ActionRow(Modifier.padding(top = 12.dp), leading = 2, droppable = if (translate != null) 3 else 2) {
             CalmVoteGroup(score, likes, onUp = { vote(1) }, onDown = { vote(-1) }, height = 40.dp, iconSize = 19.dp, hPad = 14.dp)
-            Spacer(Modifier.width(8.dp))
-            if (vm != null) {
-                // The comments' sort joined to their count (#402): it was in the bar.
-                CommentSortMenu(vm) { open ->
-                    CalmCountGroup(Icons.Outlined.Chat, compactNumber(numComments), Icons.AutoMirrored.Rounded.Sort, "Sort comments", open, height = 40.dp, iconSize = 18.dp, hPad = 14.dp)
+            Box(Modifier.padding(start = 8.dp)) {
+                if (vm != null) {
+                    // The comments' sort joined to their count (#402): it was in the bar.
+                    CommentSortMenu(vm) { open ->
+                        CalmCountGroup(Icons.Outlined.Chat, compactNumber(numComments), Icons.AutoMirrored.Rounded.Sort, "Sort comments", open, height = 40.dp, iconSize = 18.dp, hPad = 14.dp)
+                    }
+                } else {
+                    CalmPill(Icons.Outlined.Chat, compactNumber(numComments), onClick = null, height = 40.dp, iconSize = 18.dp, hPad = 14.dp)
                 }
-            } else {
-                CalmPill(Icons.Outlined.Chat, compactNumber(numComments), onClick = null, height = 40.dp, iconSize = 18.dp, hPad = 14.dp)
             }
-            Spacer(Modifier.weight(1f))
             translate?.invoke(20.dp)
             CalmGhost(Icons.Rounded.Share, "Share", cs.onSurfaceVariant, {
                 app.forYou.learner.share(p)
@@ -1943,6 +1975,7 @@ private fun CommentTile(
         SwipeAction.SAVE -> SwipeSpec(a.icon, cs.primary) { actions.toggleSave(comment) }
         SwipeAction.REPLY -> SwipeSpec(a.icon, cs.tertiary) { actions.reply(comment) }
         SwipeAction.COLLAPSE -> SwipeSpec(a.icon, cs.secondary) { toggle() }
+        SwipeAction.TRANSLATE -> SwipeSpec(a.icon, cs.secondary) { actions.translate(comment) }
         SwipeAction.HIDE, SwipeAction.DISMISS, SwipeAction.HIDE_SUB, SwipeAction.NONE -> null
     }
 
@@ -1998,6 +2031,8 @@ private fun CommentTile(
                     Row(
                         Modifier
                             .then(if (comment.authorFlair == null || !settings.userFlairsComments) Modifier.weight(1f, fill = false) else Modifier)
+                            // A pill while pressed, not a rectangle (#463).
+                            .clip(CircleShape)
                             .clickable(enabled = comment.author != "[deleted]") { nav.openUser(comment.author) },
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
@@ -2543,6 +2578,7 @@ private fun CalmCommentRow(
         SwipeAction.SAVE -> SwipeSpec(a.icon, cs.primary) { actions.toggleSave(comment) }
         SwipeAction.REPLY -> SwipeSpec(a.icon, cs.tertiary) { actions.reply(comment) }
         SwipeAction.COLLAPSE -> SwipeSpec(a.icon, cs.secondary) { toggle() }
+        SwipeAction.TRANSLATE -> SwipeSpec(a.icon, cs.secondary) { actions.translate(comment) }
         SwipeAction.HIDE, SwipeAction.DISMISS, SwipeAction.HIDE_SUB, SwipeAction.NONE -> null
     }
 
@@ -2602,6 +2638,8 @@ private fun CalmCommentRow(
                     Row(
                         Modifier
                             .then(if (comment.authorFlair == null || !settings.userFlairsComments) Modifier.weight(1f, fill = false) else Modifier)
+                            // A pill while pressed, not a rectangle (#463).
+                            .clip(CircleShape)
                             .clickable(enabled = comment.author != "[deleted]") { nav.openUser(comment.author) },
                         verticalAlignment = Alignment.CenterVertically,
                     ) {

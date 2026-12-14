@@ -84,8 +84,9 @@ class ViewerStack(restored: List<MediaViewer> = emptyList()) {
     /** The post Browse media is on, set as its page settles: Back to it reopens there (r/IlayFR). */
     var browsingPostId: String? = null
 
-    fun open(viewer: MediaViewer) {
-        entries += Entry(viewer, nextId++, visible = false)
+    /** Fades in, or with [visible] is there at once. */
+    fun open(viewer: MediaViewer, visible: Boolean = false) {
+        entries += Entry(viewer, nextId++, visible)
     }
 
     /** Fades out the top viewer; false when none is open. */

@@ -291,6 +291,10 @@ fun showTopPanel(panel: @Composable (close: (then: () -> Unit) -> Unit) -> Unit)
             { if (targetState) spring(dampingRatio = 0.62f, stiffness = 420f) else tween(220, easing = PanelEasing) },
             label = "grow",
         ) { if (it) 1f else 0f }
+        // Once it has grown to full size it stays unclipped while the spring settles: clipping
+        // each time the bounce dipped under full size made its shadow blink (#461).
+        var grown by remember { mutableStateOf(false) }
+        LaunchedEffect(Unit) { snapshotFlow { grow >= 1f }.first { it }; grown = true }
         val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
         val density = LocalDensity.current
         val buttonPx = with(density) { 40.dp.toPx() }
@@ -319,8 +323,9 @@ fun showTopPanel(panel: @Composable (close: (then: () -> Unit) -> Unit) -> Unit)
                         // Fully shown a quarter of the way in, so it reads as the button growing.
                         alpha = (p * 4f).coerceIn(0f, 1f)
                         // At rest, unclipped: the panel's shadow sits outside it.
-                        clip = p < 1f
-                        if (p < 1f) {
+                        val shrinking = !grown || !visible.targetState || back > 0f
+                        clip = p < 1f && shrinking
+                        if (clip) {
                             shape = object : Shape {
                                 override fun createOutline(size: Size, layoutDirection: LayoutDirection, density: Density): Outline {
                                     val w = buttonPx + (size.width - buttonPx) * p

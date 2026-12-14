@@ -1,5 +1,6 @@
 package com.bennybar.luli_for_reddit.feature.feed
 
+import androidx.compose.material.icons.rounded.Pause
 import kotlinx.coroutines.flow.MutableStateFlow
 import com.bennybar.luli_for_reddit.feature.media.videoTime
 import com.bennybar.luli_for_reddit.feature.media.Scrubber
@@ -197,6 +198,11 @@ private fun rememberBrowseFeed(feedKey: String): BrowseFeed {
         val s by vm.state.collectAsStateWithLifecycle()
         return BrowseFeed(s.posts, !s.loading, !s.postsAfter.isNullOrEmpty(), s.loadingMore, vm.browsedTo, vm::loadMorePosts)
     }
+    if (feedKey.startsWith(PagedBrowse.PREFIX)) {
+        val source = remember { PagedBrowse.sources[feedKey]?.get() } ?: return remember { BrowseFeed(emptyList(), true, false, false, MutableStateFlow(null)) {} }
+        val s by source.state.collectAsStateWithLifecycle()
+        return BrowseFeed(s.items, !s.loading, s.hasMore, s.loadingMore, source.browsedTo, source::loadMore)
+    }
     val controller = rememberFeedController(feedKey)
     val ui by controller.ui.collectAsStateWithLifecycle()
     val state = (ui as? FeedUi.Data)?.state
@@ -210,6 +216,20 @@ private fun rememberBrowseFeed(feedKey: String): BrowseFeed {
 internal object SearchBrowse {
     const val KEY = "search::"
     var vm: java.lang.ref.WeakReference<SearchViewModel>? = null
+}
+
+/** Browse media over a profile's posts (#465): a [PagedSource] list, as search's results are. */
+internal object PagedBrowse {
+    const val PREFIX = "paged::"
+    val sources = HashMap<String, java.lang.ref.WeakReference<PagedSource<Post>>>()
+}
+
+/** Opens Browse media on [source]'s posts, at the first one showing in [listState]. */
+internal fun openPagedMediaBrowser(nav: AppNavigator, key: String, source: PagedSource<Post>, listState: LazyListState) {
+    val feedKey = PagedBrowse.PREFIX + key
+    PagedBrowse.sources[feedKey] = java.lang.ref.WeakReference(source)
+    val top = listState.layoutInfo.visibleItemsInfo.firstOrNull { it.key != "__footer" && it.offset + it.size > 0 }?.key as? String
+    nav.viewers.open(MediaViewer.Feed(feedKey, top))
 }
 
 /** Opens Browse media on [vm]'s post results, at the post at the top of [listState]. */
@@ -247,6 +267,9 @@ private class BrowserVideo(context: Context, muted: Boolean) {
     var failed by mutableStateOf(false)
     var ended by mutableStateOf(false) // stopped at the end (Loop videos off, #156)
     var playing by mutableStateOf(false)
+    /** Paused by the user (#465): coming back to the app leaves it paused. */
+    var paused by mutableStateOf(false)
+        private set
     var muted by mutableStateOf(muted)
         private set
     /** Playback speed (#260): each clip starts at 1×. */
@@ -282,8 +305,18 @@ private class BrowserVideo(context: Context, muted: Boolean) {
 
     /** From the start again, after it stopped at the end. */
     fun replay() {
+        paused = false
         player.seekTo(0)
         player.play()
+    }
+
+    fun togglePause() {
+        when {
+            ended -> replay()
+            paused -> player.play()
+            else -> player.pause()
+        }
+        paused = !ended && !paused
     }
 
     fun changeSpeed(s: Float) {
@@ -311,6 +344,7 @@ private class BrowserVideo(context: Context, muted: Boolean) {
         firstFrame = false
         failed = false
         ended = false
+        paused = false
         aspect = 0f
         changeSpeed(1f)
         // Settings › Loop videos (#156); a GIF always loops.
@@ -370,7 +404,7 @@ internal fun FeedMediaBrowser(route: MediaViewer.Feed) {
         onDispose { view.keepScreenOn = false }
     }
     LifecycleEventEffect(Lifecycle.Event.ON_PAUSE) { video.player.pause() }
-    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { if (video.owner != null) video.player.play() }
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { if (video.owner != null && !video.paused) video.player.play() }
 
     var overlay by remember { mutableStateOf(true) }
     var zoomed by remember { mutableStateOf(false) }
@@ -620,20 +654,38 @@ private fun BrowserSeekBar(video: BrowserVideo) {
             delay(200)
         }
     }
-    if (duration <= 0L) return
-    Row(Modifier.padding(end = 8.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(videoTime(position), color = Color.White, fontSize = 12.sp)
-        Scrubber(
-            position = position,
-            duration = duration,
-            buffered = buffered,
-            onSeek = { ms ->
-                video.player.seekTo(ms)
-                position = ms
-            },
-            modifier = Modifier.weight(1f).padding(horizontal = 10.dp),
-        )
-        Text(videoTime(duration), color = Color.White, fontSize = 12.sp)
+    // The clip's own controls sit on this row (#465): on the actions' row they pushed
+    // Share and ⋯ off the screen.
+    val iconColors = IconButtonDefaults.iconButtonColors(contentColor = Color.White)
+    Row(Modifier.padding(bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        val pausedNow = video.paused || video.ended
+        IconButton(onClick = video::togglePause, shapes = IconButtonDefaults.shapes(), colors = iconColors) {
+            Icon(if (pausedNow) Icons.Rounded.PlayArrow else Icons.Rounded.Pause, if (pausedNow) "Play" else "Pause")
+        }
+        if (duration > 0L) {
+            Text(videoTime(position), color = Color.White, fontSize = 12.sp)
+            Scrubber(
+                position = position,
+                duration = duration,
+                buffered = buffered,
+                onSeek = { ms ->
+                    video.player.seekTo(ms)
+                    position = ms
+                },
+                modifier = Modifier.weight(1f).padding(horizontal = 10.dp),
+            )
+            Text(videoTime(duration), color = Color.White, fontSize = 12.sp)
+            Spacer(Modifier.width(8.dp))
+        } else {
+            Spacer(Modifier.weight(1f))
+        }
+        SpeedButton(video.speed, onPick = video::changeSpeed)
+        IconButton(onClick = video::toggleMute, shapes = IconButtonDefaults.shapes(), colors = iconColors) {
+            Icon(
+                if (video.muted) Icons.AutoMirrored.Rounded.VolumeOff else Icons.AutoMirrored.Rounded.VolumeUp,
+                if (video.muted) "Unmute" else "Mute",
+            )
+        }
     }
 }
 
@@ -707,15 +759,6 @@ private fun PostOverlay(p: Post, video: BrowserVideo?, modifier: Modifier) {
                 Text(compactNumber(numComments), color = white)
             }
             Spacer(Modifier.weight(1f))
-            if (video != null) {
-                SpeedButton(video.speed, onPick = video::changeSpeed)
-                IconButton(onClick = video::toggleMute, shapes = IconButtonDefaults.shapes(), colors = iconColors) {
-                    Icon(
-                        if (video.muted) Icons.AutoMirrored.Rounded.VolumeOff else Icons.AutoMirrored.Rounded.VolumeUp,
-                        if (video.muted) "Unmute" else "Mute",
-                    )
-                }
-            }
             IconButton(onClick = actions::toggleSave, shapes = IconButtonDefaults.shapes(), colors = iconColors) {
                 Icon(if (saved) Icons.Rounded.Bookmark else Icons.Rounded.BookmarkBorder, if (saved) "Unsave" else "Save")
             }

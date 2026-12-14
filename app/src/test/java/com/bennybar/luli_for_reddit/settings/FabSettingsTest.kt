@@ -7,8 +7,8 @@ import org.junit.Test
 class FabSettingsTest {
     @Test
     fun `existing Home button indices are unchanged`() {
-        // Hide read posts (#99) went on the end, so stored indexes keep their meaning.
-        assertEquals(listOf("OFF", "NEW_POST", "SEARCH", "SCROLL_TOP", "REFRESH", "HIDE_READ"), HomeFab.entries.map { it.name })
+        // Hide read posts (#99) and Browse media (#465) went on the end, so stored indexes keep their meaning.
+        assertEquals(listOf("OFF", "NEW_POST", "SEARCH", "SCROLL_TOP", "REFRESH", "HIDE_READ", "BROWSE_MEDIA"), HomeFab.entries.map { it.name })
         assertEquals(listOf("NEW_COMMENT", "SCROLL_TOP", "OFF"), ThreadFab.entries.map { it.name })
     }
 

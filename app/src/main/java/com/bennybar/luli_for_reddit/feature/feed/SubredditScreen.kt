@@ -265,6 +265,7 @@ fun SubredditScreen(name: String) {
                 onTop = { scope.launch { listState.animateScrollToItem(0) } },
                 onRefresh = { refreshRequests++ },
                 onHideRead = { hideReadRequests++ },
+                onBrowseMedia = { openMediaBrowser(nav, name, listState) },
             )
         },
         containerColor = MaterialTheme.colorScheme.surface,

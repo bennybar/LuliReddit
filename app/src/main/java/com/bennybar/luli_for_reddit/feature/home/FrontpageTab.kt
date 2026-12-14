@@ -282,6 +282,7 @@ internal fun FrontpageTab(selected: Boolean) {
             onTop = { scope.launch { listState.animateScrollToItem(0) } },
             onRefresh = { refreshRequests++ },
             onHideRead = { hideReadRequests++ },
+            onBrowseMedia = { openMediaBrowser(nav, feedKey, listState) },
             modifier = Modifier
                 .align(Alignment.BottomEnd)
                 .navigationBarsPadding()

@@ -53,6 +53,7 @@ fun FrontpageScreen() {
                 onTop = { scope.launch { listState.animateScrollToItem(0) } },
                 onRefresh = { refreshRequests++ },
                 onHideRead = { hideReadRequests++ },
+                onBrowseMedia = { openMediaBrowser(nav, "", listState) },
             )
         },
         containerColor = MaterialTheme.colorScheme.surface,

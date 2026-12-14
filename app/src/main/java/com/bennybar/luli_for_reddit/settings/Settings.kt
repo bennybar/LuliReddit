@@ -1,5 +1,6 @@
 package com.bennybar.luli_for_reddit.settings
 
+import androidx.compose.material.icons.rounded.Translate
 import com.bennybar.luli_for_reddit.ui.SearchIcon
 import com.bennybar.luli_for_reddit.feature.post.SummaryPrompt
 import androidx.compose.material.icons.Icons
@@ -164,6 +165,7 @@ enum class HomeFab(val label: String) {
     SCROLL_TOP("Scroll to top"),
     REFRESH("Refresh"),
     HIDE_READ("Hide read posts"), // takes the posts you've read off the list on screen (#99)
+    BROWSE_MEDIA("Browse media"), // one tap into Browse media (#465)
 }
 
 /** The floating button in a thread (#90). Persisted by index (`threadFab`), so new ones go at the end. */
@@ -212,7 +214,8 @@ enum class SwipeAction(val key: String, val label: String, val icon: ImageVector
     HIDE("hide", "Hide", Icons.Rounded.VisibilityOff), // posts only
     DISMISS("dismiss", "Dismiss (Home / For You)", Icons.Rounded.Close), // posts only; local, 24h
     HIDE_SUB("hideSub", "Hide subreddit 7 days (front page)", Icons.Rounded.DoNotDisturbOn), // posts only; local
-    COLLAPSE("collapse", "Collapse", Icons.Rounded.UnfoldLess); // comments only
+    COLLAPSE("collapse", "Collapse", Icons.Rounded.UnfoldLess), // comments only
+    TRANSLATE("translate", "Translate", Icons.Rounded.Translate); // comments only (#466): Translate / Show original
 
     companion object {
         fun parse(key: String?, fallback: SwipeAction) = entries.firstOrNull { it.key == key } ?: fallback
