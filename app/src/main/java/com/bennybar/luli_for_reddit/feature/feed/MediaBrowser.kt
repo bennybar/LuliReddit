@@ -1,5 +1,10 @@
 package com.bennybar.luli_for_reddit.feature.feed
 
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.FilterList
+import com.bennybar.luli_for_reddit.settings.BrowseMediaKind
 import androidx.compose.material.icons.rounded.Pause
 import kotlinx.coroutines.flow.MutableStateFlow
 import com.bennybar.luli_for_reddit.feature.media.videoTime
@@ -143,9 +148,16 @@ fun isBrowsableMedia(p: Post): Boolean = when (p.type) {
  * feed as listed). With none below it yet, the page after the last one (the
  * loading page), which then pages more in.
  */
-fun mediaStartIndex(shown: List<Post>, topId: String?): Int {
+fun mediaStartIndex(shown: List<Post>, topId: String?, kind: BrowseMediaKind = BrowseMediaKind.ALL): Int {
     val top = shown.indexOfFirst { it.id == topId }.coerceAtLeast(0)
-    return shown.subList(0, top).count(::isBrowsableMedia)
+    return shown.subList(0, top).count { isBrowsableMedia(it, kind) }
+}
+
+/** A post Browse media shows with [kind] picked (#468): a gallery is images, a GIF goes with videos. */
+fun isBrowsableMedia(p: Post, kind: BrowseMediaKind): Boolean = isBrowsableMedia(p) && when (kind) {
+    BrowseMediaKind.ALL -> true
+    BrowseMediaKind.IMAGES -> p.type == PostType.IMAGE || p.type == PostType.GALLERY
+    BrowseMediaKind.VIDEOS -> p.type == PostType.VIDEO || p.type == PostType.GIF
 }
 
 /**
@@ -333,11 +345,11 @@ private class BrowserVideo(context: Context, muted: Boolean) {
     /** Plays [p]'s clip until cancelled (its page is no longer the settled one), then frees the decoder. */
     suspend fun play(p: Post) {
         // RedGifs: its HD file with sound, as the full-screen viewer plays it
-        // (Reddit's own mp4 copy is silent); a GIF plays Reddit's mp4 of it.
+        // (Reddit's own mp4 copy is silent); a GIF plays Reddit's mp4 of it. RedGifs
+        // first, whatever else Reddit sends with the post, as the feed does (#469).
         val url = when {
+            Redgifs.id(p.url) != null -> Redgifs.resolve(p.url) ?: p.gifMp4Url ?: postVideoUrl(p)
             p.type == PostType.GIF -> p.gifMp4Url ?: return
-            p.hlsUrl == null && p.fallbackVideoUrl == null && Redgifs.id(p.url) != null ->
-                Redgifs.resolve(p.url) ?: postVideoUrl(p)
             else -> postVideoUrl(p)
         }
         owner = p.id
@@ -386,8 +398,11 @@ internal fun FeedMediaBrowser(route: MediaViewer.Feed) {
     val settings by app.settings.state.collectAsStateWithLifecycle()
     val feed = rememberBrowseFeed(route.feedKey)
     val shown = rememberShownPosts(route.feedKey, feed.posts)
-    val media = remember(shown) { shown.filter(::isBrowsableMedia) }
-    val start = remember { mediaStartIndex(shown, route.startId) }
+    val kind = settings.browseMediaKind
+    val media = remember(shown, kind) { shown.filter { isBrowsableMedia(it, kind) } }
+    val start = remember { mediaStartIndex(shown, route.startId, kind) }
+    // Another kind picked: stay on the post that was showing, or go to the next one of that kind.
+    var keepPost by remember { mutableStateOf<String?>(null) }
     // One page past the last media post: loading more, or the end.
     val pager = rememberPagerState(initialPage = start) { media.size + 1 }
     // Screen width, the feed's decode size: the card's image is then already
@@ -426,6 +441,12 @@ internal fun FeedMediaBrowser(route: MediaViewer.Feed) {
     val startPost = remember { media.getOrNull(start)?.id }
     DisposableEffect(feed.browsedTo) {
         onDispose { lastViewed.value?.takeIf { it != startPost }?.let { feed.browsedTo.value = it } }
+    }
+
+    LaunchedEffect(kind) {
+        val id = keepPost ?: return@LaunchedEffect
+        keepPost = null
+        pager.scrollToPage(mediaStartIndex(shown, id, kind))
     }
 
     val paging = remember { MediaPaging() }
@@ -525,7 +546,27 @@ internal fun FeedMediaBrowser(route: MediaViewer.Feed) {
         val current = media.getOrNull(pager.currentPage)
         val overlayAlpha by animateFloatAsState(if (overlay && pull == 0f) 1f else 0f, tween(150), label = "browserOverlay")
         if (overlayAlpha > 0.01f) {
-            ViewerControls(title = null, sourceUrl = null, modifier = Modifier.alpha(overlayAlpha))
+            ViewerControls(title = null, sourceUrl = null, modifier = Modifier.alpha(overlayAlpha)) {
+                // All media, only images or only videos & GIFs (#468); kept for next time.
+                Box {
+                    var open by remember { mutableStateOf(false) }
+                    com.bennybar.luli_for_reddit.feature.media.RoundBtn(Icons.Rounded.FilterList, "Show: ${kind.label}") { open = true }
+                    DropdownMenu(open, onDismissRequest = { open = false }) {
+                        for (k in BrowseMediaKind.entries) {
+                            DropdownMenuItem(
+                                text = { Text(k.label) },
+                                trailingIcon = if (k == kind) ({ Icon(Icons.Rounded.Check, null, Modifier.size(18.dp)) }) else null,
+                                onClick = {
+                                    open = false
+                                    if (k == kind) return@DropdownMenuItem
+                                    keepPost = current?.id ?: media.lastOrNull()?.id
+                                    app.settings.setBrowseMediaKind(k)
+                                },
+                            )
+                        }
+                    }
+                }
+            }
             if (current != null) {
                 MaterialTheme(colorScheme = rememberColorScheme(settings, dark = true)) {
                     PostOverlay(

@@ -1,5 +1,6 @@
 package com.bennybar.luli_for_reddit.feature.media
 
+import androidx.compose.foundation.layout.RowScope
 import android.app.Activity
 import android.content.ActivityNotFoundException
 import android.content.Context
@@ -204,6 +205,8 @@ internal fun ViewerControls(
     downloadUrl: String? = null,
     downloadIsVideo: Boolean = false,
     enabled: Boolean = true,
+    /** More buttons at the end of the bar (Browse media's kind of media, #468). */
+    actions: @Composable RowScope.() -> Unit = {},
 ) {
     val nav = LocalNavigator.current
     val scope = rememberCoroutineScope()
@@ -251,6 +254,7 @@ internal fun ViewerControls(
             // No "Open in browser" (#416): for a picture it only opened the bare file; the post
             // page has its own. Share is the icon post cards use.
             if (sourceUrl != null) RoundBtn(Icons.Rounded.Share, "Share") { nav.share(sourceUrl) }
+            actions()
         }
     }
 }

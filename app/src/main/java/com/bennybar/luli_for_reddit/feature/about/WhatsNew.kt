@@ -55,6 +55,13 @@ class Release(val version: String, val date: String, val highlights: List<String
  */
 val CHANGELOG = listOf(
     Release(
+        "2.0.178", "Dec 14, 2026",
+        listOf(
+            "Browse media can show only images, or only videos and GIFs: the filter button at its top, kept for next time (#468)",
+            "RedGifs clips in Browse media and the full-screen viewer always play RedGifs' own file, which has the sound, as the feed does (#469)",
+        ),
+    ),
+    Release(
         "2.0.177", "Dec 14, 2026",
         listOf(
             "Browse media: a pause button, and the speed and sound buttons moved next to the seek bar, so Share and ⋯ no longer go off the screen on videos (#465)",

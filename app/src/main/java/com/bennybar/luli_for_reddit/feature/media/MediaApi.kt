@@ -142,7 +142,8 @@ suspend fun openPostVideo(nav: AppNavigator, post: Post, thumb: String? = null) 
     }
     var src = postVideoUrl(post)
     var download = post.fallbackVideoUrl ?: src
-    if (post.hlsUrl == null && post.fallbackVideoUrl == null && Redgifs.id(post.url) != null) {
+    // RedGifs' own file whatever else Reddit sends with the post, as the feed plays it (#469).
+    if (Redgifs.id(post.url) != null) {
         val hd = Redgifs.resolve(post.url)
         if (hd != null) {
             src = hd
