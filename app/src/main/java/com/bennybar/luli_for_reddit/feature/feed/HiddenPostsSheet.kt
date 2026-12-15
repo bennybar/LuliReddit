@@ -78,9 +78,9 @@ suspend fun showHiddenPosts(feedKey: String, posts: List<Post>) {
                 "nsfw" -> HiddenGroup(
                     "NSFW posts", "Settings › Hide NSFW posts", Icons.Outlined.FilterAlt, "Turn off", list.size,
                 ) { app.contentFilters.setHideNsfw(false) }
-                // Unblocking is Reddit's: a sync would only block them here again (#453).
+                // Unblocked on their profile (#472): only here, a sync would block them again (#453).
                 "blocked" -> HiddenGroup(
-                    userName(why.value), "You blocked them. Unblock them in Reddit's settings", Icons.Outlined.Block, null, list.size,
+                    userName(why.value), "You blocked them. Unblock them on their profile", Icons.Outlined.Block, null, list.size,
                 ) {}
                 else -> HiddenGroup(
                     when (why.type) {
@@ -105,7 +105,7 @@ suspend fun showHiddenComments(authors: List<com.bennybar.luli_for_reddit.featur
     if (authors.isEmpty()) return
     val groups = authors.sortedByDescending { it.count }.map { a ->
         if (a.reason == "blocked") HiddenGroup(
-            userName(a.name), "You blocked them. Unblock them in Reddit's settings", Icons.Outlined.Block, null, a.count,
+            userName(a.name), "You blocked them. Unblock them on their profile", Icons.Outlined.Block, null, a.count,
         ) {}
         else HiddenGroup(
             userName(a.name), "You hid their comments, in every thread", Icons.Outlined.VisibilityOff, "Show", a.count,

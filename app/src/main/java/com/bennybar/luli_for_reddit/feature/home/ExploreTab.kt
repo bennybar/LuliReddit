@@ -743,10 +743,11 @@ private fun LazyListScope.communityCarousel(key: String, title: String, subs: Li
                 CommunityCard(
                     subs[i], onOpen, onJoin,
                     Modifier.fillMaxSize().maskClip(RoundedCornerShape(20.dp)),
-                    // The name and Join fade as a card narrows to a peek, where they'd be cut off.
+                    // The name and Join fade only as a card narrows to a peek, where they'd be
+                    // cut off; a mid-size card keeps them (#478).
                     Modifier.graphicsLayer {
                         val info = carouselItemDrawInfo
-                        alpha = if (info.maxSize <= 0f) 1f else ((info.size / info.maxSize - 0.75f) * 4f).coerceIn(0f, 1f)
+                        alpha = if (info.maxSize <= 0f) 1f else ((info.size / info.maxSize - 0.5f) * 6.67f).coerceIn(0f, 1f)
                     },
                 )
             }
@@ -779,7 +780,7 @@ private fun CommunityCard(sub: Subreddit, onOpen: (Subreddit) -> Unit, onJoin: (
             Spacer(Modifier.height(8.dp))
             Column(textModifier, horizontalAlignment = Alignment.CenterHorizontally) {
                 Text(subredditName(sub.namePrefixed), style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text("${compactNumber(sub.subscribers)} members", style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant, maxLines = 1)
+                Text("${compactNumber(sub.subscribers)} members", style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 if (onJoin != null) {
                     Spacer(Modifier.height(10.dp))
                     // M3 Expressive's button shapes: it squares off a little while pressed (#361).

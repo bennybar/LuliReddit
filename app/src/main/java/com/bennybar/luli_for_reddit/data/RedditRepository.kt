@@ -1054,6 +1054,13 @@ class RedditRepository(val client: RedditClient) {
     /** Blocks a user (you stop seeing their posts/comments/messages). */
     suspend fun blockUser(username: String) { client.post("/api/block_user", mapOf("name" to username)) }
 
+    /** Unblocks a user (#472): Reddit takes it as dropping them from your "enemy" list, named by your account. */
+    suspend fun unblockUser(username: String) {
+        // Your own profile has your id with either sign-in (the website's has no /api/v1/me id).
+        val me = client.get("/user/${app.session.username}/about")["data"]["id"].str() ?: error("Couldn't read your account")
+        client.post("/api/unfriend", mapOf("name" to username, "type" to "enemy", "container" to "t2_$me"))
+    }
+
     /** The users you've blocked (#453): their names. */
     suspend fun getBlockedUsers(): List<String> =
         client.get("/prefs/blocked")["data"]["children"].arr()?.mapNotNull { it["name"].str() } ?: emptyList()

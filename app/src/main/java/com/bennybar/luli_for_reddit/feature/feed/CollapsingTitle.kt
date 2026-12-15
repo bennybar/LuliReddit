@@ -57,7 +57,6 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.bennybar.luli_for_reddit.app
 import com.bennybar.luli_for_reddit.settings.HeaderHeight
-import kotlinx.coroutines.flow.filter
 import kotlin.math.roundToInt
 
 /**
@@ -164,7 +163,7 @@ class CollapsingTitle(private val atTop: () -> Boolean) : NestedScrollConnection
  * the header opened out again over a feed still scrolled down (#233).
  */
 @Composable
-fun rememberCollapsingTitle(extra: Dp? = null, atTop: () -> Boolean): CollapsingTitle {
+fun rememberCollapsingTitle(extra: Dp? = null, foldOffTop: Boolean = true, atTop: () -> Boolean): CollapsingTitle {
     val latest by rememberUpdatedState(atTop)
     val state = rememberSaveable(
         saver = Saver<CollapsingTitle, Float>(save = { it.progress }, restore = { p -> CollapsingTitle { latest() }.also { it.progress = p } }),
@@ -174,9 +173,13 @@ fun rememberCollapsingTitle(extra: Dp? = null, atTop: () -> Boolean): Collapsing
     state.extra = room
     state.rangePx = with(LocalDensity.current) { room.toPx() }
     // Brought to the top without a finger (a re-tap, Back, a reload): open with it.
-    LaunchedEffect(state) {
-        snapshotFlow { latest() }.filter { it }.collect {
-            if (state.progress > 0f && !state.held && System.currentTimeMillis() - state.scrolledAt > 400) state.expand()
+    // Taken down the list without a finger (Back from Browse media to the post it was on,
+    // #474): fold, as scrolling there would have; a finger folds it before the list moves.
+    // Not where [atTop] is only a guess (a profile's tabs, each its own list).
+    LaunchedEffect(state, foldOffTop) {
+        snapshotFlow { latest() }.collect { top ->
+            if (top && state.progress > 0f && !state.held && System.currentTimeMillis() - state.scrolledAt > 400) state.expand()
+            if (!top && foldOffTop && state.progress < 1f) state.fold()
         }
     }
     return state

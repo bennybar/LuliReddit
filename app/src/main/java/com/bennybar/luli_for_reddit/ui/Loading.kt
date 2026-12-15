@@ -16,7 +16,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.foundation.layout.offset
 import androidx.compose.material3.LoadingIndicator
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.material3.LoadingIndicatorDefaults
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
@@ -49,7 +51,12 @@ object PullToRefreshActivity {
 /** Pull to refresh with the Expressive loading indicator (on its tonal container). */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-fun RefreshBox(isRefreshing: Boolean, onRefresh: () -> Unit, modifier: Modifier = Modifier, indicatorPadding: Dp = 0.dp, content: @Composable BoxScope.() -> Unit) {
+fun RefreshBox(
+    isRefreshing: Boolean, onRefresh: () -> Unit, modifier: Modifier = Modifier, indicatorPadding: Dp = 0.dp,
+    /** How far up (px, ≤ 0) the bar over the list has slid away: the spinner goes up with it (#473). */
+    indicatorShift: () -> Int = { 0 },
+    content: @Composable BoxScope.() -> Unit,
+) {
     val state = rememberPullToRefreshState()
     // Out (being pulled): the Expandable header leaves the scroll to it (#235).
     LaunchedEffect(state) {
@@ -61,7 +68,7 @@ fun RefreshBox(isRefreshing: Boolean, onRefresh: () -> Unit, modifier: Modifier 
         modifier = modifier,
         state = state,
         indicator = {
-            PullToRefreshDefaults.LoadingIndicator(state = state, isRefreshing = isRefreshing, modifier = Modifier.align(Alignment.TopCenter).padding(top = indicatorPadding))
+            PullToRefreshDefaults.LoadingIndicator(state = state, isRefreshing = isRefreshing, modifier = Modifier.align(Alignment.TopCenter).offset { IntOffset(0, indicatorShift()) }.padding(top = indicatorPadding))
         },
         content = content,
     )

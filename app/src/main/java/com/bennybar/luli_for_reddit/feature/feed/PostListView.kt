@@ -182,6 +182,8 @@ fun PostListView(
     modifier: Modifier = Modifier,
     header: (@Composable () -> Unit)? = null,
     topPadding: Dp = 0.dp, // room for a top bar floating over the list
+    /** How far up (px) that bar has slid away: the refresh spinner follows it (#473). */
+    barShift: () -> Int = { 0 },
     listState: LazyListState = rememberFeedListState(),
     /**
      * Past the chips in the list, a second row of them floats here (#73): where
@@ -379,7 +381,10 @@ fun PostListView(
         when {
             !resumedOnce -> {
                 resumedOnce = true
-                if (!isFrontpage) controller.reloadIfOld()
+                // Home kept in memory under a new screen (Android replaced it without ending
+                // the app, e.g. swiped from recents on some phones): it was loaded long ago,
+                // so it follows "Keep feed for" as a return would (#470). A new feed is loading.
+                if (isFrontpage) controller.refreshIfExpired() else controller.reloadIfOld()
             }
             isFrontpage -> controller.refreshIfExpired()
             // A favorite shown on Home (#311) follows Home's "Refresh feed on open".
@@ -439,6 +444,7 @@ fun PostListView(
             onRefresh = { refresh() },
             modifier = Modifier.fillMaxSize(),
             indicatorPadding = topPadding,
+            indicatorShift = barShift,
         ) {
             val dv = digestView
             if (dv != null) {

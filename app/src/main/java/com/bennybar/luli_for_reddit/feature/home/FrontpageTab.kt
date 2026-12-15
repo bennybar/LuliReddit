@@ -1,5 +1,9 @@
 package com.bennybar.luli_for_reddit.feature.home
 
+import kotlin.math.roundToInt
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.statusBars
+
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -236,6 +240,7 @@ internal fun FrontpageTab(selected: Boolean) {
         }
     }
     // Expandable (#214): the big title that folds into the bar as the feed scrolls.
+    val statusBarPx = WindowInsets.statusBars.getTop(LocalDensity.current)
     val collapsing = rememberCollapsingTitle { listState.firstVisibleItemIndex == 0 && listState.firstVisibleItemScrollOffset == 0 }
     // It folds first, then the folded bar slides away as before (#226): the hiding bar
     // inside it only sees the scroll the feed itself takes.
@@ -246,6 +251,8 @@ internal fun FrontpageTab(selected: Boolean) {
             postsTab = true,
             header = if (expandable) null else titleRow,
             topPadding = with(LocalDensity.current) { bar.height.toDp() },
+            // Up with the bar as it slides away, stopping under the status bar (#473).
+            barShift = { bar.drawnShift.roundToInt().coerceAtLeast(minOf(0, statusBarPx - bar.height)) },
             listState = listState,
             refreshRequests = refreshRequests,
             hideReadRequests = hideReadRequests,

@@ -106,6 +106,10 @@ import com.bennybar.luli_for_reddit.core.compactNumber
 import com.bennybar.luli_for_reddit.core.routeForRedditUrl
 import com.bennybar.luli_for_reddit.core.timeAgo
 import com.bennybar.luli_for_reddit.feature.post.confirmBlockUser
+import com.bennybar.luli_for_reddit.feature.post.unblockUser
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.size
+import androidx.compose.ui.text.style.TextAlign
 import com.bennybar.luli_for_reddit.feature.post.showReportDialog
 import androidx.compose.material.icons.outlined.Flag
 import com.bennybar.luli_for_reddit.model.Comment
@@ -148,6 +152,7 @@ fun UserScreen(username: String) {
     val scope = rememberCoroutineScope()
     val me = currentSessionUsername()
     val isSelf = me.isNotEmpty() && me.equals(username, ignoreCase = true)
+    val blocked = username.lowercase() in app.contentFilters.state.collectAsStateWithLifecycle().value.blocked
     val settings by app.settings.state.collectAsStateWithLifecycle()
     val posts = remember { ProfilePosts() }
     // Expandable, Medium or Tall: the community page's header, the banner under the status
@@ -181,7 +186,9 @@ fun UserScreen(username: String) {
                         MenuAction(Icons.Outlined.Flag, "Report user") {
                             scope.launch { showReportDialog("u/$username") { app.repository.reportUser(username, it) } }
                         },
-                        MenuAction(Icons.Rounded.Block, "Block user") { scope.launch { confirmBlockUser(username) } },
+                        // Unblocked here too (#472): the website was the only way back.
+                        if (blocked) MenuAction(Icons.Rounded.Block, "Unblock user") { scope.launch { unblockUser(username) } }
+                        else MenuAction(Icons.Rounded.Block, "Block user") { scope.launch { confirmBlockUser(username) } },
                     ),
                 )
             }) { Icon(Icons.Rounded.MoreHoriz, "More") }
@@ -234,6 +241,8 @@ fun UserProfileBody(
     val about by vm.about.collectAsStateWithLifecycle()
     val me = currentSessionUsername()
     val isSelf = me.isNotEmpty() && me.equals(username, ignoreCase = true)
+    // Reddit answers a blocked user's lists with "no permission" (#472): say so, with Unblock.
+    val blocked = !isSelf && username.lowercase() in app.contentFilters.state.collectAsStateWithLifecycle().value.blocked
     val repo = app.repository
 
     // Your Saved tab can be turned off: Saved has its own page too (#330).
@@ -292,7 +301,7 @@ fun UserProfileBody(
     val user = (about as? Async.Data)?.value
     // The community page's header (#298: the same one, not a look-alike): it folds first as a
     // list scrolls, the picture and name sliding into the bar, then the rest slides away.
-    val title = rememberCollapsingTitle(extra = userHeaderExtra(user)) { listAtTop && headerOffset == 0f }
+    val title = rememberCollapsingTitle(extra = userHeaderExtra(user), foldOffTop = false) { listAtTop && headerOffset == 0f }
     val listModifier = if (bannerBar == null) Modifier.nestedScroll(collapse) else Modifier.nestedScroll(title).nestedScroll(collapse)
     // The name in the folded bar takes you back up too (#431), as the Profile tab's reselect.
     val tapTop = remember { MutableStateFlow(0) }
@@ -363,6 +372,21 @@ fun UserProfileBody(
                 }
             }
         }
+        if (blocked) {
+            Column(
+                Modifier.weight(1f).fillMaxWidth().padding(24.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center,
+            ) {
+                Icon(Icons.Rounded.Block, null, Modifier.size(40.dp), tint = cs.onSurfaceVariant)
+                Spacer(Modifier.height(12.dp))
+                Text("${userName(username)} is blocked", style = MaterialTheme.typography.titleMedium)
+                Spacer(Modifier.height(4.dp))
+                Text("You don't see their posts and comments.", color = cs.onSurfaceVariant, textAlign = TextAlign.Center)
+                Spacer(Modifier.height(16.dp))
+                Button(onClick = { scope.launch { unblockUser(username) } }) { Text("Unblock") }
+            }
+        } else
         // A drag from the start edge is the side bar's on the Profile tab (#158).
         HorizontalPager(pager, Modifier.weight(1f), beyondViewportPageCount = 0, userScrollEnabled = !com.bennybar.luli_for_reddit.feature.home.LocalEdgeDrag.current.value, key = { tabs[it] }) { page ->
             when (tabs[page]) {

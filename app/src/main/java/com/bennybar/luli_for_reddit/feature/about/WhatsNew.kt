@@ -55,6 +55,19 @@ class Release(val version: String, val date: String, val highlights: List<String
  */
 val CHANGELOG = listOf(
     Release(
+        "2.0.181", "Dec 15, 2026",
+        listOf(
+            "Home loads new posts when Android reopened Ilay's screen without restarting the app, as it does on any return, instead of showing the old ones until you pulled down (#470)",
+            "Unblock a user from their profile: its ⋯ menu, or the Unblock button on a blocked user's page, which now says they're blocked instead of \"You don't have permission\" (#472)",
+            "The refresh spinner moves up with the top bar as it slides away (#473)",
+            "Back from Browse media to a post further down folds the big header, as scrolling there does (#474)",
+            "A user's flair sits closer to their name and the time on post cards (#475)",
+            "Browse media's menus and the post's ⋯ sheet are always black, like the page (#476)",
+            "Side bar items square off a little while pressed, as the app's buttons do (#477)",
+            "Explore's carousels keep the name and Join on mid-size cards; only the narrow one at the edge hides them (#478)",
+        ),
+    ),
+    Release(
         "2.0.180", "Dec 14, 2026",
         listOf(
             "A RedGifs clip your phone can't play in HD plays RedGifs' SD file, with the same sound, in Browse media and the full-screen viewer (#469)",

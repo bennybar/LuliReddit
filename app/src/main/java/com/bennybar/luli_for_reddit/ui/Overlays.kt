@@ -1,7 +1,12 @@
 package com.bennybar.luli_for_reddit.ui
 
+import androidx.compose.material3.ColorScheme
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.key
 import kotlinx.coroutines.CompletableDeferred
 
@@ -20,6 +25,9 @@ object Overlays {
 
     internal val stack = mutableStateListOf<Entry>()
     private var nextId = 0L
+
+    /** The colours sheets and dialogs take while a screen sets them: Browse media's black (#476). */
+    var colorScheme by mutableStateOf<ColorScheme?>(null)
 
     @Suppress("UNCHECKED_CAST")
     suspend fun <T> show(content: @Composable (done: (T?) -> Unit) -> Unit): T? {
@@ -50,12 +58,16 @@ object Overlays {
 
 @Composable
 fun OverlayHost() {
+    val scheme = Overlays.colorScheme
     for (entry in Overlays.stack) {
         key(entry.id) {
-            entry.content { result ->
-                entry.result.complete(result)
-                Overlays.stack.remove(entry)
+            val content = @Composable {
+                entry.content { result ->
+                    entry.result.complete(result)
+                    Overlays.stack.remove(entry)
+                }
             }
+            if (scheme != null) MaterialTheme(colorScheme = scheme, content = content) else content()
         }
     }
 }

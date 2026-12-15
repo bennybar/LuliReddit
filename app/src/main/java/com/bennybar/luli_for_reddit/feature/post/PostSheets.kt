@@ -893,7 +893,7 @@ suspend fun confirmBlockUser(username: String) {
             text = {
                 Text(
                     "You won't see their posts, comments, or messages anymore. You can " +
-                        "unblock them later in Reddit settings.",
+                        "unblock them later on their profile.",
                 )
             },
             confirmButton = { Button(onClick = { done(true) }) { Text("Block") } },
@@ -908,6 +908,17 @@ suspend fun confirmBlockUser(username: String) {
         snack("Blocked u/$username")
     } catch (e: Exception) {
         snack("Could not block: ${errorText(e)}")
+    }
+}
+
+/** Unblocks a user from their profile (#472); their posts and comments show again at once. */
+suspend fun unblockUser(username: String) {
+    try {
+        app.repository.unblockUser(username)
+        app.contentFilters.remove("blocked", username.lowercase())
+        snack("Unblocked ${userName(username)}")
+    } catch (e: Exception) {
+        snack("Could not unblock: ${errorText(e)}")
     }
 }
 

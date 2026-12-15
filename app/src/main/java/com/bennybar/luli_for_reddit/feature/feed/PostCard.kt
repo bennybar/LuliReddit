@@ -1638,9 +1638,9 @@ private fun CalmHeader(p: Post, a: PostActions, s: Settings) {
                         overflow = TextOverflow.Ellipsis,
                     )
                     // The poster's flair in this community (#415); it gives way to the name.
+                    // 6dp from the time: the pill's 4dp padding, drawn 4dp left, already leaves 8 (#475).
                     p.authorFlair?.takeIf { s.userFlairsPosts }?.let {
-                        Spacer(Modifier.width(6.dp))
-                        com.bennybar.luli_for_reddit.feature.post.FlairChip(it, Modifier.weight(1f, fill = false))
+                        com.bennybar.luli_for_reddit.feature.post.FlairChip(it, Modifier.weight(1f, fill = false).offset(x = (-2).dp))
                     }
                 }
             }

@@ -129,6 +129,7 @@ import com.bennybar.luli_for_reddit.nav.LocalNavigator
 import com.bennybar.luli_for_reddit.nav.MediaViewer
 import com.bennybar.luli_for_reddit.ui.Loading
 import com.bennybar.luli_for_reddit.ui.theme.rememberColorScheme
+import com.bennybar.luli_for_reddit.ui.Overlays
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.launch
 
@@ -557,6 +558,12 @@ internal fun FeedMediaBrowser(route: MediaViewer.Feed) {
             }
         }
 
+        // Always black, as the page is (#476): its menus and the post's ⋯ sheet too, whatever the theme.
+        val black = rememberColorScheme(settings.copy(amoled = true), dark = true)
+        DisposableEffect(black) {
+            Overlays.colorScheme = black
+            onDispose { Overlays.colorScheme = null }
+        }
         val current = media.getOrNull(pager.currentPage)
         val overlayAlpha by animateFloatAsState(if (overlay && pull == 0f) 1f else 0f, tween(150), label = "browserOverlay")
         if (overlayAlpha > 0.01f) {
@@ -565,7 +572,7 @@ internal fun FeedMediaBrowser(route: MediaViewer.Feed) {
                 Box {
                     var open by remember { mutableStateOf(false) }
                     com.bennybar.luli_for_reddit.feature.media.RoundBtn(Icons.Rounded.FilterList, "Show: ${kind.label}") { open = true }
-                    DropdownMenu(open, onDismissRequest = { open = false }) {
+                    MaterialTheme(colorScheme = black) { DropdownMenu(open, onDismissRequest = { open = false }) {
                         for (k in BrowseMediaKind.entries) {
                             DropdownMenuItem(
                                 text = { Text(k.label) },
@@ -578,11 +585,11 @@ internal fun FeedMediaBrowser(route: MediaViewer.Feed) {
                                 },
                             )
                         }
-                    }
+                    } }
                 }
             }
             if (current != null) {
-                MaterialTheme(colorScheme = rememberColorScheme(settings, dark = true)) {
+                MaterialTheme(colorScheme = black) {
                     PostOverlay(
                         current,
                         video.takeIf { isVideoPost(current) },
