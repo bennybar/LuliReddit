@@ -458,7 +458,7 @@ fun SettingsList(
             pickOption(PostSort.entries.map { PickOption(it, it.label) }, s.defaultSort)?.let(ctrl::setDefaultSort)
         })
         switch(
-            "Posts tab shows r/all", "Instead of your frontpage, which Explore's All button opens then. For You, Blend and Reddit Home don't apply.",
+            "Posts tab shows r/all", "Instead of your frontpage, which Explore's All button opens then. For You, Blend and Reddit Home don't apply. Reddit has retired r/all: with the website sign-in it stays empty.",
             Icons.Rounded.Public, s.postsTabAll, ctrl::setPostsTabAll,
         )
         // Which feed the Posts tab shows: the same choice as the chips at its top, and

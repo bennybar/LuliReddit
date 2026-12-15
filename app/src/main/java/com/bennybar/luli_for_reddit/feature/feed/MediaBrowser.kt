@@ -449,6 +449,10 @@ internal fun FeedMediaBrowser(route: MediaViewer.Feed) {
         lastViewed.value = p.id
         nav.viewers.browsingPostId = p.id
         app.forYou.learner.viewMedia(p)
+        // Settings › Mark read on scroll (#480): a post seen here counts as read too, as one
+        // scrolled past in the feed does, so Hide read posts skips it later.
+        val s = app.settings.value
+        if (s.markReadOnScroll && s.trackHistory) app.history.markViewed(p)
     }
     // Closed on the post it opened on, the list is already there: scrolling
     // it to the top would jump it, after the browser has gone, by the gap

@@ -55,6 +55,13 @@ class Release(val version: String, val date: String, val highlights: List<String
  */
 val CHANGELOG = listOf(
     Release(
+        "2.0.183", "Dec 15, 2026",
+        listOf(
+            "r/all says Reddit has retired it, with a button to r/popular, instead of a blank feed: with the website sign-in Reddit now sends it back empty",
+            "With Mark read on scroll on, posts you see in Browse media count as read too, so Hide read posts skips them later (#480)",
+        ),
+    ),
+    Release(
         "2.0.182", "Dec 15, 2026",
         listOf(
             "Side bar items that aren't selected show a light fill while pressed, so you see them square off too, not just a quick flash (#477)",

@@ -22,6 +22,7 @@ import com.bennybar.luli_for_reddit.ui.RefreshBox
 import com.bennybar.luli_for_reddit.ui.Loading
 import com.bennybar.luli_for_reddit.core.timeAgoPhrase
 import androidx.compose.material3.TextButton
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.material.icons.rounded.CloudOff
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -703,6 +704,16 @@ private fun FeedList(
                     state.loadingMore -> Loading()
                     state.moreFailed -> LoadMoreFailed(controller::loadMore)
                     state.hasMore -> {}
+                    // Reddit has retired r/all: with the website sign-in it comes back empty, not as an error.
+                    posts.isEmpty() && feedKey.equals("all", ignoreCase = true) -> {
+                        val nav = LocalNavigator.current
+                        Text(
+                            "Reddit has retired r/all, so it comes back empty.",
+                            Modifier.padding(horizontal = 32.dp),
+                            color = muted, textAlign = TextAlign.Center,
+                        )
+                        TextButton(onClick = { nav.openSubreddit("popular") }, Modifier.padding(top = 8.dp)) { Text("Open r/popular") }
+                    }
                     else -> Text("— end —", color = muted)
                 }
                 if (hidden > 0) {
