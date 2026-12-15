@@ -36,6 +36,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.rememberDrawerState
 import androidx.compose.material3.NavigationDrawerItem
+import androidx.compose.material3.NavigationDrawerItemDefaults
 import androidx.compose.material3.ModalNavigationDrawer
 import androidx.compose.material3.ModalDrawerSheet
 import androidx.compose.material3.DrawerValue
@@ -773,9 +774,15 @@ private fun SideBarRow(
     badge: (@Composable () -> Unit)? = null, modifier: Modifier = Modifier,
 ) {
     val press = com.bennybar.luli_for_reddit.ui.rememberPressShape(28.dp)
+    // An unselected row has no fill, so its shape only showed in the ripple's quick flash:
+    // a light fill while pressed (at least a tap's 160 ms) shows it squaring off.
+    val pressed = com.bennybar.luli_for_reddit.ui.pressShown(press.source)
     NavigationDrawerItem(
         label = label, selected = selected, onClick = onClick, modifier = modifier, icon = icon, badge = badge,
         shape = press.shape, interactionSource = press.source,
+        colors = NavigationDrawerItemDefaults.colors(
+            unselectedContainerColor = if (pressed) MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.5f) else Color.Transparent,
+        ),
     )
 }
 

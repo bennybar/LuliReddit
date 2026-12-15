@@ -55,6 +55,12 @@ class Release(val version: String, val date: String, val highlights: List<String
  */
 val CHANGELOG = listOf(
     Release(
+        "2.0.182", "Dec 15, 2026",
+        listOf(
+            "Side bar items that aren't selected show a light fill while pressed, so you see them square off too, not just a quick flash (#477)",
+        ),
+    ),
+    Release(
         "2.0.181", "Dec 15, 2026",
         listOf(
             "Home loads new posts when Android reopened Ilay's screen without restarting the app, as it does on any return, instead of showing the old ones until you pulled down (#470)",
