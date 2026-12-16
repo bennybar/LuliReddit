@@ -10,6 +10,13 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
+import androidx.compose.foundation.layout.Box
+import androidx.compose.ui.graphics.graphicsLayer
+import kotlinx.coroutines.flow.collectLatest
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.layout.padding
@@ -62,6 +69,12 @@ fun RefreshBox(
     LaunchedEffect(state) {
         snapshotFlow { state.distanceFraction > 0f }.distinctUntilChanged().collect { PullToRefreshActivity.pulling = it }
     }
+    val drop = remember { Animatable(0f) }
+    LaunchedEffect(state) {
+        snapshotFlow { state.distanceFraction }.collectLatest {
+            drop.animateTo(it, spring(dampingRatio = 0.45f, stiffness = Spring.StiffnessMedium))
+        }
+    }
     PullToRefreshBox(
         isRefreshing = isRefreshing,
         onRefresh = onRefresh,
@@ -70,9 +83,15 @@ fun RefreshBox(
         indicator = {
             PullToRefreshDefaults.LoadingIndicator(state = state, isRefreshing = isRefreshing, modifier = Modifier.align(Alignment.TopCenter).offset { IntOffset(0, indicatorShift()) }.padding(top = indicatorPadding))
         },
-        content = content,
-    )
+    ) {
+        // The content comes down with the pull and, once refreshed, springs back with a
+        // little bounce (M3 Expressive, #484). Drawn moved only: nothing recomposes.
+        Box(Modifier.graphicsLayer { translationY = drop.value * REFRESH_DROP.toPx() }, content = content)
+    }
 }
+
+/** How far the content comes down with a full pull to refresh. */
+private val REFRESH_DROP = 56.dp
 
 /**
  * A send button's colours: while [sending] it keeps its accent, the loading shape in the

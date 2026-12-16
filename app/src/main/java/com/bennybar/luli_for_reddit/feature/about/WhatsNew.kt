@@ -55,6 +55,15 @@ class Release(val version: String, val date: String, val highlights: List<String
  */
 val CHANGELOG = listOf(
     Release(
+        "2.0.185", "Dec 16, 2026",
+        listOf(
+            "Swiping a reply down, or tapping the thread above it, folds it into a small bar with your text kept, so you can read and scroll the thread; tap the bar to go on. Back asks what to do with it (#481)",
+            "A light tick when a tap folds or unfolds a comment (#482)",
+            "Pull to refresh brings the list down with it, and it springs back once refreshed (#484)",
+            "Side bar items fade their press fill in and out, and your name at the top squares off when pressed like the rest (#483)",
+        ),
+    ),
+    Release(
         "2.0.183", "Dec 15, 2026",
         listOf(
             "r/all says Reddit has retired it, with a button to r/popular, instead of a blank feed: with the website sign-in Reddit now sends it back empty",

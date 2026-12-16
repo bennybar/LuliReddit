@@ -20,6 +20,11 @@ import android.content.ClipboardManager
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.material.icons.rounded.EditNote
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -321,13 +326,21 @@ private fun <T> ComposeSheet(
     var confirming by remember { mutableStateOf(false) }
     // Set once the user chose to close: the sheet may then hide.
     var leaving by remember { mutableStateOf(false) }
-    // A swipe down or a tap outside asks first instead of closing.
+    // A swipe down or a tap outside, with something to lose, folds the sheet into a small
+    // bar instead of asking (#481): the thread can be read and scrolled, the text stays,
+    // and a tap on the bar brings it back. Back asks what to do with it.
+    var minimized by remember { mutableStateOf(false) }
+    // Going down to the bar: the bar takes its place once the sheet is down.
+    var folding by remember { mutableStateOf(false) }
     val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true, confirmValueChange = { v ->
-        if (v == SheetValue.Hidden && guarded && !leaving) {
-            confirming = true
-            false
-        } else {
-            true
+        when {
+            v != SheetValue.Hidden || !guarded || leaving -> true
+            // The question is up: a tap outside doesn't close everything.
+            confirming -> false
+            else -> {
+                folding = true
+                true
+            }
         }
     })
     // Preview: the text rendered as the comment will show.
@@ -374,7 +387,12 @@ private fun <T> ComposeSheet(
         }
     }
 
-    LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
+    // Opened, or back from the bar: the keyboard comes up with it.
+    LaunchedEffect(minimized) {
+        if (minimized) return@LaunchedEffect
+        withFrameNanos { }
+        runCatching { focus.requestFocus() }
+    }
 
     fun leave(discard: Boolean) {
         confirming = false
@@ -384,10 +402,38 @@ private fun <T> ComposeSheet(
     }
 
     if (dismissed) return
+    if (minimized) {
+        BackHandler { minimized = false; confirming = true }
+        // Bottom left, level with the thread's New comment button and clear of its jump buttons.
+        Box(Modifier.fillMaxSize().navigationBarsPadding().padding(start = 16.dp, bottom = 20.dp), contentAlignment = Alignment.BottomStart) {
+            Surface(
+                onClick = { minimized = false },
+                modifier = Modifier.widthIn(max = 210.dp),
+                shape = RoundedCornerShape(28.dp),
+                color = MaterialTheme.colorScheme.secondaryContainer,
+                shadowElevation = 6.dp,
+            ) {
+                Row(Modifier.padding(horizontal = 20.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Rounded.EditNote, null, Modifier.size(20.dp))
+                    Spacer(Modifier.size(10.dp))
+                    Text(
+                        "$title · ${value.text.lineSequence().firstOrNull { it.isNotBlank() }?.trim().orEmpty()}",
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        style = MaterialTheme.typography.labelLarge,
+                    )
+                }
+            }
+        }
+        return
+    }
     ModalBottomSheet(
         onDismissRequest = {
             if (busy) {
                 dismissed = true
+            } else if (folding) {
+                folding = false
+                minimized = true
             } else {
                 // Closed with only the untouched quote: no draft left behind (#363).
                 if (untouchedQuote) draftKey?.let { app.drafts.clear(it) }

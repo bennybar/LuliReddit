@@ -2012,7 +2012,13 @@ private fun CommentTile(
                 Modifier
                     .fillMaxWidth()
                     .combinedClickable(
-                        onClick = { if (collapsed || tapToCollapse) toggle() else if (buttonsOnTap) reveal() },
+                        onClick = {
+                            if (collapsed || tapToCollapse) {
+                                // A light tick as it folds or unfolds, as a long press gives (#482).
+                                haptic.performHapticFeedback(HapticFeedbackType.SegmentTick)
+                                toggle()
+                            } else if (buttonsOnTap) reveal()
+                        },
                         onLongClick = {
                             haptic.performHapticFeedback(HapticFeedbackType.SegmentTick)
                             if (revealOnLongPress && !collapsed) reveal() else toggle()
@@ -2619,7 +2625,13 @@ private fun CalmCommentRow(
                 Modifier
                     .fillMaxWidth()
                     .combinedClickable(
-                        onClick = { if (collapsed || tapToCollapse) toggle() else if (buttonsOnTap) reveal() },
+                        onClick = {
+                            if (collapsed || tapToCollapse) {
+                                // A light tick as it folds or unfolds, as a long press gives (#482).
+                                haptic.performHapticFeedback(HapticFeedbackType.SegmentTick)
+                                toggle()
+                            } else if (buttonsOnTap) reveal()
+                        },
                         onLongClick = {
                             haptic.performHapticFeedback(HapticFeedbackType.SegmentTick)
                             if (revealOnLongPress && !collapsed) reveal() else toggle()

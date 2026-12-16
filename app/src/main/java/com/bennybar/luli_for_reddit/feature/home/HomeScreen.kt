@@ -648,14 +648,17 @@ private fun SideBar(selected: Int, current: Route?, unread: Int, open: Boolean, 
                 )
             } else {
                 // Your name and karma beside your picture, a size up (#167).
+                // Pressed, it squares off with a light fill like the rows below (#483).
+                val press = com.bennybar.luli_for_reddit.ui.rememberPressShape(28.dp)
+                val pressFill = sideBarPressFill(press.source)
                 Row(
                     Modifier
                         .padding(top = 8.dp, bottom = 8.dp)
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(28.dp))
-                        .background(if (selected == 3) cs.secondaryContainer else Color.Transparent)
+                        .clip(press.shape)
+                        .background(if (selected == 3) cs.secondaryContainer else pressFill)
                         // Stands in for the Profile row (#64).
-                        .clickable { onTab(3) }
+                        .clickable(interactionSource = press.source, indication = androidx.compose.material3.ripple()) { onTab(3) }
                         .padding(16.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -774,16 +777,24 @@ private fun SideBarRow(
     badge: (@Composable () -> Unit)? = null, modifier: Modifier = Modifier,
 ) {
     val press = com.bennybar.luli_for_reddit.ui.rememberPressShape(28.dp)
-    // An unselected row has no fill, so its shape only showed in the ripple's quick flash:
-    // a light fill while pressed (at least a tap's 160 ms) shows it squaring off.
-    val pressed = com.bennybar.luli_for_reddit.ui.pressShown(press.source)
     NavigationDrawerItem(
         label = label, selected = selected, onClick = onClick, modifier = modifier, icon = icon, badge = badge,
         shape = press.shape, interactionSource = press.source,
-        colors = NavigationDrawerItemDefaults.colors(
-            unselectedContainerColor = if (pressed) MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.5f) else Color.Transparent,
-        ),
+        colors = NavigationDrawerItemDefaults.colors(unselectedContainerColor = sideBarPressFill(press.source)),
     )
+}
+
+/**
+ * An unselected side bar row has no fill, so its shape only showed in the ripple's quick
+ * flash: a light fill while pressed (at least a tap's 160 ms) shows it squaring off. It
+ * fades in and out (#483).
+ */
+@Composable
+private fun sideBarPressFill(source: androidx.compose.foundation.interaction.InteractionSource): Color {
+    val fill = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.5f)
+    val pressed = com.bennybar.luli_for_reddit.ui.pressShown(source)
+    val color by animateColorAsState(if (pressed) fill else fill.copy(alpha = 0f), MaterialTheme.motionScheme.fastEffectsSpec(), label = "sideBarPress")
+    return color
 }
 
 /** A titled list of subreddits in the side bar (#63); when it has none, [empty], or nothing. */
