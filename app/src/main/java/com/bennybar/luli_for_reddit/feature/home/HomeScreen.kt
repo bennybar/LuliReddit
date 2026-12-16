@@ -648,7 +648,8 @@ private fun SideBar(selected: Int, current: Route?, unread: Int, open: Boolean, 
                 )
             } else {
                 // Your name and karma beside your picture, a size up (#167).
-                // Pressed, it squares off with a light fill like the rows below (#483).
+                // Pressed, it squares off with a light fill like the rows below (#483); the fill is
+                // its only press feedback, without a grey ripple over it.
                 val press = com.bennybar.luli_for_reddit.ui.rememberPressShape(28.dp)
                 val pressFill = sideBarPressFill(press.source)
                 Row(
@@ -658,7 +659,7 @@ private fun SideBar(selected: Int, current: Route?, unread: Int, open: Boolean, 
                         .clip(press.shape)
                         .background(if (selected == 3) cs.secondaryContainer else pressFill)
                         // Stands in for the Profile row (#64).
-                        .clickable(interactionSource = press.source, indication = androidx.compose.material3.ripple()) { onTab(3) }
+                        .clickable(interactionSource = press.source, indication = null) { onTab(3) }
                         .padding(16.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {

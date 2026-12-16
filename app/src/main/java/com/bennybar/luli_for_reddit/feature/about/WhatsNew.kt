@@ -55,6 +55,14 @@ class Release(val version: String, val date: String, val highlights: List<String
  */
 val CHANGELOG = listOf(
     Release(
+        "2.0.186", "Dec 16, 2026",
+        listOf(
+            "Explore's carousels: the narrow card at the edge shows its name and Join cut off, as its picture is, rather than hiding them (#478)",
+            "Side bar: your name at the top shows only the accent fill when pressed, without a grey layer over it (#483)",
+            "Pull to refresh: the list follows your finger right under the loading indicator, which no longer sits on the chips, and springs back once refreshed (#484)",
+        ),
+    ),
+    Release(
         "2.0.185", "Dec 16, 2026",
         listOf(
             "Swiping a reply down, or tapping the thread above it, folds it into a small bar with your text kept, so you can read and scroll the thread; tap the bar to go on. Back asks what to do with it (#481)",

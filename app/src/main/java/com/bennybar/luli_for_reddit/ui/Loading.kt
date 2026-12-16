@@ -16,7 +16,6 @@ import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.layout.Box
 import androidx.compose.ui.graphics.graphicsLayer
-import kotlinx.coroutines.flow.collectLatest
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.layout.padding
@@ -69,11 +68,25 @@ fun RefreshBox(
     LaunchedEffect(state) {
         snapshotFlow { state.distanceFraction > 0f }.distinctUntilChanged().collect { PullToRefreshActivity.pulling = it }
     }
+    // The content comes down with the pull, right under the indicator (#484): it follows the
+    // finger exactly, and only once a refresh is done does it spring back up with a bounce.
+    // (Easing after the finger had it lag the indicator, which then sat on the chips.)
     val drop = remember { Animatable(0f) }
+    var settling by remember { mutableStateOf(false) }
     LaunchedEffect(state) {
-        snapshotFlow { state.distanceFraction }.collectLatest {
-            drop.animateTo(it, spring(dampingRatio = 0.45f, stiffness = Spring.StiffnessMedium))
+        snapshotFlow { state.distanceFraction }.collect { if (!settling) drop.snapTo(it) }
+    }
+    var wasRefreshing by remember { mutableStateOf(isRefreshing) }
+    LaunchedEffect(isRefreshing) {
+        if (wasRefreshing && !isRefreshing && drop.value > 0f) {
+            settling = true
+            try {
+                drop.animateTo(0f, spring(dampingRatio = 0.5f, stiffness = Spring.StiffnessMediumLow))
+            } finally {
+                settling = false
+            }
         }
+        wasRefreshing = isRefreshing
     }
     PullToRefreshBox(
         isRefreshing = isRefreshing,
@@ -90,8 +103,11 @@ fun RefreshBox(
     }
 }
 
-/** How far the content comes down with a full pull to refresh. */
-private val REFRESH_DROP = 56.dp
+/**
+ * How far the content comes down with a full pull to refresh: the indicator's travel
+ * (its bottom edge ends at [PullToRefreshDefaults.PositionalThreshold]) and a small gap.
+ */
+private val REFRESH_DROP = PullToRefreshDefaults.PositionalThreshold + 8.dp
 
 /**
  * A send button's colours: while [sending] it keeps its accent, the loading shape in the

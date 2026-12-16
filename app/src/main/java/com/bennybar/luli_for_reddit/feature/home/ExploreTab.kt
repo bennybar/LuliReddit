@@ -38,7 +38,6 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material3.carousel.CarouselDefaults
 import androidx.compose.material3.carousel.HorizontalMultiBrowseCarousel
 import androidx.compose.material3.carousel.rememberCarouselState
-import androidx.compose.ui.graphics.graphicsLayer
 import com.bennybar.luli_for_reddit.settings.ExploreSection
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.foundation.clickable
@@ -740,16 +739,9 @@ private fun LazyListScope.communityCarousel(key: String, title: String, subs: Li
                 flingBehavior = CarouselDefaults.multiBrowseFlingBehavior(state),
                 modifier = Modifier.fillMaxWidth().height(26.dp + 60.dp + 8.dp + text + 12.dp + if (onJoin != null) 50.dp else 0.dp),
             ) { i ->
-                CommunityCard(
-                    subs[i], onOpen, onJoin,
-                    Modifier.fillMaxSize().maskClip(RoundedCornerShape(20.dp)),
-                    // The name and Join fade only as a card narrows to a peek, where they'd be
-                    // cut off; a mid-size card keeps them (#478).
-                    Modifier.graphicsLayer {
-                        val info = carouselItemDrawInfo
-                        alpha = if (info.maxSize <= 0f) 1f else ((info.size / info.maxSize - 0.5f) * 6.67f).coerceIn(0f, 1f)
-                    },
-                )
+                // A narrow card at the edge shows its name and Join cut off, as its picture is:
+                // a peek at what's next (#478).
+                CommunityCard(subs[i], onOpen, onJoin, Modifier.fillMaxSize().maskClip(RoundedCornerShape(20.dp)))
             }
             Spacer(Modifier.height(12.dp))
         }
@@ -762,7 +754,7 @@ private fun LazyListScope.communityCarousel(key: String, title: String, subs: Li
  */
 @OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun CommunityCard(sub: Subreddit, onOpen: (Subreddit) -> Unit, onJoin: ((Subreddit) -> Unit)?, modifier: Modifier, textModifier: Modifier) {
+private fun CommunityCard(sub: Subreddit, onOpen: (Subreddit) -> Unit, onJoin: ((Subreddit) -> Unit)?, modifier: Modifier) {
     val cs = MaterialTheme.colorScheme
     val card = cs.surfaceContainerHigh
     Box(modifier.background(card).clickable { onOpen(sub) }) {
@@ -778,7 +770,7 @@ private fun CommunityCard(sub: Subreddit, onOpen: (Subreddit) -> Unit, onJoin: (
                 imageUrl = sub.iconUrl,
             )
             Spacer(Modifier.height(8.dp))
-            Column(textModifier, horizontalAlignment = Alignment.CenterHorizontally) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 Text(subredditName(sub.namePrefixed), style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text("${compactNumber(sub.subscribers)} members", style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 if (onJoin != null) {
