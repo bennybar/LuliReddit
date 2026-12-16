@@ -1,6 +1,7 @@
 package com.bennybar.luli_for_reddit.feature.feed
 
 import androidx.compose.material3.ripple
+import com.bennybar.luli_for_reddit.ui.stayOnPull
 import com.bennybar.luli_for_reddit.ui.rememberPressShape
 import com.bennybar.luli_for_reddit.ui.pressShown
 import androidx.compose.animation.animateContentSize
@@ -334,6 +335,7 @@ fun PostListView(
         Box(
             Modifier
                 .onSizeChanged { rowHeight = it.height }
+                .stayOnPull() // the chips stay, as Inbox's: only the posts come down (#485)
                 .graphicsLayer { alpha = if (floating && isData && past) 0f else 1f },
         ) { chipsIn(chipsState, 0f) }
     }
@@ -445,12 +447,16 @@ fun PostListView(
             onRefresh = { refresh() },
             modifier = Modifier.fillMaxSize(),
             indicatorPadding = topPadding,
-            indicatorShift = barShift,
+            // Under the chips, which stay put (#485): from under the row while it's in its place.
+            indicatorShift = {
+                val row = listState.layoutInfo.visibleItemsInfo.firstOrNull { it.key == "sortbar" }
+                barShift() + if (row == null) 0 else (row.offset + row.size).coerceAtLeast(0)
+            },
         ) {
             val dv = digestView
             if (dv != null) {
                 LazyColumn(Modifier.fillMaxSize(), state = listState, contentPadding = listPadding, verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    if (header != null) item(key = "header", contentType = "header") { header() }
+                    if (header != null) item(key = "header", contentType = "header") { Box(Modifier.stayOnPull()) { header() } }
                     item(key = "sortbar", contentType = "sortbar") { chips() }
                     digestRows(dv)
                 }
@@ -460,7 +466,7 @@ fun PostListView(
                     // live count of posts found; its cards are then dealt in.
                     if (deckMode) SideEffect { dealHome = true }
                     LazyColumn(Modifier.fillMaxSize(), contentPadding = listPadding, verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        if (header != null) item(key = "header", contentType = "header") { header() }
+                        if (header != null) item(key = "header", contentType = "header") { Box(Modifier.stayOnPull()) { header() } }
                         item(key = "sortbar", contentType = "sortbar") { chips() }
                         if (deckMode) {
                             item(key = "deck") {
@@ -477,7 +483,7 @@ fun PostListView(
                     }
                 }
                 is FeedUi.Error -> LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(top = topPadding)) {
-                    if (header != null) item(key = "header", contentType = "header") { header() }
+                    if (header != null) item(key = "header", contentType = "header") { Box(Modifier.stayOnPull()) { header() } }
                     item(key = "error") {
                         // A quarantined or gated subreddit: opt in right here.
                         val reason = (u.error as? RedditApiException)?.reason
@@ -680,7 +686,7 @@ private fun FeedList(
         contentPadding = listPadding,
         verticalArrangement = Arrangement.spacedBy(if (display == PostDisplay.COMPACT) 6.dp else 10.dp),
     ) {
-        if (header != null) item(key = "header", contentType = "header") { header() }
+        if (header != null) item(key = "header", contentType = "header") { Box(Modifier.stayOnPull()) { header() } }
         item(key = "sortbar", contentType = "sortbar") { chips() }
         if (offer) item(key = "digest_offer", contentType = "digest_offer") { com.bennybar.luli_for_reddit.feature.digest.DigestOfferCard() }
         // Not your live Home: say what this is instead (until the next load works).

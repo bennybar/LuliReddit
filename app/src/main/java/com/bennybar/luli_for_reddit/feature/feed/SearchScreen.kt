@@ -248,7 +248,8 @@ class SearchViewModel(private val subreddit: String?) : ViewModel() {
         search(_state.value.query, saveRecent = false)
     }
 
-    fun search(raw: String, saveRecent: Boolean = true): Job? {
+    /** [refresh]: a pull to refresh, which keeps the results on screen under its indicator (#487). */
+    fun search(raw: String, saveRecent: Boolean = true, refresh: Boolean = false): Job? {
         val q = raw.trim()
         if (q.isEmpty()) return null
         if (saveRecent) saveRecent(q)
@@ -258,7 +259,7 @@ class SearchViewModel(private val subreddit: String?) : ViewModel() {
         // otherwise blocked paging for good.
         job?.cancel()
         moreJob?.cancel()
-        _state.update { it.copy(loading = true, loadingMore = false, postsAfter = null, error = null, subsError = null, usersError = null, query = q) }
+        _state.update { it.copy(loading = !refresh, loadingMore = false, postsAfter = null, error = null, subsError = null, usersError = null, query = q) }
         val s = _state.value
         val repo = app.repository
         job = viewModelScope.launch {
@@ -738,7 +739,7 @@ private fun RefreshableResults(
             scope.launch {
                 refreshing = true
                 try {
-                    vm.search(query, saveRecent = false)?.join()
+                    vm.search(query, saveRecent = false, refresh = true)?.join()
                 } finally {
                     refreshing = false
                 }
@@ -803,7 +804,7 @@ private fun PostsTab(state: SearchState, vm: SearchViewModel) {
                 scope.launch {
                     refreshing = true
                     try {
-                        vm.search(state.query, saveRecent = false)?.join()
+                        vm.search(state.query, saveRecent = false, refresh = true)?.join()
                     } finally {
                         refreshing = false
                     }

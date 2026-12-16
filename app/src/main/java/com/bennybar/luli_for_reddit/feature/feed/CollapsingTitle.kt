@@ -175,11 +175,14 @@ fun rememberCollapsingTitle(extra: Dp? = null, foldOffTop: Boolean = true, atTop
     // Brought to the top without a finger (a re-tap, Back, a reload): open with it.
     // Taken down the list without a finger (Back from Browse media to the post it was on,
     // #474): fold, as scrolling there would have; a finger folds it before the list moves.
+    // A finger that moved the list first (the last bit of pushing a pull to refresh's
+    // indicator away, #486) leaves the header to fold as it goes on, not all at once.
     // Not where [atTop] is only a guess (a profile's tabs, each its own list).
     LaunchedEffect(state, foldOffTop) {
         snapshotFlow { latest() }.collect { top ->
-            if (top && state.progress > 0f && !state.held && System.currentTimeMillis() - state.scrolledAt > 400) state.expand()
-            if (!top && foldOffTop && state.progress < 1f) state.fold()
+            val byFinger = System.currentTimeMillis() - state.scrolledAt <= 400
+            if (top && state.progress > 0f && !state.held && !byFinger) state.expand()
+            if (!top && foldOffTop && state.progress < 1f && !byFinger) state.fold()
         }
     }
     return state

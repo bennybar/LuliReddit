@@ -55,6 +55,18 @@ class Release(val version: String, val date: String, val highlights: List<String
  */
 val CHANGELOG = listOf(
     Release(
+        "2.0.187", "Dec 16, 2026",
+        listOf(
+            "Pull to refresh: on feeds only the posts come down, and the chips stay put, as in Inbox (#485)",
+            "Pull to refresh: let go past the loading indicator and the list springs back to it with the same bounce (#484)",
+            "Pull to refresh: the indicator sits halfway between what's above it and the list (#484)",
+            "Pull to refresh: scrolling while it refreshes takes the list back up under the indicator, with no blank band left above it (#485)",
+            "Pull to refresh: pushing the indicator away no longer folds the expandable header in one go; it folds as you keep scrolling (#486)",
+            "Search: pull to refresh keeps the results on screen under its indicator, instead of swapping them for a loading screen (#487)",
+            "Catbox uploads that never finish end with an error after a while, so you can try again (#488)",
+        ),
+    ),
+    Release(
         "2.0.186", "Dec 16, 2026",
         listOf(
             "Explore's carousels: the narrow card at the edge shows its name and Join cut off, as its picture is, rather than hiding them (#478)",
