@@ -425,8 +425,19 @@ final class CommentListController: UIViewController, UICollectionViewDelegate {
         collectionView.refreshControl = refresh
         view.addSubview(collectionView)
 
+        // One registration for comments and "more" rows: loading a "more" row's replies turns
+        // it into a comment with the same id, and UIKit crashes when it reconfigures a cell
+        // (even an offscreen prefetched one) into another registration, which a reload
+        // didn't prevent.
         let commentCell = UICollectionView.CellRegistration<CommentCell, String> { [unowned self] cell, _, id in
             guard let row = rows[id] else { return }
+            if row.comment.isMore {
+                cell.apply(row, env, voteColor: nil, accent: UIColor(env.accent))
+                cell.contentConfiguration = UIHostingConfiguration { MoreRowView(row: row, env: env, actions: actions) }
+                    .margins(.all, 0)
+                    .minSize(height: 0)
+                return
+            }
             let colors = IlayTheme.voteColors(dark: env.dark)
             let edge: Color? = !env.voteEdge ? nil : row.comment.likes == true ? colors.up : row.comment.likes == false ? colors.down : nil
             cell.apply(row, env, voteColor: edge.map { UIColor($0) }, accent: UIColor(env.accent))
@@ -435,13 +446,6 @@ final class CommentListController: UIViewController, UICollectionViewDelegate {
             }
             .margins(.all, 0)
             .minSize(height: 0)
-        }
-        let moreCell = UICollectionView.CellRegistration<CommentCell, String> { [unowned self] cell, _, id in
-            guard let row = rows[id] else { return }
-            cell.apply(row, env, voteColor: nil, accent: UIColor(env.accent))
-            cell.contentConfiguration = UIHostingConfiguration { MoreRowView(row: row, env: env, actions: actions) }
-                .margins(.all, 0)
-                .minSize(height: 0)
         }
         let headerCell = UICollectionView.CellRegistration<UICollectionViewListCell, String> { [unowned self] cell, _, _ in
             cell.backgroundConfiguration = .clear()
@@ -492,9 +496,7 @@ final class CommentListController: UIViewController, UICollectionViewDelegate {
             case RowId.header: return view.dequeueConfiguredReusableCell(using: headerCell, for: indexPath, item: id)
             case RowId.status: return view.dequeueConfiguredReusableCell(using: statusCell, for: indexPath, item: id)
             case RowId.hidden: return view.dequeueConfiguredReusableCell(using: hiddenCell, for: indexPath, item: id)
-            default:
-                if rows[id]?.comment.isMore == true { return view.dequeueConfiguredReusableCell(using: moreCell, for: indexPath, item: id) }
-                return view.dequeueConfiguredReusableCell(using: commentCell, for: indexPath, item: id)
+            default: return view.dequeueConfiguredReusableCell(using: commentCell, for: indexPath, item: id)
             }
         }
         registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (self: CommentListController, _: UITraitCollection) in
@@ -588,17 +590,9 @@ final class CommentListController: UIViewController, UICollectionViewDelegate {
         if !newHidden.isEmpty { newIds.append(RowId.hidden) }
 
         var changed: [String] = []
-        // A "more" row's id is its first child's (Reddit names it t1_...), so loading the
-        // replies turns that row into the comment itself. Different cell type, and UIKit
-        // crashes on reconfiguring into another registration: those get a reload.
-        var changedKind: [String] = []
         for (id, row) in newRows {
             guard let old = rows[id] else { continue }
-            if old.comment.isMore != row.comment.isMore {
-                changedKind.append(id)
-            } else if old != row || envChanged {
-                changed.append(id)
-            }
+            if old != row || envChanged { changed.append(id) }
         }
         let headerChanged = previous?.post != content.post || previous?.fresh != content.fresh || previous?.translation != content.translation || previous?.headerThread != content.headerThread || envChanged
         let statusChanged = statusText != newStatus
@@ -613,7 +607,7 @@ final class CommentListController: UIViewController, UICollectionViewDelegate {
         lastCollapsed = thread?.collapsed ?? []
         lastButtons = thread?.buttonsShown ?? []
 
-        if !idsChanged, changed.isEmpty, changedKind.isEmpty, !headerChanged, !statusChanged, !hiddenChanged { return }
+        if !idsChanged, changed.isEmpty, !headerChanged, !statusChanged, !hiddenChanged { return }
         var snapshot = NSDiffableDataSourceSnapshot<Int, String>()
         snapshot.appendSections([0])
         snapshot.appendItems(newIds)
@@ -622,7 +616,6 @@ final class CommentListController: UIViewController, UICollectionViewDelegate {
         if statusChanged, newIds.contains(RowId.status), ids.contains(RowId.status) { reconfigure.append(RowId.status) }
         if hiddenChanged, newIds.contains(RowId.hidden), ids.contains(RowId.hidden) { reconfigure.append(RowId.hidden) }
         if !reconfigure.isEmpty { snapshot.reconfigureItems(reconfigure) }
-        if !changedKind.isEmpty { snapshot.reloadItems(changedKind) }
         ids = newIds
 
         if collapseChanged, idsChanged, previous?.thread != nil {

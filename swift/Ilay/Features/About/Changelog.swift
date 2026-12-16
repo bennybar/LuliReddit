@@ -12,6 +12,9 @@ struct Release: Identifiable {
 /// 2.0 (the native app, with Reddit Home). Add the new release at the top
 /// with every release.
 let CHANGELOG = [
+    Release(version: "2.0.184", date: "Dec 16, 2026", highlights: [
+        "Fixed a crash while a post's comments load, as when opening a Reddit link from Safari",
+    ]),
     Release(version: "2.0.175", date: "Dec 13, 2026", highlights: [
         "A comment's ⋯ menu can hide all comments from that user; \"N comments hidden · Why?\" at the end of a thread says whose, and Show brings them back. Users you've blocked, on Reddit or here, have their comments and posts left out (#453)",
         "Communities and users in search results sit in grouped containers (#452)",
