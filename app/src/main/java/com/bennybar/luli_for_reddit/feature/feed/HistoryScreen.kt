@@ -32,6 +32,7 @@ import com.bennybar.luli_for_reddit.state.HistoryEntry
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -292,7 +293,8 @@ private fun HistoryRow(
         Modifier
             .fillMaxWidth()
             .background(if (selected) cs.secondaryContainer else cs.surfaceContainerLow)
-            .clickable(onClick = onClick)
+            // A long press selects the row too (#491), as in Gmail: the picture alone was easy to miss.
+            .combinedClickable(onLongClick = onSelect, onClick = onClick)
             .padding(horizontal = 16.dp, vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {

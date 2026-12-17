@@ -745,10 +745,11 @@ private fun FeedList(
  * [posts] as the feed list shows them: without posts hidden or dismissed,
  * subreddits hidden from the front page, content filters (Hide NSFW
  * included) and, in For You, read posts when auto-hidden. Browse media
- * (#103) shows the same posts.
+ * (#103) shows the same posts, except the ones in [keepRead]: read while it
+ * was open, they stay in its list (#490).
  */
 @Composable
-internal fun rememberShownPosts(feedKey: String, posts: List<Post>): List<Post> {
+internal fun rememberShownPosts(feedKey: String, posts: List<Post>, keepRead: Set<String> = emptySet()): List<Post> {
     val settings by app.settings.state.collectAsStateWithLifecycle()
     val isFrontpage = feedKey.isEmpty()
     // With the Posts tab on r/all (Settings) the frontpage is a plain page: no For You / Home.
@@ -772,7 +773,7 @@ internal fun rememberShownPosts(feedKey: String, posts: List<Post>): List<Post> 
     val viewing = if (feedKey.isEmpty() || feedKey.startsWith("m::")) null else feedKey
 
     return remember(posts, seen, hiddenIds, dismissedIds, hiddenSubs, filters, viewing) {
-        val rules = HideRules(seen, hiddenIds, dismissedIds, hiddenSubs, filters, viewing)
+        val rules = HideRules(if (seen == null || keepRead.isEmpty()) seen else seen - keepRead, hiddenIds, dismissedIds, hiddenSubs, filters, viewing)
         // A page boundary can repeat a post that moved up meanwhile; the list
         // needs unique keys.
         posts.filter { rules.why(it) == null }.distinctBy { it.id }

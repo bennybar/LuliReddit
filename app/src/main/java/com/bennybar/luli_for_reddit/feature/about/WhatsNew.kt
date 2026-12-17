@@ -55,6 +55,13 @@ class Release(val version: String, val date: String, val highlights: List<String
  */
 val CHANGELOG = listOf(
     Release(
+        "2.0.188", "Dec 17, 2026",
+        listOf(
+            "Browse media in For You and Blend no longer races through all the media by itself when Mark read on scroll and hiding read posts are both on (#490)",
+            "History: hold down a row to start selecting, as well as tapping its picture (#491)",
+        ),
+    ),
+    Release(
         "2.0.187", "Dec 16, 2026",
         listOf(
             "Pull to refresh: on feeds only the posts come down, and the chips stay put, as in Inbox (#485)",

@@ -412,7 +412,11 @@ internal fun FeedMediaBrowser(route: MediaViewer.Feed) {
     val scope = rememberCoroutineScope()
     val settings by app.settings.state.collectAsStateWithLifecycle()
     val feed = rememberBrowseFeed(route.feedKey)
-    val shown = rememberShownPosts(route.feedKey, feed.posts)
+    // Posts marked read here (Mark read on scroll) stay in the list while it's open: For You
+    // auto-hides read posts, and dropping the one showing moved the pager on to the next,
+    // which was marked read and dropped in turn, through all the media (#490).
+    val readHere = remember { HashSet<String>() }
+    val shown = rememberShownPosts(route.feedKey, feed.posts, readHere)
     val kind = settings.browseMediaKind
     val media = remember(shown, kind) { shown.filter { isBrowsableMedia(it, kind) } }
     val start = remember { mediaStartIndex(shown, route.startId, kind) }
@@ -452,7 +456,10 @@ internal fun FeedMediaBrowser(route: MediaViewer.Feed) {
         // Settings › Mark read on scroll (#480): a post seen here counts as read too, as one
         // scrolled past in the feed does, so Hide read posts skips it later.
         val s = app.settings.value
-        if (s.markReadOnScroll && s.trackHistory) app.history.markViewed(p)
+        if (s.markReadOnScroll && s.trackHistory) {
+            readHere += p.id
+            app.history.markViewed(p)
+        }
     }
     // Closed on the post it opened on, the list is already there: scrolling
     // it to the top would jump it, after the browser has gone, by the gap
