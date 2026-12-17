@@ -55,6 +55,12 @@ class Release(val version: String, val date: String, val highlights: List<String
  */
 val CHANGELOG = listOf(
     Release(
+        "2.0.189", "Dec 17, 2026",
+        listOf(
+            "Feeds with Hide read posts on open up to 4 times faster when you've read their newest posts: looking further down for unread ones no longer counts as Reddit being too slow, which started the load over twice (#492)",
+        ),
+    ),
+    Release(
         "2.0.188", "Dec 17, 2026",
         listOf(
             "Browse media in For You and Blend no longer races through all the media by itself when Mark read on scroll and hiding read posts are both on (#490)",

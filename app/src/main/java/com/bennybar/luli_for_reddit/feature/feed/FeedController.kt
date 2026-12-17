@@ -337,28 +337,31 @@ class FeedController(val key: String) {
      * [big]: the list shows few of the posts it has (filters, hidden communities): the next
      * pages come 100 at a time rather than 25, one request in place of four (#408).
      */
-    private suspend fun fetch(after: String? = null, big: Boolean = false): Listing<Post> {
+    private suspend fun fetch(after: String? = null, big: Boolean = false, requestLimit: Long? = null): Listing<Post> {
         // Only past the first page: the first one's cached copy is filed under 25.
         val limit = if (after != null && (big || thinPages)) 100 else 25
-        val raw = fetchRaw(after, limit)
+        val raw = fetchRaw(after, limit, requestLimit)
         var page = dropRead(raw)
         thinPages = raw.items.isNotEmpty() && page.items.size * 10 < raw.items.size * 4
         // A page that was all read comes back empty, and an empty page never
         // asks for the next one: try a few more before giving up.
         var tries = 0
-        while (page.items.isEmpty() && page.after != null && tries++ < 3) page = dropRead(fetchRaw(page.after, 100))
+        while (page.items.isEmpty() && page.after != null && tries++ < 3) page = dropRead(fetchRaw(page.after, 100, requestLimit))
         return page
     }
 
-    private suspend fun fetchRaw(after: String?, limit: Int = 25): Listing<Post> {
+    /** [requestLimit]: how long this one request may take, else it fails as too slow (see [rebuild]). */
+    private suspend fun fetchRaw(after: String?, limit: Int = 25, requestLimit: Long? = null): Listing<Post> {
         val loaded = current?.posts ?: emptyList()
         // Reddit Home (falls back to For You itself, with a notice) and For
         // You are ranked/loaded by the For You module.
         if (redditHome) return app.forYou.redditHome.page(after, loaded)
         if (forYou) return app.forYou.engine.page(after, loaded)
         val m = multi
-        if (m != null) return repo.getMultiPosts(m.first, m.second, sort = sort, time = time, after = after, limit = limit)
-        return repo.getPosts(subreddit = subreddit, sort = sort, time = time, after = after, limit = limit)
+        suspend fun get() = if (m != null) repo.getMultiPosts(m.first, m.second, sort = sort, time = time, after = after, limit = limit)
+            else repo.getPosts(subreddit = subreddit, sort = sort, time = time, after = after, limit = limit)
+        if (requestLimit == null) return get()
+        return kotlinx.coroutines.withTimeoutOrNull(requestLimit) { get() } ?: throw java.io.IOException("Reddit took too long to answer")
     }
 
     private suspend fun cachedFirstPage(): Listing<Post>? {
@@ -377,7 +380,7 @@ class FeedController(val key: String) {
     }
 
     /** [lastTry] false: Reddit's saved copy instead of an answer throws, so [rebuild] tries again (#393). */
-    private suspend fun build(lastTry: Boolean = true): FeedState {
+    private suspend fun build(lastTry: Boolean = true, requestLimit: Long? = null): FeedState {
         generation++
         // Paint the last cached page straight away on a cold open, before the
         // network answers: parsing a page costs milliseconds, the request costs
@@ -404,12 +407,12 @@ class FeedController(val key: String) {
         // For You's retry is six or more requests at once, straight back into it.
         val listing = try {
             try {
-                fetch()
+                fetch(requestLimit = requestLimit)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 if (e is com.bennybar.luli_for_reddit.core.net.RedditApiException && e.statusCode == 429) throw e
-                fetch()
+                fetch(requestLimit = requestLimit)
             }
         } catch (e: CancellationException) {
             throw e
@@ -485,7 +488,11 @@ class FeedController(val key: String) {
                     // A try with more to come gets a time limit (#428): a request that hangs rather
                     // than fails held the next try back for up to 30s. The last one takes its time.
                     val limit = if (lastTry || redditHome) null else if (deckMode) 15_000L else 8_000L
-                    val state = if (limit == null) build(lastTry) else {
+                    // A plain feed's limit is per request (#492): with Hide read posts a load can take
+                    // several pages to find unread posts, about 10s in all, and timing the whole load
+                    // threw it away and started over, twice (40s). For You / Home rank many requests
+                    // at once: the whole load is timed.
+                    val state = if (limit == null) build(lastTry) else if (!deckMode) build(lastTry, requestLimit = limit) else {
                         kotlinx.coroutines.withTimeoutOrNull(limit) { build(lastTry) }
                             ?: throw java.io.IOException("Reddit took too long to answer")
                     }
