@@ -55,6 +55,15 @@ class Release(val version: String, val date: String, val highlights: List<String
  */
 val CHANGELOG = listOf(
     Release(
+        "2.0.190", "Dec 17, 2026",
+        listOf(
+            "Read posts no longer vanish as you scroll: with hiding read posts on, they leave the feed when it next loads, so you can scroll back up (#490)",
+            "Back from a profile or community opened in Browse media returns to the post you left (#490)",
+            "Hide read posts (floating button) now jumps to the first post you haven't seen, and the button is in custom feeds too (#493)",
+            "Videos zoom in Browse media, with a pinch or a double tap (#494)",
+        ),
+    ),
+    Release(
         "2.0.189", "Dec 17, 2026",
         listOf(
             "Feeds with Hide read posts on open up to 4 times faster when you've read their newest posts: looking further down for unread ones no longer counts as Reddit being too slow, which started the load over twice (#492)",

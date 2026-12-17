@@ -72,6 +72,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -117,6 +118,11 @@ import com.bennybar.luli_for_reddit.feature.media.LocalMediaCovered
 import com.bennybar.luli_for_reddit.feature.media.NsfwBlur
 import com.bennybar.luli_for_reddit.feature.media.ViewerControls
 import com.bennybar.luli_for_reddit.feature.media.ZoomableImage
+import com.bennybar.luli_for_reddit.feature.media.DOUBLE_TAP_ZOOM
+import com.bennybar.luli_for_reddit.feature.media.clampPan
+import com.bennybar.luli_for_reddit.feature.media.videoPinchZoom
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.ui.input.pointer.pointerInput
 import com.bennybar.luli_for_reddit.feature.media.buildPlayer
 import com.bennybar.luli_for_reddit.feature.media.isExternalVideo
 import com.bennybar.luli_for_reddit.feature.media.mediaItemFor
@@ -201,6 +207,8 @@ private class BrowseFeed(
     val loadingMore: Boolean,
     /** Set on close to the post it ended on; the list scrolls to it. */
     val browsedTo: MutableStateFlow<String?>,
+    /** The feed's posts read before it loaded them, which For You hides (#490). */
+    val readAtLoad: Set<String> = emptySet(),
     val loadMore: () -> Unit,
 )
 
@@ -210,17 +218,17 @@ private fun rememberBrowseFeed(feedKey: String): BrowseFeed {
         // Gone (Android ended the app while it was open): nothing to show.
         val vm = remember { SearchBrowse.vm?.get() } ?: return remember { BrowseFeed(emptyList(), true, false, false, MutableStateFlow(null)) {} }
         val s by vm.state.collectAsStateWithLifecycle()
-        return BrowseFeed(s.posts, !s.loading, !s.postsAfter.isNullOrEmpty(), s.loadingMore, vm.browsedTo, vm::loadMorePosts)
+        return BrowseFeed(s.posts, !s.loading, !s.postsAfter.isNullOrEmpty(), s.loadingMore, vm.browsedTo, loadMore = vm::loadMorePosts)
     }
     if (feedKey.startsWith(PagedBrowse.PREFIX)) {
         val source = remember { PagedBrowse.sources[feedKey]?.get() } ?: return remember { BrowseFeed(emptyList(), true, false, false, MutableStateFlow(null)) {} }
         val s by source.state.collectAsStateWithLifecycle()
-        return BrowseFeed(s.items, !s.loading, s.hasMore, s.loadingMore, source.browsedTo, source::loadMore)
+        return BrowseFeed(s.items, !s.loading, s.hasMore, s.loadingMore, source.browsedTo, loadMore = source::loadMore)
     }
     val controller = rememberFeedController(feedKey)
     val ui by controller.ui.collectAsStateWithLifecycle()
     val state = (ui as? FeedUi.Data)?.state
-    return BrowseFeed(state?.posts ?: emptyList(), state != null, state?.hasMore == true, state?.loadingMore == true, controller.browsedTo, controller::loadMore)
+    return BrowseFeed(state?.posts ?: emptyList(), state != null, state?.hasMore == true, state?.loadingMore == true, controller.browsedTo, state?.readAtLoad ?: emptySet(), controller::loadMore)
 }
 
 /**
@@ -412,11 +420,11 @@ internal fun FeedMediaBrowser(route: MediaViewer.Feed) {
     val scope = rememberCoroutineScope()
     val settings by app.settings.state.collectAsStateWithLifecycle()
     val feed = rememberBrowseFeed(route.feedKey)
-    // Posts marked read here (Mark read on scroll) stay in the list while it's open: For You
-    // auto-hides read posts, and dropping the one showing moved the pager on to the next,
-    // which was marked read and dropped in turn, through all the media (#490).
-    val readHere = remember { HashSet<String>() }
-    val shown = rememberShownPosts(route.feedKey, feed.posts, readHere)
+    // Posts marked read here (Mark read on scroll) stay in the list: For You hides only the
+    // ones read before it loaded (#490). Dropping the one showing moved the pager on to the
+    // next, which was marked read and dropped in turn, through all the media; and Back from
+    // a profile or community opened here found its post gone and started at the first.
+    val shown = rememberShownPosts(route.feedKey, feed.posts, feed.readAtLoad)
     val kind = settings.browseMediaKind
     val media = remember(shown, kind) { shown.filter { isBrowsableMedia(it, kind) } }
     val start = remember { mediaStartIndex(shown, route.startId, kind) }
@@ -456,10 +464,7 @@ internal fun FeedMediaBrowser(route: MediaViewer.Feed) {
         // Settings › Mark read on scroll (#480): a post seen here counts as read too, as one
         // scrolled past in the feed does, so Hide read posts skips it later.
         val s = app.settings.value
-        if (s.markReadOnScroll && s.trackHistory) {
-            readHere += p.id
-            app.history.markViewed(p)
-        }
+        if (s.markReadOnScroll && s.trackHistory) app.history.markViewed(p)
     }
     // Closed on the post it opened on, the list is already there: scrolling
     // it to the top would jump it, after the browser has gone, by the gap
@@ -561,7 +566,7 @@ internal fun FeedMediaBrowser(route: MediaViewer.Feed) {
                     NsfwBlur(blurOf(p, settings), Modifier.fillMaxSize(), blurredImageUrl = p.blurredPreviewUrl, revealKey = p.id, label = blurLabel(p, settings)) {
                         when {
                             p.type == PostType.GALLERY -> GalleryPage(p, decodeSize, onTap, onZoom)
-                            isVideoPost(p) -> VideoPage(p, active, video, decodeWidth, autoplayNow(settings), onTap)
+                            isVideoPost(p) -> VideoPage(p, active, video, decodeWidth, autoplayNow(settings), onTap, onZoom)
                             else -> ZoomableImage(p.previewUrl ?: p.url, onTap, onZoom, decodeSize = decodeSize)
                         }
                     }
@@ -657,27 +662,67 @@ private fun GalleryPage(p: Post, decodeSize: coil3.size.Size, onTap: () -> Unit,
  * a play button starts it.
  */
 @Composable
-private fun VideoPage(p: Post, active: Boolean, video: BrowserVideo, decodeWidth: Int, autoplay: Boolean, onTap: () -> Unit) {
+private fun VideoPage(p: Post, active: Boolean, video: BrowserVideo, decodeWidth: Int, autoplay: Boolean, onTap: () -> Unit, onZoom: (Boolean) -> Unit) {
     // Under an NSFW / spoiler cover it waits for the reveal.
     val covered = LocalMediaCovered.current
     var started by remember { mutableStateOf(false) }
     val play = active && !covered && (autoplay || started)
     if (play) LaunchedEffect(p.id) { video.play(p) }
     val mine = video.owner == p.id
-    Box(Modifier.fillMaxSize().clickable(interactionSource = null, indication = null, onClick = onTap), contentAlignment = Alignment.Center) {
-        AsyncImage(
-            model = rememberSizedRequest(p.previewUrl, decodeWidth),
-            contentDescription = null,
-            contentScale = ContentScale.Fit,
-            modifier = Modifier.fillMaxSize(),
-        )
-        if (mine) {
-            AndroidView(
-                factory = { ctx -> TextureView(ctx).also(video.player::setVideoTextureView) },
-                onRelease = video.player::clearVideoTextureView,
-                modifier = (if (video.aspect > 0f) Modifier.aspectRatio(video.aspect) else Modifier.fillMaxSize())
-                    .graphicsLayer { alpha = if (video.firstFrame) 1f else 0f },
+    // Pinch and double tap zoom, one finger pans while zoomed, as in the full-screen viewer
+    // (#494); zoomed, the pager stops paging. Back to whole when paged away.
+    var zoom by remember { mutableFloatStateOf(1f) }
+    var pan by remember { mutableStateOf(Offset.Zero) }
+    LaunchedEffect(active) { if (!active) { zoom = 1f; pan = Offset.Zero } }
+    val zoomChanged by rememberUpdatedState(onZoom)
+    LaunchedEffect(zoom > 1f) { zoomChanged(zoom > 1f) }
+    Box(
+        Modifier
+            .fillMaxSize()
+            .pointerInput(Unit) {
+                detectTapGestures(
+                    onTap = { onTap() },
+                    onDoubleTap = { at ->
+                        if (zoom > 1f) {
+                            zoom = 1f
+                            pan = Offset.Zero
+                        } else {
+                            zoom = DOUBLE_TAP_ZOOM
+                            val center = Offset(size.width / 2f, size.height / 2f)
+                            pan = clampPan((center - at) * (zoom - 1f), zoom, size.width.toFloat(), size.height.toFloat())
+                        }
+                    },
+                )
+            }
+            .videoPinchZoom({ zoom }, { pan }) { z, o ->
+                zoom = z
+                pan = o
+            },
+        contentAlignment = Alignment.Center,
+    ) {
+        Box(
+            Modifier.fillMaxSize().graphicsLayer {
+                scaleX = zoom
+                scaleY = zoom
+                translationX = pan.x
+                translationY = pan.y
+            },
+            contentAlignment = Alignment.Center,
+        ) {
+            AsyncImage(
+                model = rememberSizedRequest(p.previewUrl, decodeWidth),
+                contentDescription = null,
+                contentScale = ContentScale.Fit,
+                modifier = Modifier.fillMaxSize(),
             )
+            if (mine) {
+                AndroidView(
+                    factory = { ctx -> TextureView(ctx).also(video.player::setVideoTextureView) },
+                    onRelease = video.player::clearVideoTextureView,
+                    modifier = (if (video.aspect > 0f) Modifier.aspectRatio(video.aspect) else Modifier.fillMaxSize())
+                        .graphicsLayer { alpha = if (video.firstFrame) 1f else 0f },
+                )
+            }
         }
         when {
             // Stopped at the end (Loop videos off, #156): play it again.

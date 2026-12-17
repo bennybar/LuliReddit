@@ -29,8 +29,20 @@ data class FeedState(
     val loadingMore: Boolean = false,
     val moreFailed: Boolean = false, // the last next-page request failed: the footer offers Retry
     val hasPending: Boolean = false, // a fresh page is staged behind a "New posts" pill
+    // The posts already read when they were loaded: For You's "Hide opened posts" hides only
+    // these, so a post read while the list is up (Mark read on scroll) stays until the next
+    // load, and scrolling back up finds it (#490).
+    val readAtLoad: Set<String> = emptySet(),
 ) {
     val hasMore: Boolean get() = !after.isNullOrEmpty()
+
+    /** [more] appended as the next page; those of them already in [read] count as read when loaded. */
+    fun plusPage(more: List<Post>, after: String?, read: Set<String>): FeedState {
+        // A post the list already has keeps what it was: read since it showed, it stays.
+        val had = posts.mapTo(HashSet()) { it.id }
+        val readNow = more.mapNotNullTo(HashSet()) { p -> p.id.takeIf { it in read && it !in had } }
+        return copy(posts = posts + more, after = after, loadingMore = false, readAtLoad = if (readNow.isEmpty()) readAtLoad else readAtLoad + readNow)
+    }
 }
 
 /** The feed's async state (Riverpod's AsyncValue<FeedState>). */
@@ -194,6 +206,9 @@ class FeedController(val key: String) {
     /** The post Browse media (#103) was on when it closed: the list scrolls to it, then clears it. */
     val browsedTo = MutableStateFlow<String?>(null)
 
+    /** After the Hide read posts button (#493): the post the list goes to once it shows without them. */
+    var afterHideRead: String? = null
+
     /**
      * Home and For You open with the shuffling deck and deal their cards in,
      * rather than painting the last saved page and then swapping it out.
@@ -249,7 +264,7 @@ class FeedController(val key: String) {
                 if (redditHome) app.forYou.redditHome.status.value = HomeStatus.Saved(savedAt)
                 // The saved page has no paging cursor: mark it so reaching its
                 // end fetches more (see loadMore) instead of stopping there.
-                _ui.value = FeedUi.Data(FeedState(page.items, sort, time, page.after ?: RESTORED_PAGE))
+                _ui.value = FeedUi.Data(FeedState(page.items, sort, time, page.after ?: RESTORED_PAGE, readAtLoad = app.history.ids.value))
             } else {
                 // Tries again too (#442): this is the morning open after Android ended the app
                 // overnight, when the network may not be up yet. With one try, a failure showed
@@ -293,8 +308,8 @@ class FeedController(val key: String) {
      * "Hide read posts": drops posts already in history as each page arrives.
      * Filtering when fetched rather than live keeps a post you've just read
      * (or scrolled past) from vanishing under you; the next load skips it.
-     * It covers For You too (#148); For You's own option also hides them live,
-     * as you read. Reddit Home is left as Reddit sends it. Feeds only (front page,
+     * It covers For You too (#148); For You's own option hides them at the next
+     * load too (FeedState.readAtLoad, #490). Reddit Home is left as Reddit sends it. Feeds only (front page,
      * custom feeds) unless "Also in subreddits" is on: browsing one subreddit
      * you often want to see what you've read.
      */
@@ -396,7 +411,7 @@ class FeedController(val key: String) {
             if (cached != null) {
                 showingCache = true
                 scrolledOverCache = false
-                _ui.value = FeedUi.Data(FeedState(cached.items, sort, time, cached.after))
+                _ui.value = FeedUi.Data(FeedState(cached.items, sort, time, cached.after, readAtLoad = app.history.ids.value))
             }
         }
         // A try after the saved page was painted: it's still the one on screen.
@@ -432,7 +447,7 @@ class FeedController(val key: String) {
             // (refreshIfExpired) retried at once, swapping in the loading deck
             // and losing the scroll position each time while offline.
             lastLoaded = System.currentTimeMillis()
-            return FeedState(cached.items, sort, time, cached.after)
+            return FeedState(cached.items, sort, time, cached.after, readAtLoad = app.history.ids.value)
         }
         // Reddit couldn't be reached and the client handed back its saved copy: with
         // the network still waking up (a morning open, #393) that looked like a fresh
@@ -456,9 +471,9 @@ class FeedController(val key: String) {
                 pending = listing.items
                 pendingAfter = listing.after
             }
-            return FeedState(cached.items, sort, time, cached.after, hasPending = fresh)
+            return FeedState(cached.items, sort, time, cached.after, hasPending = fresh, readAtLoad = current?.readAtLoad ?: app.history.ids.value)
         }
-        return FeedState(listing.items, sort, time, listing.after)
+        return FeedState(listing.items, sort, time, listing.after, readAtLoad = app.history.ids.value)
     }
 
     /** The list was scrolled by hand (from the list view). */
@@ -659,7 +674,7 @@ class FeedController(val key: String) {
         val p = pending ?: return
         generation++
         // (A page that was loading for the old list is dropped, so clear its spinner.)
-        _ui.value = FeedUi.Data(cur.copy(posts = p, after = pendingAfter, hasPending = false, loadingMore = false))
+        _ui.value = FeedUi.Data(cur.copy(posts = p, after = pendingAfter, hasPending = false, loadingMore = false, readAtLoad = app.history.ids.value))
         pending = null
         pendingAfter = null
     }
@@ -683,7 +698,7 @@ class FeedController(val key: String) {
                 val latest = current ?: cur
                 val shown = if (restored) latest.posts.mapTo(HashSet()) { it.id } else emptySet()
                 val more = if (restored) listing.items.filter { it.id !in shown } else listing.items
-                _ui.value = FeedUi.Data(latest.copy(posts = latest.posts + more, after = listing.after, loadingMore = false))
+                _ui.value = FeedUi.Data(latest.plusPage(more, listing.after, app.history.ids.value))
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
@@ -693,6 +708,21 @@ class FeedController(val key: String) {
             }
         }
     }
+}
+
+/**
+ * The Hide read posts button (#493): the post to bring to the top, the first one left at or
+ * below [top] (the first post showing when it was pressed). The list keeps its place by a
+ * post's key: with [top] hidden it kept the row number instead, and the unread posts that
+ * moved up above it were skipped. Null when [top] stays (the list keeps its place by
+ * itself), isn't known, or nothing below it is left.
+ */
+internal fun firstLeftFrom(before: List<Post>, read: Set<String>, top: String?): String? {
+    if (top == null || top !in read) return null
+    val i = before.indexOfFirst { it.id == top }
+    if (i < 0) return null
+    for (j in i + 1 until before.size) if (before[j].id !in read) return before[j].id
+    return null
 }
 
 /** "45 s", "12 min", "9 h 5 min" for Feed activity. */

@@ -701,7 +701,7 @@ fun SettingsList(
             Icons.Rounded.DoneAll, s.markReadOnScroll, if (s.trackHistory) ctrl::setMarkReadOnScroll else null,
         )
         switch(
-            "Hide opened posts in \"For You\"", "Posts you've opened or marked read leave For You when you come back. Off: they stay",
+            "Hide opened posts in \"For You\"", "Posts you've opened or marked read leave For You when it next loads. Off: they stay",
             Icons.Outlined.MarkEmailRead, s.autoHideReadForYou, ctrl::setAutoHideReadForYou,
         )
         divider("read-filters")

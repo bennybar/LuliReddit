@@ -191,7 +191,7 @@ internal fun videoTime(ms: Long): String {
 
 /** Full-screen video player, with sound unless Settings → Open videos muted. */
 private const val MAX_VIDEO_ZOOM = 5f
-private const val DOUBLE_TAP_ZOOM = 2.5f
+internal const val DOUBLE_TAP_ZOOM = 2.5f
 
 /** Keeps a zoomed video covering the screen: it pans at most to its edges. */
 internal fun clampPan(pan: Offset, zoom: Float, width: Float, height: Float): Offset {
@@ -199,6 +199,26 @@ internal fun clampPan(pan: Offset, zoom: Float, width: Float, height: Float): Of
     val maxY = height * (zoom - 1f) / 2f
     return Offset(pan.x.coerceIn(-maxX, maxX), pan.y.coerceIn(-maxY, maxY))
 }
+
+/**
+ * Pinch zooms a video ([zoom], 1 to 5×) and one finger pans it ([pan]) once zoomed in:
+ * the full-screen viewer's, and Browse media's (#494).
+ */
+internal fun Modifier.videoPinchZoom(zoom: () -> Float, pan: () -> Offset, onChange: (zoom: Float, pan: Offset) -> Unit): Modifier =
+    pointerInput(Unit) {
+        awaitEachGesture {
+            awaitFirstDown(requireUnconsumed = false)
+            do {
+                val event = awaitPointerEvent()
+                // One finger only pans once zoomed in, so it doesn't take over other drags.
+                if (event.changes.size > 1 || zoom() > 1f) {
+                    val z = (zoom() * event.calculateZoom()).coerceIn(1f, MAX_VIDEO_ZOOM)
+                    onChange(z, if (z <= 1f) Offset.Zero else clampPan(pan() + event.calculatePan(), z, size.width.toFloat(), size.height.toFloat()))
+                    event.changes.forEach { if (it.positionChanged()) it.consume() }
+                }
+            } while (event.changes.any { it.pressed })
+        }
+    }
 
 /**
  * [progress] and [growth]: a clip opened from its spot in a card or the post grows out of it
@@ -415,20 +435,9 @@ internal fun VideoViewer(route: MediaViewer.Video, progress: () -> Float = { 1f 
                             },
                         )
                     }
-                    .pointerInput(Unit) {
-                        awaitEachGesture {
-                            awaitFirstDown(requireUnconsumed = false)
-                            do {
-                                val event = awaitPointerEvent()
-                                // One finger only pans once zoomed in, so it doesn't take over other drags.
-                                if (event.changes.size > 1 || zoom > 1f) {
-                                    zoom = (zoom * event.calculateZoom()).coerceIn(1f, MAX_VIDEO_ZOOM)
-                                    pan = if (zoom <= 1f) Offset.Zero
-                                    else clampPan(pan + event.calculatePan(), zoom, size.width.toFloat(), size.height.toFloat())
-                                    event.changes.forEach { if (it.positionChanged()) it.consume() }
-                                }
-                            } while (event.changes.any { it.pressed })
-                        }
+                    .videoPinchZoom({ zoom }, { pan }) { z, p ->
+                        zoom = z
+                        pan = p
                     },
                 contentAlignment = Alignment.Center,
             ) {

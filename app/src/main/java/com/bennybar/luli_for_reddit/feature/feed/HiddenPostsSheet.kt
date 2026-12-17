@@ -51,8 +51,8 @@ private class HiddenGroup(
  * community, remove the filter, or turn Hide NSFW off. The feed updates as you tap.
  */
 @OptIn(ExperimentalMaterial3Api::class)
-suspend fun showHiddenPosts(feedKey: String, posts: List<Post>) {
-    val rules = HideRules.now(feedKey)
+suspend fun showHiddenPosts(feedKey: String, posts: List<Post>, readAtLoad: Set<String>) {
+    val rules = HideRules.now(feedKey, readAtLoad)
     val byWhy = LinkedHashMap<HiddenWhy, MutableList<Post>>()
     for (p in posts.distinctBy { it.id }) rules.why(p)?.let { byWhy.getOrPut(it) { mutableListOf() }.add(p) }
     if (byWhy.isEmpty()) return
