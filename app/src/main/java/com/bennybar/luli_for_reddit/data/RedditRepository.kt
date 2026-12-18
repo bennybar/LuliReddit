@@ -243,7 +243,7 @@ class RedditRepository(val client: RedditClient) {
         limit: Int = 25,
     ): Listing<Post> {
         val base = if (subreddit == null) "" else "/r/$subreddit"
-        return orGql({
+        return orGql("feed", {
             val res = client.getResult("$base/${sort.path}", postsQuery(sort, time, after, limit, srDetail = !isOneCommunity(subreddit)))
             parse { parsePostListing(res.json, res.fromCache) }
         }) {
@@ -309,7 +309,7 @@ class RedditRepository(val client: RedditClient) {
             query["comment"] = focusCommentId
             query["context"] = 3
         }
-        return orGql({ client.get(path, query) }) {
+        return orGql("thread", { client.get(path, query) }) {
             // Reddit's app loads the post by id and its comments side by side.
             coroutineScope {
                 val post = async { client.gql("PostsByIds", GQL_POSTS_BY_IDS, postsByIdsVariables(listOf("t3_$postId"))) }
@@ -613,7 +613,7 @@ class RedditRepository(val client: RedditClient) {
 
     /** dir: 1 upvote, -1 downvote, 0 clear. */
     suspend fun vote(fullname: String, dir: Int) {
-        orGql({ client.post("/api/vote", mapOf("id" to fullname, "dir" to "$dir", "rank" to "10")) }) {
+        orGql("vote", { client.post("/api/vote", mapOf("id" to fullname, "dir" to "$dir", "rank" to "10")) }) {
             val post = fullname.startsWith("t3_")
             val state = when (dir) { 1 -> "UP"; -1 -> "DOWN"; else -> "NONE" }
             gqlMutation(
@@ -656,11 +656,18 @@ class RedditRepository(val client: RedditClient) {
         return gqlAuthorIcons(trees) to next
     }
 
-    private suspend fun <T> orGql(rest: suspend () -> T, gql: suspend () -> T): T {
+    // Kinds of request ([orGql]'s kind) whose REST form Reddit refused with the
+    // website sign-in: later ones go straight to GraphQL, without first losing a
+    // round trip to the same 403 (Countly: about 2,000 a day, most feed pages).
+    private val restRefused: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
+
+    private suspend fun <T> orGql(kind: String, rest: suspend () -> T, gql: suspend () -> T): T {
+        if (kind in restRefused && client.isWebMode()) return gql()
         try {
             return rest()
         } catch (e: RedditApiException) {
             if (e.statusCode != 403 || e.reason != null || !client.isWebMode()) throw e
+            restRefused += kind
             return gql()
         }
     }
@@ -702,7 +709,7 @@ class RedditRepository(val client: RedditClient) {
     }
 
     suspend fun setSaved(fullname: String, saved: Boolean) {
-        orGql({ client.post(if (saved) "/api/save" else "/api/unsave", mapOf("id" to fullname)) }) {
+        orGql("save", { client.post(if (saved) "/api/save" else "/api/unsave", mapOf("id" to fullname)) }) {
             val post = fullname.startsWith("t3_")
             gqlMutation(
                 if (post) "UpdatePostSaveState" else "UpdateCommentSaveState",

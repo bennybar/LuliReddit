@@ -142,6 +142,9 @@ final class RedditRepository: Sendable {
     let client: RedditClient
 
     private struct State {
+        // Kinds of request ([orGql]'s kind) whose REST form Reddit refused with
+        // the website sign-in: later ones go straight to GraphQL.
+        var restRefused: Set<String> = []
         // Short-lived cache of the subscription list — it's expensive (up to 5
         // sequential paged requests) and hit on every For You build. Config is
         // pushed in from settings.
@@ -321,7 +324,7 @@ final class RedditRepository: Sendable {
         limit: Int = 25
     ) async throws -> Listing<Post> {
         let base = subreddit.map { "/r/\($0)" } ?? ""
-        return try await orGql {
+        return try await orGql("feed") {
             let res = try await self.client.getResult("\(base)/\(sort.path)", self.postsQuery(sort, time, after, limit))
             return self.parsePostListing(res.json, fromCache: res.fromCache)
         } gql: {
@@ -365,7 +368,7 @@ final class RedditRepository: Sendable {
             query.append(("comment", focusCommentId))
             query.append(("context", "3"))
         }
-        return try await orGql {
+        return try await orGql("thread") {
             try await self.client.get(path, query)
         } gql: {
             // Reddit's app loads the post by id and its comments side by side.
@@ -681,7 +684,7 @@ final class RedditRepository: Sendable {
 
     /// dir: 1 upvote, -1 downvote, 0 clear.
     func vote(_ fullname: String, dir: Int) async throws {
-        try await orGql {
+        try await orGql("vote") {
             try await self.client.post("/api/vote", [("id", fullname), ("dir", "\(dir)"), ("rank", "10")])
         } gql: {
             let post = fullname.hasPrefix("t3_")
@@ -700,14 +703,20 @@ final class RedditRepository: Sendable {
     /// did for search and /by_id) the same thing through GraphQL ([gql]). A
     /// 403 with a reason (a private, quarantined or gated subreddit) is
     /// Reddit's own answer, not the edge's page.
+    /// Once Reddit has refused a [kind] of request this way, later ones go
+    /// straight to GraphQL, without first losing a round trip to the same 403.
     @discardableResult
-    private func orGql<T>(_ rest: () async throws -> T, gql: () async throws -> T) async throws -> T {
+    private func orGql<T>(_ kind: String, _ rest: () async throws -> T, gql: () async throws -> T) async throws -> T {
+        if state.withLock({ $0.restRefused.contains(kind) }), await client.isWebMode() {
+            return try await gql()
+        }
         do {
             return try await rest()
         } catch let e as RedditApiException {
             if e.statusCode != 403 { throw e }
             if e.reason != nil { throw e }
             if await !client.isWebMode() { throw e }
+            state.withLock { _ = $0.restRefused.insert(kind) }
             return try await gql()
         }
     }
@@ -750,7 +759,7 @@ final class RedditRepository: Sendable {
     }
 
     func setSaved(_ fullname: String, saved: Bool) async throws {
-        try await orGql {
+        try await orGql("save") {
             try await self.client.post(saved ? "/api/save" : "/api/unsave", [("id", fullname)])
         } gql: {
             let post = fullname.hasPrefix("t3_")

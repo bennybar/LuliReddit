@@ -283,6 +283,22 @@ final class RedditRepositoryTests: XCTestCase {
         XCTAssertNotNil(r.rawPost("a"))
     }
 
+    func testOnceRefusedTheNextPageGoesStraightToGraphQl() async throws {
+        StubProtocol.start { [gqlPost] r in
+            guard r.url!.host == "cf.gql-fed.reddit.com" else { return .init(status: 403, body: "<html>blocked</html>") }
+            let body = (try? Data(reading: r.httpBodyStream)) ?? Data()
+            if String(decoding: body, as: UTF8.self).contains("PostsByIds") {
+                return .init(body: #"{"data":{"postsInfoByIds":[\#(gqlPost)]}}"#)
+            }
+            return .init(body: #"{"data":{"homeV3":{"elements":{"edges":[{"node":{"groupId":"t3_a"}}]}}}}"#)
+        }
+        let r = repo(webItems())
+        _ = try await r.getPosts()
+        let l = try await r.getPosts(after: "t3_a")
+        XCTAssertEqual(l.items.map(\.title), ["Via GraphQL"])
+        XCTAssertEqual(StubProtocol.requests.filter { $0.url!.host != "cf.gql-fed.reddit.com" }.count, 1, "the refused .json is asked once, not per page")
+    }
+
     func testA403WithAReasonIsRedditsOwnAnswerNotTheEdge() async {
         StubProtocol.start { _ in .init(status: 403, body: #"{"reason":"private"}"#) }
         do {

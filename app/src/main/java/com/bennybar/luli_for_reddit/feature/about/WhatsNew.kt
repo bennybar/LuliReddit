@@ -55,6 +55,12 @@ class Release(val version: String, val date: String, val highlights: List<String
  */
 val CHANGELOG = listOf(
     Release(
+        "2.0.193", "Dec 18, 2026",
+        listOf(
+            "Faster feeds with the website sign-in: once Reddit turns down a feed's old format, Ilay asks for it the way Reddit's own app does straight away, instead of first making a request Reddit always refuses for every page",
+        ),
+    ),
+    Release(
         "2.0.192", "Dec 18, 2026",
         listOf(
             "Videos have a rotate button, in the viewer and in Browse media: watch in landscape even with your phone's rotation locked. Closing the video turns the app back to portrait (#496)",
