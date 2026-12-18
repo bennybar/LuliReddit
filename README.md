@@ -1,7 +1,11 @@
 # Ilay for Reddit
 
+**Why Ilay:** a native, fast Reddit client with a For You feed that learns on
+your phone, not on a server, and that keeps working without an API key.
+
 A fast, modern Reddit client for Android, built natively with Kotlin and
-Jetpack Compose in a Material 3 Expressive design. You bring your own Reddit API credentials. The app talks
+Jetpack Compose in a Material 3 Expressive design. You sign in on reddit.com
+itself; no API key needed. The app talks
 directly to Reddit; the only other data it sends is anonymous usage stats and
 crash reports, to Ilay's own server (app launches, version, OS, country, which
 feed you use, and a rough count of posts opened per visit — no account names,
@@ -48,6 +52,21 @@ usage stats.
   <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/5.png" width="200" alt="Settings">
 </p>
 
+## Compared with Infinity and RedReader
+
+Two well-known open-source Android clients, as of December 2026:
+
+| | Ilay | Infinity | RedReader |
+|---|---|---|---|
+| Sign-in | Reddit's own website sign-in, no API key | Reddit's API | Reddit's API (accessibility exemption from 2023) |
+| Recommendations | On-device For You feed, Blend and Digest | Reddit's feeds | Reddit's feeds |
+| Design | Material 3 Expressive, Compose | Material, Views | Lightweight, built for screen readers |
+
+RedReader is the better pick if you rely on a screen reader; Infinity has years
+of polish and a large settings catalogue. Ilay is for you if you want a modern
+look, a feed that learns what you like, and a sign-in that doesn't depend on
+Reddit's API keys. Spotted something out of date? Open an issue.
+
 ## How the "For You" feed works
 
 Reddit doesn't give third-party apps access to its own recommendation engine, so
@@ -86,27 +105,27 @@ phone.
 
 Download the APK from the
 [latest release](https://github.com/bennybar/LuliReddit/releases/latest) and
-install it. The app checks GitHub for newer releases and can update itself.
+install it, or add it to Obtainium:
+
+[<img src="https://raw.githubusercontent.com/ImranR98/Obtainium/main/assets/graphics/badge_obtainium.png" alt="Get it on Obtainium" height="54">](https://apps.obtainium.imranr.dev/redirect?r=obtainium://add/https://github.com/bennybar/LuliReddit)
+
+The app checks GitHub for newer releases and can update itself. News, help and
+feedback: [r/IlayFR](https://www.reddit.com/r/IlayFR/).
 
 ## First run
 
-**Recommended — official API (bring your own key):**
+Tap **Sign in with Reddit**. Reddit's own sign-in page opens inside Ilay; your
+password goes only to Reddit, and no API key is needed.
 
-1. Go to <https://www.reddit.com/prefs/apps> and create an app of type
-   **installed app**.
-2. Set the redirect URI to exactly `luli://oauth`.
-3. Copy the client ID (shown under the app name) into the login screen and
-   connect.
+> ⚠️ This uses Reddit's website rather than its official API. It can stop
+> working if Reddit changes its site, and Reddit could treat it as against its
+> usage policy. (See `docs/hydra-fallback.md`.)
 
-**Fallback — sign in via website (no API key):** Reddit has begun restricting
-who can create API keys. If you can't, the login screen offers *"Sign in via
-website"*, which logs you in through reddit.com directly (no key needed).
-
-> ⚠️ This fallback is **not** Reddit's official API. It may stop working if
-> Reddit changes their site, and Reddit could treat it as against their usage
-> policy and restrict or ban accounts that use it. It's off by default and gated
-> behind an explicit warning — use it at your own risk. The API-key method above
-> is always preferred. (See `docs/hydra-fallback.md`.)
+**Signed in with an API key from an older version?** Reddit stopped issuing
+new API keys on 31 October 2026, starts cutting off personal keys on
+**12 January 2027**, and ends the remaining public API in **March 2027**. Ilay
+shows a notice on Home; tap *Switch to website sign-in* (or Settings → Account)
+and sign in with the same username to keep all your data.
 
 ## Build from source
 
@@ -122,8 +141,8 @@ Release signing reads `key.properties` and the keystore from the repo root
 ## Tech
 
 Kotlin, Jetpack Compose with Material 3 Expressive, Navigation Compose, OkHttp,
-kotlinx.serialization, Coil, Media3, WorkManager. Reddit OAuth2
-(installed-app flow), credentials stored in Android's encrypted storage.
+kotlinx.serialization, Coil, Media3, WorkManager. Reddit's
+website sign-in, credentials stored in Android's encrypted storage.
 No Google Play Services.
 
 Not affiliated with Reddit, Inc.
