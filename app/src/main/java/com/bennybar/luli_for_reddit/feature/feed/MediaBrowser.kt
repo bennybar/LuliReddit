@@ -14,6 +14,9 @@ import kotlinx.coroutines.delay
 import androidx.media3.common.C
 import androidx.compose.runtime.mutableLongStateOf
 import com.bennybar.luli_for_reddit.feature.media.SpeedButton
+import com.bennybar.luli_for_reddit.feature.media.RotateButton
+import com.bennybar.luli_for_reddit.feature.media.VideoRotation
+import com.bennybar.luli_for_reddit.feature.media.rememberVideoRotation
 import androidx.compose.material.icons.outlined.Chat
 import androidx.compose.material.icons.rounded.Replay
 import android.content.Context
@@ -447,6 +450,7 @@ internal fun FeedMediaBrowser(route: MediaViewer.Feed) {
     }
     LifecycleEventEffect(Lifecycle.Event.ON_PAUSE) { video.player.pause() }
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { if (video.owner != null && !video.paused) video.player.play() }
+    val rotation = rememberVideoRotation()
 
     var overlay by remember { mutableStateOf(true) }
     var zoomed by remember { mutableStateOf(false) }
@@ -458,6 +462,8 @@ internal fun FeedMediaBrowser(route: MediaViewer.Feed) {
     val lastViewed = remember { mutableStateOf<String?>(null) }
     LaunchedEffect(settled?.id) {
         val p = settled ?: return@LaunchedEffect
+        // A clip turned to landscape (#496) goes back once paged away from.
+        rotation.restore()
         lastViewed.value = p.id
         nav.viewers.browsingPostId = p.id
         app.forYou.learner.viewMedia(p)
@@ -609,6 +615,7 @@ internal fun FeedMediaBrowser(route: MediaViewer.Feed) {
                     PostOverlay(
                         current,
                         video.takeIf { isVideoPost(current) },
+                        rotation,
                         Modifier
                             .align(Alignment.BottomCenter)
                             .alpha(overlayAlpha)
@@ -760,7 +767,7 @@ private fun VideoPage(p: Post, active: Boolean, video: BrowserVideo, decodeWidth
  * overlay shows: tap or drag it to jump. Not until the clip knows its length.
  */
 @Composable
-private fun BrowserSeekBar(video: BrowserVideo) {
+private fun BrowserSeekBar(video: BrowserVideo, rotation: VideoRotation) {
     var position by remember { mutableLongStateOf(0L) }
     var duration by remember { mutableLongStateOf(0L) }
     var buffered by remember { mutableLongStateOf(0L) }
@@ -804,12 +811,13 @@ private fun BrowserSeekBar(video: BrowserVideo) {
                 if (video.muted) "Unmute" else "Mute",
             )
         }
+        RotateButton(rotation)
     }
 }
 
 @kotlin.OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun PostOverlay(p: Post, video: BrowserVideo?, modifier: Modifier) {
+private fun PostOverlay(p: Post, video: BrowserVideo?, rotation: VideoRotation, modifier: Modifier) {
     val nav = LocalNavigator.current
     val settings by app.settings.state.collectAsStateWithLifecycle()
     val actions = remember(p, nav) { PostActions(p, nav) }
@@ -861,7 +869,7 @@ private fun PostOverlay(p: Post, video: BrowserVideo?, modifier: Modifier) {
         )
         p.linkFlair?.takeIf { settings.postFlairs }?.let { CalmFlair(it, Modifier.padding(top = 6.dp), from = p) }
         Spacer(Modifier.height(8.dp))
-        if (video != null && video.owner == p.id) BrowserSeekBar(video)
+        if (video != null && video.owner == p.id) BrowserSeekBar(video, rotation)
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             VotePill(score, likes, onUp = { actions.vote(1) }, onDown = { actions.vote(-1) })
             Row(

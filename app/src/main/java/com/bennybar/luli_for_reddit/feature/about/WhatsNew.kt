@@ -55,6 +55,12 @@ class Release(val version: String, val date: String, val highlights: List<String
  */
 val CHANGELOG = listOf(
     Release(
+        "2.0.192", "Dec 18, 2026",
+        listOf(
+            "Videos have a rotate button, in the viewer and in Browse media: watch in landscape even with your phone's rotation locked. Closing the video turns the app back to portrait (#496)",
+        ),
+    ),
+    Release(
         "2.0.191", "Dec 18, 2026",
         listOf(
             "Reddit is ending sign-ins with your own API key (from January 12, 2027, fully in March). If you use one, a notice on Home lets you switch to the website sign-in in one tap, keeping your settings, history and drafts",
