@@ -138,7 +138,10 @@ private enum AccountAction {
     switch action {
     case let .switchTo(username): await app.session.switchAccount(username)
     case let .remove(username): await confirmRemove(username)
-    case .add: await addAccount()
+    // The website sign-in with fresh cookies, whatever the current account uses: Reddit is
+    // ending API keys, so new accounts don't take one (the web login screen signs the new
+    // account in and reports "Could not add account: …" itself).
+    case .add: app.navigator.push(.webLogin(clearFirst: true))
     case nil: break
     }
 }
@@ -214,25 +217,10 @@ private struct AccountSheet: View {
     }
 }
 
-@MainActor private func addAccount() async {
-    do {
-        if await app.session.authMode() == "web" {
-            // Match the current method: website-session add with fresh cookies
-            // (the web login screen signs the new account in and reports
-            // "Could not add account: …" itself — this push returns at once).
-            app.navigator.push(.webLogin(clearFirst: true))
-        } else {
-            try await app.session.addAccount()
-        }
-    } catch {
-        app.navigator.showSnackbar("Could not add account: \(error.localizedDescription)")
-    }
-}
-
 @MainActor private func confirmRemove(_ username: String) async {
     let ok = await confirmDialog(
         "Log out of u/\(username)?",
-        "This removes the account from this device. Your saved API credentials stay so you can add it again.",
+        "This removes the account from this device.",
         "Log out",
         destructive: true
     )
@@ -248,8 +236,8 @@ struct SignInPrompt: View {
         VStack(alignment: .leading, spacing: 10) {
             Label("Browsing without an account", systemImage: "binoculars").font(.headline)
             Text(message)
-            // Ends the anonymous session; the app then shows login (the
-            // Client ID stays filled in).
+            // Ends the anonymous session; the app then shows login (website
+            // sign-in only: browsing without an account isn't offered there any more).
             Button("Sign in", systemImage: "person.crop.circle") {
                 Task { await app.session.logout() }
             }

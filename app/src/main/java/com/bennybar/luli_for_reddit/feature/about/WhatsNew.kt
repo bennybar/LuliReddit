@@ -55,6 +55,14 @@ class Release(val version: String, val date: String, val highlights: List<String
  */
 val CHANGELOG = listOf(
     Release(
+        "2.0.191", "Dec 18, 2026",
+        listOf(
+            "Reddit is ending sign-ins with your own API key (from January 12, 2027, fully in March). If you use one, a notice on Home lets you switch to the website sign-in in one tap, keeping your settings, history and drafts",
+            "New sign-ins use the website sign-in only, since Reddit no longer issues API keys",
+            "Browsing without an account will stop working when Reddit ends API keys: Ilay now asks you to sign in instead of showing empty feeds",
+        ),
+    ),
+    Release(
         "2.0.190", "Dec 17, 2026",
         listOf(
             "Read posts no longer vanish as you scroll: with hiding read posts on, they leave the feed when it next loads, so you can scroll back up (#490)",

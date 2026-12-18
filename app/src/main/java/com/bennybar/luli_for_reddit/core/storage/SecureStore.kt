@@ -155,12 +155,6 @@ class SecureStore(private val context: Context) {
         delete(K_ACCESS_TOKEN, K_REFRESH_TOKEN, K_TOKEN_EXPIRY)
     }
 
-    /** Browsing without an account: an app-only token, no user/refresh/cookie. */
-    suspend fun saveAnonymousSession() {
-        write(K_AUTH_MODE, "anon")
-        delete(K_REFRESH_TOKEN, K_USERNAME, K_WEB_COOKIE, K_WEB_MODHASH)
-    }
-
     // --- Multi-account ---
     // {username: account} where each value is an OAuth account
     // {"mode":"oauth","rt":...} or a website-session account

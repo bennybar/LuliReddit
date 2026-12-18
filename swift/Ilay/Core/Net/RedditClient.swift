@@ -255,6 +255,9 @@ actor RedditClient {
             do {
                 result = try await once()
             } catch is URLError {}
+            // Browsing without an account (no username): a brand-new app-only token
+            // refused as well means Reddit no longer takes the saved Client ID.
+            if result.status == 401, username.isEmpty { auth.onAccessEnded() }
         }
         // Anonymous error stats: the address as a template, never its names or ids.
         if result.status >= 400 { Analytics.apiError(url: url, status: result.status) }

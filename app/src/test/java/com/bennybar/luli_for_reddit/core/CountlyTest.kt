@@ -66,6 +66,15 @@ class CountlyTest {
     }
 
     @Test
+    fun loginMethodIsACustomUserProperty() {
+        val r = Countly.userDetails(Countly.base("d", "US", "s", "1", now, tz), mapOf("login_method" to "website"))
+        val details = AppJson.parseToJsonElement(r["user_details"]!!).jsonObject
+        assertEquals(setOf("custom"), details.keys) // nothing about the person
+        assertEquals("website", details["custom"]!!.jsonObject["login_method"]!!.jsonPrimitive.content)
+        assertEquals("0.0.0.0", r["ip_address"])
+    }
+
+    @Test
     fun bulkBodyIsAFormWithTheRequests() {
         val r1 = Countly.request(Countly.sessionDuration(Countly.base("d", "US", "s", "1", now, tz), 5))
         val r2 = Countly.request(Countly.endSession(Countly.base("d", "US", "s", "1", now, tz), 7))

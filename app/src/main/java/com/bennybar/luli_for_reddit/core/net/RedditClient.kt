@@ -256,6 +256,9 @@ class RedditClient(
                 tokenExpiry = store.tokenExpiry()
                 // If the retry itself fails, fall through to the original answer.
                 result = try { once() } catch (_: IOException) { result }
+                // Browsing without an account (no username): a brand-new app-only token
+                // refused as well means Reddit no longer takes the saved Client ID.
+                if (result.first == 401 && username.isEmpty()) auth.accessEnded.value = true
             }
         }
         // Anonymous error stats: the address as a template, never its names or ids.

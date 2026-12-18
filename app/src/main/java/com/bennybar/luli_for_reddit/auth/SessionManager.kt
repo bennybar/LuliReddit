@@ -1,6 +1,5 @@
 package com.bennybar.luli_for_reddit.auth
 
-import android.content.Context
 import com.bennybar.luli_for_reddit.core.storage.Prefs
 import com.bennybar.luli_for_reddit.core.storage.SecureStore
 import kotlinx.coroutines.CoroutineScope
@@ -117,32 +116,11 @@ class SessionManager(
             repo.forgetRefresh()
             setHasAccount(true)
             _state.value = SessionState.LoggedIn(AuthSession(username))
+            // The account signed in with an API key can sign in here too: its entry
+            // (by username) becomes the website one, and the session state stays the
+            // same, so this is what tells the client and screens its login changed.
+            _accountsVersion.value++
         }
-    }
-
-    /** The full interactive login (first account or another one). */
-    suspend fun login(context: Context, clientId: String, redirectUri: String, ephemeral: Boolean = false) {
-        val username = repo.login(context, clientId, redirectUri, ephemeral)
-        lock.withLock {
-            store.refreshToken()?.let { store.upsertAccount(username, it) }
-            setHasAccount(true)
-            _state.value = SessionState.LoggedIn(AuthSession(username))
-        }
-    }
-
-    /** Starts browsing without an account (needs only a Client ID). */
-    suspend fun browseAnonymously(clientId: String) {
-        repo.startAnonymous(clientId)
-        setHasAccount(true)
-        _state.value = SessionState.LoggedIn(AuthSession("", anonymous = true))
-    }
-
-    /** Adds another account, reusing the saved API credentials. */
-    suspend fun addAccount(context: Context) {
-        val clientId = store.clientId()
-        val redirectUri = store.redirectUri()
-        if (clientId == null || redirectUri == null) throw AuthException("No saved API credentials on this device.")
-        login(context, clientId, redirectUri, ephemeral = true)
     }
 
     // Account changes hold [lock], like reload(): a resume's reload reading the

@@ -67,7 +67,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -104,7 +103,6 @@ internal fun ProfileTab(selected: Boolean = true) {
     // What the Search screen's field grows out of, as on Posts (#295); only while shown.
     val searchSource = if (selected) Modifier.searchMorphSource() else Modifier
     val searchText = if (selected) Modifier.searchMorphSourceText() else Modifier
-    val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val session by app.session.state.collectAsStateWithLifecycle()
     val s = (session as? SessionState.LoggedIn)?.session
@@ -205,7 +203,7 @@ internal fun ProfileTab(selected: Boolean = true) {
             SideBarEdge(Modifier.weight(1f)) {
                 UserProfileBody(
                     username, Modifier.fillMaxSize(), app.feed.tabReselect(3),
-                    onSwitchAccount = { scope.launch { showAccountSheet(username, context) } },
+                    onSwitchAccount = { scope.launch { showAccountSheet(username) } },
                     headerOffsetState = profileHeader,
                     bannerBar = if (!bannerHeader) null else BannerBar(
                         leading = if (sideBar) ({ SideBarButton() }) else null,
@@ -306,7 +304,7 @@ internal suspend fun createMulti(username: String, subreddits: List<String> = em
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
-private suspend fun showAccountSheet(current: String, context: android.content.Context) {
+private suspend fun showAccountSheet(current: String) {
     // What to do once the sheet has closed.
     val action = Overlays.show<AccountAction> { done ->
         val cs = MaterialTheme.colorScheme
@@ -354,7 +352,10 @@ private suspend fun showAccountSheet(current: String, context: android.content.C
     when (action) {
         is AccountAction.Switch -> app.session.switchAccount(action.username)
         is AccountAction.Remove -> confirmRemove(action.username)
-        AccountAction.Add -> addAccount(context)
+        // Always the website sign-in, with fresh cookies (Reddit is ending API keys): the
+        // web login screen signs the new account in and reports "Could not add account: …"
+        // itself.
+        AccountAction.Add -> app.navigator.push(Route.WebLogin(clearFirst = true))
     }
 }
 
@@ -367,28 +368,13 @@ private sealed interface AccountAction {
     data object Add : AccountAction
 }
 
-private suspend fun addAccount(context: android.content.Context) {
-    try {
-        if (app.session.authMode() == "web") {
-            // Match the current method: website-session add with fresh cookies
-            // (the web login screen signs the new account in and reports
-            // "Could not add account: …" itself — this push returns at once).
-            app.navigator.push(Route.WebLogin(clearFirst = true))
-        } else {
-            app.session.addAccount(context)
-        }
-    } catch (e: Exception) {
-        app.navigatorOrNull?.showSnackbar("Could not add account: ${(e.message ?: e.toString()).removePrefix("Exception: ")}")
-    }
-}
-
 private suspend fun confirmRemove(username: String) {
     val ok = Overlays.show<Boolean> { done ->
         AlertDialog(
             onDismissRequest = { done(null) },
             title = { Text("Log out of u/$username?") },
             text = {
-                Text("This removes the account from this device. Your saved API credentials stay so you can add it again.")
+                Text("This removes the account from this device. You can add it again with the website sign-in.")
             },
             dismissButton = { TextButton(onClick = { done(false) }) { Text("Cancel") } },
             confirmButton = { Button(onClick = { done(true) }) { Text("Log out") } },
@@ -415,8 +401,8 @@ fun SignInPrompt(message: String, modifier: Modifier = Modifier) {
             Spacer(Modifier.height(8.dp))
             Text(message)
             Spacer(Modifier.height(12.dp))
-            // Ends the anonymous session; the app then shows login (the
-            // Client ID stays filled in).
+            // Ends the anonymous session; the app then shows login (website
+            // sign-in only: browsing without an account isn't offered there any more).
             Button(onClick = { scope.launch { app.session.logout() } }) {
                 Icon(Icons.AutoMirrored.Rounded.Login, null, Modifier.size(18.dp))
                 Spacer(Modifier.width(8.dp))

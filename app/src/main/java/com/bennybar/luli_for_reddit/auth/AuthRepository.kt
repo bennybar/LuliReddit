@@ -1,7 +1,5 @@
 package com.bennybar.luli_for_reddit.auth
 
-import android.content.Context
-import android.net.Uri
 import android.util.Base64
 import com.bennybar.luli_for_reddit.core.AppJson
 import com.bennybar.luli_for_reddit.core.RedditConstants
@@ -16,6 +14,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -23,14 +22,6 @@ import kotlinx.serialization.json.JsonElement
 import okhttp3.FormBody
 import okhttp3.Request
 import java.io.IOException
-
-/** Outcome of validating an entered client id (exists + is an "installed app"). */
-data class ConfigCheckResult(val valid: Boolean, val message: String) {
-    companion object {
-        val OK = ConfigCheckResult(true, "Client ID is valid and registered as an installed app.")
-        fun failed(message: String) = ConfigCheckResult(false, message)
-    }
-}
 
 /** Thrown during the interactive login with a human-readable, actionable message. */
 class AuthException(override val message: String) : Exception(message) {
@@ -53,123 +44,6 @@ class AuthRepository(private val store: SecureStore) {
             val text = withContext(Dispatchers.IO) { res.body.string() }
             return res.code to runCatching { AppJson.parseToJsonElement(text) }.getOrNull()
         }
-    }
-
-    /**
-     * Pre-flight check: confirms the client id exists at Reddit AND is an
-     * installed-app credential (the only correct type — the app has no client
-     * secret). The redirect URI is checked by Reddit during authorize.
-     */
-    suspend fun validateClientId(clientId: String): ConfigCheckResult {
-        if (clientId.isBlank()) return ConfigCheckResult.failed("Enter your Reddit Client ID.")
-        return try {
-            val (code, data) = tokenRequest(
-                clientId.trim(),
-                mapOf(
-                    "grant_type" to RedditConstants.INSTALLED_CLIENT_GRANT,
-                    "device_id" to RedditConstants.VALIDATION_DEVICE_ID,
-                ),
-            )
-            when {
-                code == 200 && data["access_token"].str() != null -> ConfigCheckResult.OK
-                code == 401 -> ConfigCheckResult.failed(
-                    "Reddit rejected this Client ID (401). Check that you copied the ID " +
-                        "shown under your app name at reddit.com/prefs/apps, and that the app " +
-                        "type is \"installed app\" (no secret).",
-                )
-                else -> ConfigCheckResult.failed(
-                    "Unexpected response from Reddit (HTTP $code). Verify the app exists and is an installed app.",
-                )
-            }
-        } catch (e: IOException) {
-            ConfigCheckResult.failed("Could not reach Reddit to validate the Client ID: ${e.message}")
-        }
-    }
-
-    /**
-     * Full interactive login through a Custom Tab. Reddit validates the
-     * redirect URI itself (an error on the redirect if it isn't registered).
-     * Persists tokens + username on success and returns the username.
-     */
-    suspend fun login(context: Context, clientId: String, redirectUri: String, ephemeral: Boolean = false): String {
-        val cid = clientId.trim()
-        val redirect = redirectUri.trim()
-
-        // The browser only returns to us on a scheme the app listens for.
-        val scheme = runCatching { Uri.parse(redirect).scheme?.lowercase() }.getOrNull() ?: ""
-        if (scheme !in RedditConstants.CALLBACK_SCHEMES) {
-            throw AuthException(
-                "Redirect URIs starting with \"$scheme://\" aren't supported. Use " +
-                    "${RedditConstants.DEFAULT_REDIRECT_URI}, or " +
-                    "${RedditConstants.REDREADER_REDIRECT_URI} with a RedReader client ID.",
-            )
-        }
-
-        // A fresh random state per login: the redirect is accepted only if it
-        // carries this login's value (a fixed one let any page complete a
-        // pending login with someone else's code).
-        val state = java.util.UUID.randomUUID().toString()
-        val authUri = Uri.parse(RedditConstants.AUTHORIZE_URL).buildUpon()
-            .appendQueryParameter("client_id", cid)
-            .appendQueryParameter("response_type", RedditConstants.RESPONSE_TYPE)
-            .appendQueryParameter("state", state)
-            .appendQueryParameter("redirect_uri", redirect)
-            .appendQueryParameter("duration", RedditConstants.DURATION)
-            .appendQueryParameter("scope", RedditConstants.SCOPE)
-            .build()
-
-        val returned = try {
-            OAuthFlow.authenticate(context, authUri, ephemeral)
-        } catch (e: Exception) {
-            throw AuthException("Login was cancelled or the browser failed: ${e.message ?: e}")
-        }
-
-        val error = returned.getQueryParameter("error")
-        if (error != null) {
-            if (error == "access_denied") throw AuthException("You declined the authorization request.")
-            throw AuthException(
-                "Reddit returned an error: \"$error\". This usually means the Redirect " +
-                    "URI does not exactly match the one registered at reddit.com/prefs/apps. " +
-                    "It must be exactly: $redirect",
-            )
-        }
-        if (returned.getQueryParameter("state") != state) {
-            throw AuthException("Security check failed (state mismatch). Try again.")
-        }
-        val code = returned.getQueryParameter("code")
-        if (code.isNullOrEmpty()) throw AuthException("No authorization code was returned by Reddit.")
-
-        // Exchange the code for tokens.
-        val (status, data) = try {
-            tokenRequest(
-                cid,
-                mapOf(
-                    "grant_type" to RedditConstants.GRANT_AUTHORIZATION_CODE,
-                    "code" to code,
-                    "redirect_uri" to redirect,
-                ),
-            )
-        } catch (e: IOException) {
-            throw AuthException("Failed to exchange the login code: ${e.message}")
-        }
-        if (status != 200 || data == null) {
-            throw AuthException(
-                "Token exchange failed (HTTP $status). The Redirect URI may not match the registered value: $redirect",
-            )
-        }
-        val accessToken = data["access_token"].str() ?: throw AuthException("Reddit did not return an access token.")
-        val refreshToken = data["refresh_token"].str()
-        val expiresIn = data["expires_in"].int() ?: 3600
-
-        // Resolve the account before saving anything: a login without a
-        // username used to be stored as a placeholder account that broke later.
-        val username = fetchUsername(accessToken) ?: fetchUsername(accessToken)
-            ?: throw AuthException("Signed in, but couldn't load your Reddit username. Check your connection and try again.")
-
-        store.saveTokens(accessToken, refreshToken, System.currentTimeMillis() + (expiresIn - 60) * 1000L)
-        store.saveUsername(username)
-        store.saveCredentials(clientId = cid, redirectUri = redirect, giphyKey = store.giphyKey())
-        return username
     }
 
     /**
@@ -197,31 +71,12 @@ class AuthRepository(private val store: SecureStore) {
         return username to modhash
     }
 
-    private suspend fun fetchUsername(accessToken: String): String? = try {
-        val req = Request.Builder().url("${RedditConstants.OAUTH_API_BASE}/api/v1/me")
-            .header("Authorization", "bearer $accessToken")
-            .header("User-Agent", RedditConstants.userAgent(null))
-            .build()
-        http.await(req).use { res ->
-            if (!res.isSuccessful) null
-            else AppJson.parseToJsonElement(withContext(Dispatchers.IO) { res.body.string() })["name"].str()
-        }
-    } catch (_: Exception) {
-        null
-    }
-
     /**
-     * Starts browsing without an account, using [clientId]'s app-only token
-     * (Reddit's "installed client" grant). Throws [AuthException] if refused.
+     * Reddit refused the saved Client ID while browsing without an account: it ended
+     * sign-in-free access with API keys (from January 12, 2027). The root then shows
+     * "Sign in to keep using Ilay" instead of feeds that can only fail.
      */
-    suspend fun startAnonymous(clientId: String) {
-        val cid = clientId.trim()
-        appOnlyToken(cid) ?: throw AuthException(
-            "Reddit didn't accept this Client ID. Check it, and that the app type is \"installed app\".",
-        )
-        store.saveAnonymousSession()
-        store.saveCredentials(clientId = cid, redirectUri = RedditConstants.DEFAULT_REDIRECT_URI, giphyKey = store.giphyKey())
-    }
+    val accessEnded = MutableStateFlow(false)
 
     /** Fetches and stores an app-only access token for [clientId]; null if refused/unreachable. */
     private suspend fun appOnlyToken(clientId: String): String? = try {
@@ -232,6 +87,7 @@ class AuthRepository(private val store: SecureStore) {
                 "device_id" to RedditConstants.VALIDATION_DEVICE_ID,
             ),
         )
+        if (clientIdRejected(code, data["error"].str())) accessEnded.value = true
         val token = if (code == 200) data["access_token"].str() else null
         if (token != null) {
             val expiresIn = data["expires_in"].int() ?: 3600
@@ -290,6 +146,13 @@ class AuthRepository(private val store: SecureStore) {
     }
 
     companion object {
+        /**
+         * Whether a token answer means Reddit refused the Client ID itself: 401/403, or
+         * its OAuth error for an unknown or unregistered client. Not being offline (no
+         * answer at all), a 5xx or a 429, which pass.
+         */
+        fun clientIdRejected(status: Int, error: String?): Boolean =
+            status == 401 || status == 403 || error == "invalid_client" || error == "unauthorized_client"
     }
 }
 

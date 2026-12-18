@@ -624,7 +624,9 @@ private fun FeedList(
     val latestPosts by rememberUpdatedState(posts)
     // Posts only: the one-time Digest offer under the chips.
     val offer = postsTab && mainFeed && com.bennybar.luli_for_reddit.feature.digest.rememberDigestOffer()
-    val headerCount = (if (header != null) 2 else 1) + (if (offer) 1 else 0) // header + sort bar (+ the offer)
+    // Posts only: Reddit is ending API keys, for an account signed in with one.
+    val apiKeyNotice = postsTab && mainFeed && com.bennybar.luli_for_reddit.feature.home.rememberApiKeyNotice()
+    val headerCount = (if (header != null) 2 else 1) + (if (offer) 1 else 0) + (if (apiKeyNotice) 1 else 0) // header + sort bar (+ the cards)
     // Back from Browse media (#103): the post it was on comes to the top.
     val firstPostRow by rememberUpdatedState(headerCount + if (homeStatus is HomeStatus.Saved || homeStatus is HomeStatus.FellBack) 1 else 0)
     // After the Hide read posts button (#493): once the list shows without them, to the first
@@ -701,6 +703,7 @@ private fun FeedList(
     ) {
         if (header != null) item(key = "header", contentType = "header") { Box(Modifier.stayOnPull()) { header() } }
         item(key = "sortbar", contentType = "sortbar") { chips() }
+        if (apiKeyNotice) item(key = "api_key_notice", contentType = "api_key_notice") { com.bennybar.luli_for_reddit.feature.home.ApiKeyNoticeCard() }
         if (offer) item(key = "digest_offer", contentType = "digest_offer") { com.bennybar.luli_for_reddit.feature.digest.DigestOfferCard() }
         // Not your live Home: say what this is instead (until the next load works).
         if (homeStatus is HomeStatus.Saved || homeStatus is HomeStatus.FellBack) {

@@ -123,7 +123,6 @@ actor SecureStore {
 
     // --- API credentials ---
     func clientId() async -> String? { await readOrNull(Self.kClientId) }
-    func redirectUri() async -> String? { await readOrNull(Self.kRedirectUri) }
     func giphyKey() async -> String? { await readOrNull(Self.kGiphyKey) }
 
     /// OpenAI (or compatible) API key for AI thread summaries. Account-independent.
@@ -143,12 +142,6 @@ actor SecureStore {
     /// Instant notifications (`InstantPush`): the Worker's address and key, as JSON.
     func instantPush() async -> String? { await readOrNull(Self.kInstantPush) }
     func saveInstantPush(_ value: String?) async { await write(Self.kInstantPush, value?.nilIfEmpty) }
-
-    func saveCredentials(clientId: String, redirectUri: String, giphyKey: String? = nil) async {
-        await write(Self.kClientId, clientId)
-        await write(Self.kRedirectUri, redirectUri)
-        await write(Self.kGiphyKey, giphyKey?.nilIfEmpty)
-    }
 
     // --- Tokens ---
     func accessToken() async -> String? { await readOrNull(Self.kAccessToken) }
@@ -274,7 +267,6 @@ actor SecureStore {
     func clearAll() async { try? await retrying { try backend.deleteAll() } }
 
     private static let kClientId = "client_id"
-    private static let kRedirectUri = "redirect_uri"
     private static let kGiphyKey = "giphy_api_key"
     private static let kOpenaiKey = "openai_api_key"
     private static let kAzureTranslatorKey = "azure_translator_key"

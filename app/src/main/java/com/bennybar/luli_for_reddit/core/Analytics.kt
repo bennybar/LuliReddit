@@ -11,6 +11,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.ProcessLifecycleOwner
 import com.bennybar.luli_for_reddit.BuildConfig
 import com.bennybar.luli_for_reddit.app
+import com.bennybar.luli_for_reddit.auth.SessionState
 import com.bennybar.luli_for_reddit.core.net.Http
 import com.bennybar.luli_for_reddit.core.net.await
 import kotlinx.coroutines.CoroutineScope
@@ -19,6 +20,8 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -44,7 +47,8 @@ import java.util.concurrent.atomic.AtomicInteger
  * or person); a few events (counts in coarse buckets); errors as kinds and
  * address templates ("/r/{sub}/hot"); load times; crashes with their stack
  * traces, links and names masked. The country is the phone's region only:
- * the server isn't given the IP to place it.
+ * the server isn't given the IP to place it. One user property: login_method
+ * (website, api or logged_out), never the username or any account id.
  */
 object Analytics {
     private const val FLUSH_EVERY_MS = 60_000L
@@ -115,6 +119,14 @@ object Analytics {
                     crashFile.delete()
                 }
             }
+        }
+        // The login_method user property again when the account changes (sign in,
+        // sign out, switch); the first state is skipped: app_started sends that one.
+        app.scope.launch {
+            app.session.state.filter { it !is SessionState.Loading }
+                .map { (it as? SessionState.LoggedIn)?.session?.identity }
+                .distinctUntilChanged().drop(1)
+                .collect { setLoginMethod(loginMethod()) }
         }
     }
 
@@ -204,6 +216,28 @@ object Analytics {
             if (!on) return@launch
             events += Countly.event(event, props, now)
             if (events.size >= 20) queueEvents()
+        }
+    }
+
+    /** How this install is signed in: website, api, or logged_out (browsing without an account too). */
+    suspend fun loginMethod(): String {
+        val username = app.secureStore.username()
+        return when {
+            username.isNullOrEmpty() -> "logged_out"
+            app.secureStore.authMode() == "web" -> "website"
+            else -> "api"
+        }
+    }
+
+    /**
+     * [method] as the install's login_method user property: Countly's Users
+     * view then counts installs per sign-in method, where app_started counts starts.
+     */
+    fun setLoginMethod(method: String) {
+        val now = System.currentTimeMillis()
+        scope.launch {
+            if (!on) return@launch
+            queue.add(Countly.request(Countly.userDetails(base(now), mapOf("login_method" to method))))
         }
     }
 

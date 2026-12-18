@@ -176,6 +176,10 @@ class AppContainer(val context: Context) {
                 loadedIdentity.value = identity
             }
         }
+        // A website sign-in of the account already signed in with an API key replaces
+        // its login without a new identity: the state above stays equal and doesn't
+        // emit, so re-read the auth mode when the stored accounts change.
+        scope.launch { session.accountsVersion.drop(1).collect { client.invalidateAuthConfig() } }
     }
 }
 

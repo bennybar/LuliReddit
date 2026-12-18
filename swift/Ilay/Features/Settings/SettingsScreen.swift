@@ -135,6 +135,8 @@ struct SecureFlags: Equatable {
     var azureKey = false
     var deeplKey = false
     var web = false
+    /// Signed in with an API key (not the website, not browsing without an account).
+    var apiKey = false
 }
 
 /// Every setting, as rows. The same structure as Kotlin's `SettingsList`: one list of
@@ -928,23 +930,19 @@ struct SettingsCatalog {
     private func account(_ b: RowBuilder) {
         b.section("Account & keys")
         let web = secure.web
-        b.tile("Login method", web ? "Website session (no API key) — unofficial" : "Reddit API key (recommended)") {
+        b.tile("Login method", web ? "Website session (no API key) — unofficial" : "Reddit API key: Reddit is ending these in 2027") {
             Task { await showLoginMethodInfo(web) }
+        }
+        if secure.apiKey {
+            b.tile("Switch to website sign-in", "Reddit is ending API keys: from January 12, 2027, fully in March 2027. Your settings and history stay.") {
+                ApiKeyNotice.switchToWebsite()
+            }
         }
         if web {
             b.link(
                 "Reddit account settings", "Reddit's own settings: Home recommendations, notifications, muted communities",
                 .redditWeb(url: RedditWeb.settings, title: "Reddit settings")
             )
-        }
-        b.tile("Reddit API credentials", "Re-enter your Client ID / Redirect URI") {
-            Task {
-                if await confirmDialog(
-                    "Re-enter credentials?",
-                    "You will be logged out and returned to the login screen. Your saved Client ID and Redirect URI will be pre-filled.",
-                    "Continue"
-                ) { await app.session.logout() }
-            }
         }
         let prompts = prompts
         let giphySet = secure.giphyKey
@@ -1450,14 +1448,16 @@ struct SettingsScreen: View {
         }
         .navigationTitle(section ?? "Settings")
         // Secure-storage state, re-read after edits and account changes.
-        .task(id: "\(prompts.refresh)|\(app.session.session?.identity ?? "")") {
+        .task(id: "\(prompts.refresh)|\(app.session.session?.identity ?? "")|\(app.session.accountsVersion)") {
             let store = app.secureStore
+            let mode = await store.authMode()
             secure = SecureFlags(
                 aiKey: !(await store.openaiKey() ?? "").isEmpty,
                 giphyKey: !(await store.giphyKey() ?? "").isEmpty,
                 azureKey: !(await store.azureTranslatorKey() ?? "").isEmpty,
                 deeplKey: !(await store.deeplKey() ?? "").isEmpty,
-                web: await store.authMode() == "web"
+                web: mode == "web",
+                apiKey: mode == "oauth" && !app.session.username.isEmpty
             )
         }
         .alert(prompts.text?.title ?? "", isPresented: Binding(get: { prompts.text != nil }, set: { if !$0 { prompts.text = nil } }), presenting: prompts.text) { prompt in
@@ -1528,9 +1528,9 @@ private func dayLabel(_ days: Int) -> String { days == 1 ? "1 day" : "\(days) da
         isWeb
             ? "You're signed in with a website session (no API key).\n\n"
                 + "This isn't Reddit's official API. It can stop working if Reddit changes their site, and Reddit may consider it against their usage policy and restrict or ban accounts that use it. Use at your own risk.\n\n"
-                + "To switch to the official API key method, log out and choose \"Connect Reddit account\" on the login screen."
-            : "You're signed in with Reddit's official API using your own API key — the recommended, supported method.\n\n"
-                + "If you can no longer create an API key, you can log out and choose \"Sign in via website\" on the login screen, but that unofficial method carries account risk."
+                + "Reddit stopped issuing API keys and is ending them in 2027, so this is the way to sign in to Ilay."
+            : "You're signed in with your own Reddit API key.\n\n"
+                + "Reddit is ending API keys: from January 12, 2027 it starts turning them off, and in March 2027 they stop completely. Switch to the website sign-in (Settings → Account) to keep using Ilay; your settings, history and drafts stay."
     )
 }
 

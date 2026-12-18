@@ -196,6 +196,14 @@ final class CountlyTests: XCTestCase {
         XCTAssertEqual(events.arr()?.count, 1)
     }
 
+    func testLoginMethodIsACustomUserProperty() throws {
+        let r = Countly.userDetails(Countly.base(deviceId: "d", countryCode: "US", sdk: "s", appVersion: "1", now: now), custom: ["login_method": "website"])
+        let details = try AppJson.parse(Data(r["user_details"]!.str()!.utf8))
+        XCTAssertEqual(details.obj()?.keys.sorted(), ["custom"]) // nothing about the person
+        XCTAssertEqual(details["custom"]?["login_method"].str(), "website")
+        XCTAssertEqual(r["ip_address"], "0.0.0.0")
+    }
+
     func testBulkBodyIsAFormWithTheRequests() throws {
         let base = Countly.base(deviceId: "d", countryCode: "US", sdk: "s", appVersion: "1", now: now)
         let body = Countly.bulkBody([Countly.sessionDuration(base, seconds: 5), Countly.endSession(base, seconds: 7)])

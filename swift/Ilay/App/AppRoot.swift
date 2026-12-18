@@ -21,17 +21,24 @@ struct AppRoot: View {
         // A transient keychain read failure can momentarily read as logged out;
         // don't bounce a known account to the login screen.
         let showHome = { if case .loggedIn = state { true } else { app.session.hasAccount } }()
+        // Reddit refused the saved Client ID while browsing without an account: a way to
+        // sign in instead of the tabs, whose feeds can only fail. It's on the login stack,
+        // so the website sign-in pushes over it.
+        let accessEnded = ApiKeyNotice.shared.accessEnded && app.session.session?.anonymous == true
+        let showTabs = showHome && !accessEnded
         ZStack {
             if state == .loading {
                 Color(.systemBackground).ignoresSafeArea()
-            } else if showHome {
+            } else if showTabs {
                 HomeScreen()
-            } else if setup {
+            } else if setup && !accessEnded {
                 SetupScreen { setup = false }
             } else {
                 NavigationStack(path: $nav.loginPath) {
-                    RouteView(route: .login)
-                        .navigationDestination(for: Route.self) { RouteView(route: $0) }
+                    Group {
+                        if accessEnded { SignInToKeepUsing() } else { RouteView(route: .login) }
+                    }
+                    .navigationDestination(for: Route.self) { RouteView(route: $0) }
                 }
             }
             // Media viewers present themselves above everything; this only keeps them in step.
@@ -41,7 +48,7 @@ struct AppRoot: View {
         .modifier(ShellRestoration())
         .environment(nav)
         .ilayTheme()
-        .onChange(of: showHome, initial: true) { old, new in
+        .onChange(of: showTabs, initial: true) { old, new in
             nav.showingHome = new
             // Someone who already has an account never sees the setup, even after signing out.
             if new, setup {
@@ -98,13 +105,14 @@ struct AppRoot: View {
         return ["Posts", "Explore", "Inbox", "Profile", "Digest"][nav.selectedTab]
     }
 
-    /// Anonymous: which login method this install uses.
+    /// Anonymous: which login method this install uses (in app_started and as
+    /// the login_method user property).
     private func trackAppStarted() {
         if appStartTracked { return }
         appStartTracked = true
         Task {
-            let username = await app.secureStore.username()
-            let method = (username ?? "").isEmpty ? "logged_out" : await app.secureStore.authMode() == "web" ? "website" : "api"
+            let method = await Analytics.loginMethod()
+            Analytics.setLoginMethod(method)
             // Which frontpage feed this install uses (and whether Reddit Home is
             // allowed at all), to see how many actually use Home.
             let s = app.settings.value

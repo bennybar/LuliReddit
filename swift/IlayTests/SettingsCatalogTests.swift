@@ -32,7 +32,9 @@ final class SettingsCatalogTests: XCTestCase {
         // One from each category.
         for (query, section) in [
             ("posts tab feed", "Feed"), ("content filters", "Read & hidden"), ("accent", "Appearance"),
-            ("top bar", "Navigation"), ("comment style", "Posts & comments"),
+            ("top bar", "Navigation"), ("default comment sort", "Posts & comments"),
+            // With Appearance's sample thread (#400), as on Android (settingsMoves).
+            ("comment style", "Appearance"),
             ("autoplay", "Media"), ("inbox notifications", "Notifications"), ("second language", "Translation"),
             ("summary style", "AI"), ("clear cache", "Data & storage"), ("giphy", "Account"),
             ("api usage", "Account"), ("licenses", "About"),
@@ -77,7 +79,8 @@ final class SettingsCatalogTests: XCTestCase {
             ("Navigation", "Top bar"),
             ("Digest", "How Digest works"),
             ("Appearance", "Post display"),
-            ("Posts & comments", "Comment style"),
+            ("Posts & comments", "Default comment sort"),
+            ("Appearance", "Comment style"),
             ("Media", "Blur NSFW media"),
             ("Notifications", "Inbox notifications"),
             ("Translation", "Translation service"),

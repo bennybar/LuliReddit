@@ -746,7 +746,7 @@ private fun SignInPrompt(message: String) {
             Spacer(Modifier.height(8.dp))
             Text(message)
             Spacer(Modifier.height(12.dp))
-            // Ends the anonymous session; the root then shows login (the Client ID stays filled in).
+            // Ends the anonymous session; the root then shows login (website sign-in only).
             Button(onClick = { scope.launch { app.session.logout() } }) {
                 Icon(Icons.AutoMirrored.Rounded.Login, null, Modifier.size(18.dp))
                 Spacer(Modifier.width(8.dp))

@@ -69,7 +69,7 @@ final class AppContainer {
         SubredditIcons.shared.attach(prefs)
         let secureStore = SecureStore()
         let settings = SettingsStore(prefs: prefs)
-        let authRepository = AuthRepository(store: secureStore)
+        let authRepository = AuthRepository(store: secureStore, onAccessEnded: { Task { @MainActor in ApiKeyNotice.shared.accessEnded = true } })
         let session = SessionManager(store: secureStore, repo: authRepository, prefs: prefs)
         let client = RedditClient(
             store: secureStore,
@@ -160,6 +160,9 @@ final class AppContainer {
             if previousIdentity != nil { repository.clearSubsCache() }
             let first = previousIdentity == nil
             previousIdentity = identity
+            // The login_method user property again on a sign in, sign out or
+            // switch; the first identity's is sent with app_started.
+            if !first { Task { Analytics.setLoginMethod(await Analytics.loginMethod()) } }
             // start() (or a transient logout above) already loaded the logged-out identity.
             if !(first && identity.isEmpty && loadedLoggedOutEarly) {
                 var username = ""

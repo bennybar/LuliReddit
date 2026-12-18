@@ -120,35 +120,16 @@ final class SessionManager {
         let (username, modhash) = try await repo.completeWebLogin(cookie: cookie)
         await lock.lock()
         defer { lock.unlock() }
+        // Keyed by username: the same account signing in on the website replaces its
+        // API-key login (Reddit is ending API keys), keeping its place and its data.
         await store.upsertWebAccount(username, cookie: cookie, modhash: modhash)
         await repo.forgetRefresh()
         setHasAccount(true)
-        publish(.loggedIn(AuthSession(username: username)))
-    }
-
-    /// The full interactive login (first account or another one).
-    func login(clientId: String, redirectUri: String, ephemeral: Bool = false) async throws {
-        let username = try await repo.login(clientId: clientId, redirectUri: redirectUri, ephemeral: ephemeral)
-        await lock.lock()
-        defer { lock.unlock() }
-        if let rt = await store.refreshToken() { await store.upsertAccount(username, refreshToken: rt) }
-        setHasAccount(true)
-        publish(.loggedIn(AuthSession(username: username)))
-    }
-
-    /// Starts browsing without an account (needs only a Client ID).
-    func browseAnonymously(clientId: String) async throws {
-        try await repo.startAnonymous(clientId: clientId)
-        setHasAccount(true)
-        publish(.loggedIn(AuthSession(username: "", anonymous: true)))
-    }
-
-    /// Adds another account, reusing the saved API credentials.
-    func addAccount() async throws {
-        guard let clientId = await store.clientId(), let redirectUri = await store.redirectUri() else {
-            throw AuthException(message: "No saved API credentials on this device.")
-        }
-        try await login(clientId: clientId, redirectUri: redirectUri, ephemeral: true)
+        let next = SessionState.loggedIn(AuthSession(username: username))
+        // That account's state is unchanged, but how it signs in did: the wiring re-reads
+        // the auth config (publish skips an equal state).
+        if next == state { onStateChanged?(next) } else { publish(next) }
+        accountsVersion += 1
     }
 
     // Account changes hold [lock], like reload(): a resume's reload reading the

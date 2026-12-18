@@ -160,7 +160,6 @@ import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.Update
 import androidx.compose.material.icons.rounded.ViewHeadline
-import androidx.compose.material.icons.rounded.VpnKey
 import androidx.compose.material.icons.rounded.WarningAmber
 import androidx.compose.material.icons.outlined.Dns
 import androidx.compose.material.icons.automirrored.outlined.Label
@@ -218,6 +217,8 @@ import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.bennybar.luli_for_reddit.feature.inbox.RedditAppNotifications
 import com.bennybar.luli_for_reddit.app
+import com.bennybar.luli_for_reddit.auth.SessionState
+import com.bennybar.luli_for_reddit.feature.home.ApiKeyNotice
 import com.bennybar.luli_for_reddit.core.Translate
 import com.bennybar.luli_for_reddit.feature.media.clearVideoCache
 import com.bennybar.luli_for_reddit.core.Backup
@@ -399,7 +400,9 @@ fun SettingsList(
     var azureKeySet by remember { mutableStateOf(false) }
     var deeplKeySet by remember { mutableStateOf(false) }
     var authMode by remember { mutableStateOf<String?>(null) }
-    LaunchedEffect(secureVersion, session) {
+    // Also bumped when the account signed in with an API key moves to the website sign-in.
+    val accountsVersion by app.session.accountsVersion.collectAsStateWithLifecycle()
+    LaunchedEffect(secureVersion, session, accountsVersion) {
         aiKeySet = !app.secureStore.openaiKey().isNullOrEmpty()
         giphyKeySet = !app.secureStore.giphyKey().isNullOrEmpty()
         azureKeySet = !app.secureStore.azureTranslatorKey().isNullOrEmpty()
@@ -1560,23 +1563,24 @@ fun SettingsList(
         section("Account")
         tile(
             "Login method",
-            if (web) "Website session (no API key) — unofficial" else "Reddit API key (recommended)",
+            if (web) "Website session (no API key) — unofficial" else "Reddit API key: Reddit is ending these in 2027",
             if (web) Icons.Rounded.Public else Icons.Rounded.Api,
             onClick = launch { showLoginMethodInfo(web) },
         )
+        // Reddit is ending API keys: the way off one, as on the Posts tab's card.
+        val username = (session as? SessionState.LoggedIn)?.session?.username
+        if (authMode == "oauth" && !username.isNullOrEmpty()) {
+            tile(
+                "Switch to website sign-in",
+                "Reddit is ending API keys: from January 12, 2027, fully in March 2027. Your settings and history stay.",
+                Icons.Rounded.Public,
+            ) { ApiKeyNotice.switchToWebsite(nav) }
+        }
         if (web) {
             tile("Reddit account settings", "Reddit's own settings: Home recommendations, notifications, muted communities", Icons.Rounded.ManageAccounts) {
                 nav.push(Route.RedditWeb(RedditWeb.SETTINGS, "Reddit settings"))
             }
         }
-        tile("Reddit API credentials", "Re-enter your Client ID / Redirect URI", Icons.Rounded.VpnKey, onClick = launch {
-            if (confirmDialog(
-                    "Re-enter credentials?",
-                    "You will be logged out and returned to the login screen. Your saved Client ID and Redirect URI will be pre-filled.",
-                    "Continue",
-                )
-            ) app.session.logout()
-        })
         tile(
             "Giphy API key",
             if (giphyKeySet) "Key set — tap to change or remove" else "Optional — enables the GIF picker",
@@ -1934,11 +1938,12 @@ private suspend fun showLoginMethodInfo(isWeb: Boolean) = infoDialog(
         "You're signed in with a website session (no API key).\n\n" +
             "This isn't Reddit's official API. It can stop working if Reddit changes their site, and Reddit may " +
             "consider it against their usage policy and restrict or ban accounts that use it. Use at your own risk.\n\n" +
-            "To switch to the official API key method, log out and choose \"Connect Reddit account\" on the login screen."
+            "Reddit stopped issuing API keys and is ending them in 2027, so this is the way to sign in to Ilay."
     } else {
-        "You're signed in with Reddit's official API using your own API key — the recommended, supported method.\n\n" +
-            "If you can no longer create an API key, you can log out and choose \"Sign in via website\" on the login " +
-            "screen, but that unofficial method carries account risk."
+        "You're signed in with your own Reddit API key.\n\n" +
+            "Reddit is ending API keys: from January 12, 2027 it starts turning them off, and in March 2027 they stop " +
+            "completely. Switch to the website sign-in (Settings → Account) to keep using Ilay; your settings, history " +
+            "and drafts stay."
     },
 )
 

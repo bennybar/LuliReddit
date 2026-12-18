@@ -11,7 +11,9 @@ import UIKit
 /// or person); a few events (counts in coarse buckets); errors as kinds and
 /// address templates ("/r/{sub}/hot"); load times; crashes (MetricKit's, and
 /// uncaught exceptions), with links and names masked. The country is the
-/// phone's region only: the server isn't given the IP to place it.
+/// phone's region only: the server isn't given the IP to place it. One user
+/// property: login_method (website, api or logged_out), never the username or
+/// any account id.
 @MainActor
 enum Analytics {
     private static let flushEvery: Duration = .seconds(60)
@@ -181,6 +183,19 @@ enum Analytics {
         guard on else { return }
         events.append(Countly.event(event, segmentation: props, now: .now))
         if events.count >= 20 { queueEvents() }
+    }
+
+    /// How this install is signed in: website, api, or logged_out (browsing without an account too).
+    static func loginMethod() async -> String {
+        let username = await app.secureStore.username()
+        return (username ?? "").isEmpty ? "logged_out" : await app.secureStore.authMode() == "web" ? "website" : "api"
+    }
+
+    /// [method] as the install's login_method user property: Countly's Users view
+    /// then counts installs per sign-in method, where app_started counts starts.
+    static func setLoginMethod(_ method: String) {
+        guard on else { return }
+        queue.add(Countly.userDetails(base(), custom: ["login_method": method]))
     }
 
     // MARK: - Errors
@@ -460,6 +475,13 @@ enum Countly {
 
     static func crash(_ base: [(String, String)], _ crash: JsonObject) -> JsonObject {
         request(base + [("crash", JsonElement.object(crash).encoded())])
+    }
+
+    /// Sets custom user properties of this install (Countly's Users view counts installs by them).
+    static func userDetails(_ base: [(String, String)], custom: [String: String]) -> JsonObject {
+        var c = JsonObject()
+        for (k, v) in custom { c[k] = .string(v) }
+        return request(base + [("user_details", JsonElement.object(["custom": .object(c)]).encoded())])
     }
 
     /// One event; [dur] in seconds.

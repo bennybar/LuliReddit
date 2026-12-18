@@ -187,7 +187,8 @@ class IlayActivity : ComponentActivity() {
     }
 
     /**
-     * Anonymous: which login method this install uses. Sent from the activity,
+     * Anonymous: which login method this install uses (in app_started and as
+     * the login_method user property). Sent from the activity,
      * not Application.onCreate — that also runs for the background inbox poll,
      * which would count as a launch every 15 minutes.
      */
@@ -195,12 +196,8 @@ class IlayActivity : ComponentActivity() {
         if (appStartTracked) return
         appStartTracked = true
         app.scope.launch {
-            val username = app.secureStore.username()
-            val method = when {
-                username.isNullOrEmpty() -> "logged_out"
-                app.secureStore.authMode() == "web" -> "website"
-                else -> "api"
-            }
+            val method = Analytics.loginMethod()
+            Analytics.setLoginMethod(method)
             // Which frontpage feed this install uses (and whether Reddit Home is
             // allowed at all), to see how many actually use Home.
             val s = app.settings.value
@@ -402,7 +399,16 @@ private fun AppRoot(pendingLink: MutableStateFlow<Uri?>) {
                 screen<Route.Login> { LoginScreen() }
                 screen<Route.Setup> { SetupScreen() }
                 screen<Route.WebLogin> { WebLoginScreen(it.toRoute<Route.WebLogin>().clearFirst) }
-                screen<Route.Home> { HomeScreen() }
+                screen<Route.Home> {
+                    // Reddit refused the saved Client ID while browsing without an account:
+                    // a way to sign in instead of feeds that can only fail.
+                    val accessEnded by app.authRepository.accessEnded.collectAsStateWithLifecycle()
+                    if (accessEnded && (session as? SessionState.LoggedIn)?.session?.anonymous == true) {
+                        com.bennybar.luli_for_reddit.feature.home.SignInToKeepUsing()
+                    } else {
+                        HomeScreen()
+                    }
+                }
                 screen<Route.Settings> { SettingsScreen() }
                 screen<Route.ThemeColors> { com.bennybar.luli_for_reddit.feature.settings.ThemeColorsScreen() }
                 screen<Route.SettingsSection> { SettingsScreen(it.toRoute<Route.SettingsSection>().title) }

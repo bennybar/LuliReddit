@@ -43,10 +43,11 @@ struct FrontpageTab: View {
             mainTitle: mainTitle, favorites: favorites, selected: fav?.key, pick: { favKey = $0 }
         )
 
-        // The title (Full mode) and the Digest's one-time offer, above the chips.
+        // The title (Full mode), Reddit ending API keys and the Digest's one-time offer, above the chips.
         let offer = fav == nil && !postsAll && DigestOffer.shared.shown
-        let header: (() -> FrontpageHeader)? = expandable && !offer ? nil : {
-            FrontpageHeader(title: expandable ? nil : title, subtitle: subtitle, offer: offer, picker: picker)
+        let apiKeyNotice = fav == nil && ApiKeyNotice.shared.shown
+        let header: (() -> FrontpageHeader)? = expandable && !offer && !apiKeyNotice ? nil : {
+            FrontpageHeader(title: expandable ? nil : title, subtitle: subtitle, apiKeyNotice: apiKeyNotice, offer: offer, picker: picker)
         }
         // The Digest's chip (Settings › Digest › Show Digest in › Posts chip): the digest in place of the feed.
         let digestChip = hasEngines && settings.digestEnabled && settings.digestPlace == 0 && app.session.session?.anonymous == false
@@ -113,6 +114,8 @@ struct FrontpageTab: View {
                     }
                 }
             }
+            // Whether the account signs in with an API key: again after a switch, or its move to the website sign-in.
+            .task(id: "\(app.session.session?.identity ?? "")|\(app.session.accountsVersion)") { await ApiKeyNotice.shared.refresh() }
             // The Digest offer needs to know about favourites (Explore's list, usually loaded already).
             .task { if !DigestOffer.shared.done && !settings.digestEnabled { SubscriptionsViewModel.shared.loadIfNeeded() } }
             // Favorites on Home (#311): the lists Explore and the side bar load anyway, and the
@@ -143,16 +146,18 @@ struct FrontpageTab: View {
     }
 }
 
-/// What scrolls above the chips: Full mode's title, and the Digest's offer.
+/// What scrolls above the chips: Full mode's title, Reddit ending API keys, and the Digest's offer.
 private struct FrontpageHeader: View {
     let title: String?
     let subtitle: String
+    let apiKeyNotice: Bool
     let offer: Bool
     let picker: FavoritesPicker?
 
     var body: some View {
         VStack(spacing: 0) {
             if let title { FrontpageTitle(title: title, subtitle: subtitle, picker: picker) }
+            if apiKeyNotice { ApiKeyNoticeCard() }
             if offer { DigestOfferCard() }
         }
     }

@@ -65,6 +65,11 @@ object Countly {
 
     fun crash(base: MutableMap<String, String>, crash: JsonObject) = base.apply { put("crash", crash.toString()) }
 
+    /** Sets custom user properties of this install (Countly's Users view counts installs by them). */
+    fun userDetails(base: MutableMap<String, String>, custom: Map<String, String>) = base.apply {
+        put("user_details", buildJsonObject { put("custom", obj(custom)) }.toString())
+    }
+
     /** One event; [dur] in seconds. Segmentation values: strings, numbers or booleans. */
     fun event(key: String, segmentation: Map<String, Any?> = emptyMap(), nowMs: Long, dur: Double? = null, count: Int = 1, tz: TimeZone = TimeZone.getDefault()): JsonObject {
         val cal = Calendar.getInstance(tz).apply { timeInMillis = nowMs }

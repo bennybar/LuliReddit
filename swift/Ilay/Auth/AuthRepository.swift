@@ -1,14 +1,5 @@
 import Foundation
 
-/// Outcome of validating an entered client id (exists + is an "installed app").
-struct ConfigCheckResult: Equatable, Sendable {
-    let valid: Bool
-    let message: String
-
-    static let ok = ConfigCheckResult(valid: true, message: "Client ID is valid and registered as an installed app.")
-    static func failed(_ message: String) -> ConfigCheckResult { ConfigCheckResult(valid: false, message: message) }
-}
-
 /// Thrown during the interactive login with a human-readable, actionable message.
 struct AuthException: LocalizedError {
     let message: String
@@ -18,10 +9,22 @@ struct AuthException: LocalizedError {
 actor AuthRepository {
     private let store: SecureStore
     private let session: URLSession
+    /// Reddit refused the saved Client ID while browsing without an account: it ended
+    /// sign-in-free access with API keys (from January 12, 2027). The root then shows
+    /// "Sign in to keep using Ilay" instead of feeds that can only fail.
+    let onAccessEnded: @Sendable () -> Void
 
-    init(store: SecureStore, session: URLSession = Http.session) {
+    init(store: SecureStore, session: URLSession = Http.session, onAccessEnded: @escaping @Sendable () -> Void = {}) {
         self.store = store
         self.session = session
+        self.onAccessEnded = onAccessEnded
+    }
+
+    /// Whether a token answer means Reddit refused the Client ID itself: 401/403, or
+    /// its OAuth error for an unknown or unregistered client. Not being offline (no
+    /// answer at all), a 5xx or a 429, which pass.
+    static func clientIdRejected(status: Int, error: String?) -> Bool {
+        status == 401 || status == 403 || error == "invalid_client" || error == "unauthorized_client"
     }
 
     private func basicAuth(_ clientId: String) -> String {
@@ -37,115 +40,6 @@ actor AuthRepository {
         req.setValue(RedditConstants.userAgent(username), forHTTPHeaderField: "User-Agent")
         let res = try await session.send(req)
         return (res.status, try? AppJson.parse(res.body))
-    }
-
-    /// Pre-flight check: confirms the client id exists at Reddit AND is an
-    /// installed-app credential (the only correct type — the app has no client
-    /// secret). The redirect URI is checked by Reddit during authorize.
-    func validateClientId(_ clientId: String) async -> ConfigCheckResult {
-        if clientId.isBlank { return .failed("Enter your Reddit Client ID.") }
-        do {
-            let (code, data) = try await tokenRequest(clientId.trimmed, [
-                ("grant_type", RedditConstants.installedClientGrant),
-                ("device_id", RedditConstants.validationDeviceId),
-            ])
-            if code == 200, data["access_token"].str() != nil { return .ok }
-            if code == 401 {
-                return .failed(
-                    "Reddit rejected this Client ID (401). Check that you copied the ID "
-                        + "shown under your app name at reddit.com/prefs/apps, and that the app "
-                        + "type is \"installed app\" (no secret).")
-            }
-            return .failed("Unexpected response from Reddit (HTTP \(code)). Verify the app exists and is an installed app.")
-        } catch {
-            return .failed("Could not reach Reddit to validate the Client ID: \(error.localizedDescription)")
-        }
-    }
-
-    /// Full interactive login through an ASWebAuthenticationSession. Reddit
-    /// validates the redirect URI itself (an error on the redirect if it isn't
-    /// registered). Persists tokens + username on success and returns the username.
-    func login(clientId: String, redirectUri: String, ephemeral: Bool = false) async throws -> String {
-        let cid = clientId.trimmed
-        let redirect = redirectUri.trimmed
-
-        // The browser only returns to us on a scheme the app listens for.
-        let scheme = URL(string: redirect)?.scheme?.lowercased() ?? ""
-        if !RedditConstants.callbackSchemes.contains(scheme) {
-            throw AuthException(message:
-                "Redirect URIs starting with \"\(scheme)://\" aren't supported. Use "
-                    + "\(RedditConstants.defaultRedirectUri), or "
-                    + "\(RedditConstants.redReaderRedirectUri) with a RedReader client ID.")
-        }
-
-        // A fresh random state per login: the redirect is accepted only if it
-        // carries this login's value (a fixed one let any page complete a
-        // pending login with someone else's code).
-        let state = UUID().uuidString
-        var auth = URLComponents(string: RedditConstants.authorizeUrl)!
-        auth.queryItems = [
-            URLQueryItem(name: "client_id", value: cid),
-            URLQueryItem(name: "response_type", value: RedditConstants.responseType),
-            URLQueryItem(name: "state", value: state),
-            URLQueryItem(name: "redirect_uri", value: redirect),
-            URLQueryItem(name: "duration", value: RedditConstants.duration),
-            URLQueryItem(name: "scope", value: RedditConstants.scope),
-        ]
-
-        let returned: URL
-        do {
-            returned = try await OAuthFlow.authenticate(auth.url!, scheme: scheme, ephemeral: ephemeral)
-        } catch {
-            throw AuthException(message: "Login was cancelled or the browser failed: \(error.localizedDescription)")
-        }
-
-        if let error = returned.queryParameter("error") {
-            if error == "access_denied" { throw AuthException(message: "You declined the authorization request.") }
-            throw AuthException(message:
-                "Reddit returned an error: \"\(error)\". This usually means the Redirect "
-                    + "URI does not exactly match the one registered at reddit.com/prefs/apps. "
-                    + "It must be exactly: \(redirect)")
-        }
-        if returned.queryParameter("state") != state {
-            throw AuthException(message: "Security check failed (state mismatch). Try again.")
-        }
-        guard let code = returned.queryParameter("code")?.nilIfEmpty else {
-            throw AuthException(message: "No authorization code was returned by Reddit.")
-        }
-
-        // Exchange the code for tokens.
-        let status: Int
-        let data: JsonElement?
-        do {
-            (status, data) = try await tokenRequest(cid, [
-                ("grant_type", RedditConstants.grantAuthorizationCode),
-                ("code", code),
-                ("redirect_uri", redirect),
-            ])
-        } catch {
-            throw AuthException(message: "Failed to exchange the login code: \(error.localizedDescription)")
-        }
-        guard status == 200, data != nil else {
-            throw AuthException(message: "Token exchange failed (HTTP \(status)). The Redirect URI may not match the registered value: \(redirect)")
-        }
-        guard let accessToken = data["access_token"].str() else {
-            throw AuthException(message: "Reddit did not return an access token.")
-        }
-        let refreshToken = data["refresh_token"].str()
-        let expiresIn = data["expires_in"].int() ?? 3600
-
-        // Resolve the account before saving anything: a login without a
-        // username used to be stored as a placeholder account that broke later.
-        var name = await fetchUsername(accessToken)
-        if name == nil { name = await fetchUsername(accessToken) }
-        guard let username = name else {
-            throw AuthException(message: "Signed in, but couldn't load your Reddit username. Check your connection and try again.")
-        }
-
-        await store.saveTokens(accessToken: accessToken, refreshToken: refreshToken, expiryMillis: nowMillis() + (expiresIn - 60) * 1000)
-        await store.saveUsername(username)
-        await store.saveCredentials(clientId: cid, redirectUri: redirect, giphyKey: await store.giphyKey())
-        return username
     }
 
     /// Website-session login (no API key). The UI captures reddit.com cookies
@@ -170,31 +64,14 @@ actor AuthRepository {
         return (username, modhash)
     }
 
-    private func fetchUsername(_ accessToken: String) async -> String? {
-        var req = URLRequest(url: URL(string: "\(RedditConstants.oauthApiBase)/api/v1/me")!)
-        req.setValue("bearer \(accessToken)", forHTTPHeaderField: "Authorization")
-        req.setValue(RedditConstants.userAgent(nil), forHTTPHeaderField: "User-Agent")
-        guard let res = try? await session.send(req), (200..<300).contains(res.status) else { return nil }
-        return (try? AppJson.parse(res.body))["name"].str()
-    }
-
-    /// Starts browsing without an account, using [clientId]'s app-only token
-    /// (Reddit's "installed client" grant). Throws [AuthException] if refused.
-    func startAnonymous(clientId: String) async throws {
-        let cid = clientId.trimmed
-        if await appOnlyToken(cid) == nil {
-            throw AuthException(message: "Reddit didn't accept this Client ID. Check it, and that the app type is \"installed app\".")
-        }
-        await store.saveAnonymousSession()
-        await store.saveCredentials(clientId: cid, redirectUri: RedditConstants.defaultRedirectUri, giphyKey: await store.giphyKey())
-    }
-
     /// Fetches and stores an app-only access token for [clientId]; nil if refused/unreachable.
     private func appOnlyToken(_ clientId: String) async -> String? {
         guard let (code, data) = try? await tokenRequest(clientId, [
             ("grant_type", RedditConstants.installedClientGrant),
             ("device_id", RedditConstants.validationDeviceId),
-        ]), code == 200, let token = data["access_token"].str() else { return nil }
+        ]) else { return nil }
+        if Self.clientIdRejected(status: code, error: data["error"].str()) { onAccessEnded() }
+        guard code == 200, let token = data["access_token"].str() else { return nil }
         let expiresIn = data["expires_in"].int() ?? 3600
         await store.saveTokens(accessToken: token, refreshToken: nil, expiryMillis: nowMillis() + (expiresIn - 60) * 1000)
         return token
