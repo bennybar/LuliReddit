@@ -41,9 +41,9 @@ import com.bennybar.luli_for_reddit.nav.Route
 import kotlinx.coroutines.flow.MutableStateFlow
 
 /**
- * Reddit is ending API keys: it stopped issuing them on October 31, 2026, starts
- * cutting off unregistered apps (which everyone's own key is) on January 12, 2027,
- * and ends the rest of its public API in March 2027. An account signed in with a key
+ * Reddit is ending API keys: self-service keys ended on November 11, 2025, new requests
+ * for API access stopped on October 31, 2026, and it starts cutting off unregistered apps
+ * (which everyone's own key is) on January 12, 2027, and ends the rest of its public API in March 2027. An account signed in with a key
  * gets a card at the top of Posts until it moves to the website sign-in; Not now
  * hides it for a few days, and Settings → Account keeps a line about it.
  *

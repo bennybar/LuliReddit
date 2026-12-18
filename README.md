@@ -121,9 +121,10 @@ password goes only to Reddit, and no API key is needed.
 > working if Reddit changes its site, and Reddit could treat it as against its
 > usage policy. (See `docs/hydra-fallback.md`.)
 
-**Signed in with an API key from an older version?** Reddit stopped issuing
-new API keys on 31 October 2026, starts cutting off personal keys on
-**12 January 2027**, and ends the remaining public API in **March 2027**. Ilay
+**Signed in with an API key from an older version?** Reddit ended
+self-service API keys on 11 November 2025 and stopped taking new requests for
+API access on 31 October 2026. It starts cutting off personal keys on
+**12 January 2027** and ends the remaining public API in **March 2027**. Ilay
 shows a notice on Home; tap *Switch to website sign-in* (or Settings → Account)
 and sign in with the same username to keep all your data.
 
