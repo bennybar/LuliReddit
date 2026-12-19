@@ -36,7 +36,7 @@ struct WebLoginScreen: View {
 
     init(clearFirst: Bool = false) {
         self.clearFirst = clearFirst
-        _ready = State(initialValue: !clearFirst)
+        _ready = State(initialValue: false)
     }
 
     var body: some View {
@@ -57,13 +57,14 @@ struct WebLoginScreen: View {
             }
         }
         .task {
+            let cookies = WKWebsiteDataStore.default().httpCookieStore
             if clearFirst {
-                let store = WKWebsiteDataStore.default()
-                for cookie in await store.httpCookieStore.allCookies() {
-                    await store.httpCookieStore.deleteCookie(cookie)
+                for cookie in await cookies.allCookies() {
+                    await cookies.deleteCookie(cookie)
                 }
-                ready = true
             }
+            if let consent = RedditConstants.webCookieConsent { await cookies.setCookie(consent) }
+            ready = true
             // The session cookie can appear without a page load finishing (XHR login).
             while !done, !Task.isCancelled {
                 await check()

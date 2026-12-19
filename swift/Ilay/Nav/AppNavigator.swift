@@ -219,6 +219,8 @@ import SwiftUI
         let anonymous = app.session.session?.anonymous == true
         showSnackbar(anonymous
             ? "Sign in to \(action) — you're browsing without an account."
+            : SuspendedNotice.shared.current != nil
+            ? "Couldn't \(action): your account is suspended."
             : "Couldn't \(action): \(friendlyError(error))")
     }
 

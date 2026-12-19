@@ -261,6 +261,7 @@ class AppNavigator(
         val anonymous = app.session.session?.anonymous == true
         showSnackbar(
             if (anonymous) "Sign in to $action — you're browsing without an account."
+            else if (com.bennybar.luli_for_reddit.feature.home.SuspendedNotice.current.value != null) "Couldn't $action: your account is suspended."
             else "Couldn't $action: ${friendlyError(error)}",
         )
     }

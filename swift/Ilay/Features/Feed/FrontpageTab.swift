@@ -116,6 +116,8 @@ struct FrontpageTab: View {
             }
             // Whether the account signs in with an API key: again after a switch, or its move to the website sign-in.
             .task(id: "\(app.session.session?.identity ?? "")|\(app.session.accountsVersion)") { await ApiKeyNotice.shared.refresh() }
+            // A suspended account's card (#500), checked once per account per launch.
+            .task(id: app.session.session?.identity ?? "") { await SuspendedNotice.shared.check() }
             // The Digest offer needs to know about favourites (Explore's list, usually loaded already).
             .task { if !DigestOffer.shared.done && !settings.digestEnabled { SubscriptionsViewModel.shared.loadIfNeeded() } }
             // Favorites on Home (#311): the lists Explore and the side bar load anyway, and the
@@ -158,6 +160,7 @@ private struct FrontpageHeader: View {
         VStack(spacing: 0) {
             if let title { FrontpageTitle(title: title, subtitle: subtitle, picker: picker) }
             if apiKeyNotice { ApiKeyNoticeCard() }
+            if let suspension = SuspendedNotice.shared.current { SuspendedNoticeCard(suspension: suspension) }
             if offer { DigestOfferCard() }
         }
     }

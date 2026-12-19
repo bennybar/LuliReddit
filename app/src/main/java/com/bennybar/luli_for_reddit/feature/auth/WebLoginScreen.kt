@@ -57,15 +57,16 @@ import kotlin.coroutines.resume
 fun WebLoginScreen(clearFirst: Boolean = false) {
     val nav = LocalNavigator.current
     val scope = rememberCoroutineScope()
-    var ready by remember { mutableStateOf(!clearFirst) }
+    var ready by remember { mutableStateOf(false) }
     var done by remember { mutableStateOf(false) }
     var signingIn by remember { mutableStateOf(false) }
     // Bumped when the page's renderer dies: a new WebView reloads the sign-in page.
     var page by remember { mutableIntStateOf(0) }
 
     LaunchedEffect(Unit) {
-        if (!clearFirst) return@LaunchedEffect
-        suspendCancellableCoroutine { cont -> CookieManager.getInstance().removeAllCookies { cont.resume(Unit) } }
+        val cookies = CookieManager.getInstance()
+        if (clearFirst) suspendCancellableCoroutine { cont -> cookies.removeAllCookies { cont.resume(Unit) } }
+        suspendCancellableCoroutine { cont -> cookies.setCookie(RedditConstants.WEB_API_BASE, RedditConstants.WEB_COOKIE_CONSENT) { cont.resume(Unit) } }
         ready = true
     }
 

@@ -23,6 +23,11 @@ object RedditConstants {
     // way a logged-in browser does. See docs/hydra-fallback.md.
     const val WEB_API_BASE = "https://www.reddit.com"
     const val WEB_LOGIN_URL = "https://www.reddit.com/login"
+
+    // Reddit's cookie-banner answer "only essential cookies" (what DuckDuckGo's and
+    // Firefox's banner rules set): in regions that get the banner, its grey layer
+    // otherwise covers the sign-in page (#497).
+    const val WEB_COOKIE_CONSENT = "eu_cookie={%22opted%22:true%2C%22nonessential%22:false}; Domain=.reddit.com; Path=/; Max-Age=31536000; Secure"
     const val WEB_USER_AGENT =
         "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) " +
             "Chrome/124.0.0.0 Mobile Safari/537.36"

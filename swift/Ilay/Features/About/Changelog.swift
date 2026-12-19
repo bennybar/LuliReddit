@@ -12,6 +12,11 @@ struct Release: Identifiable {
 /// 2.0 (the native app, with Reddit Home). Add the new release at the top
 /// with every release.
 let CHANGELOG = [
+    Release(version: "2.0.194", date: "Dec 19, 2026", highlights: [
+        "The website sign-in no longer gets stuck on a grey screen where Reddit shows its cookie banner: Ilay answers it for you with only essential cookies (#497)",
+        "With the website sign-in, Best on the Frontpage keeps to the communities you've joined, without Reddit's recommended posts (#499)",
+        "A suspended account gets a card on Posts saying how long is left, and a refused vote or comment says why (#500)",
+    ]),
     Release(version: "2.0.193", date: "Dec 18, 2026", highlights: [
         "Faster feeds with the website sign-in: once Reddit turns down a feed's old format, Ilay asks for it the way Reddit's own app does straight away, instead of first making a request Reddit always refuses for every page",
     ]),

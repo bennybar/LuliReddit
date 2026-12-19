@@ -45,6 +45,11 @@ private let popularSubsFields: Set<String> = [
 ]
 
 /// An uploaded media asset: its public S3 url and Reddit asset id (= media_id).
+/// A suspended account's end of suspension, in epoch seconds (nil: permanent), #500.
+struct Suspension: Sendable, Equatable {
+    let endsAtSeconds: Double?
+}
+
 struct MediaAsset: Sendable {
     let url: String
     let assetId: String
@@ -331,12 +336,21 @@ final class RedditRepository: Sendable {
             // Reddit's app loads a feed page as post ids, then the posts by id
             // (its page sizes: 6 first, then 24).
             var cursor = after
+            // The website's Home feed under Best mixes in recommended posts from communities
+            // you haven't joined; Best keeps to the ones you have, as with the API (#499).
+            // Unknown subscriptions keep the feed as it comes.
+            var joined: Set<String>?
+            if subreddit == nil, sort == .best,
+               let subs = try? await self.getSubscribedSubreddits(), !subs.isEmpty {
+                joined = Set(subs.map { $0.name.lowercased() })
+            }
             // PostsByIds drops removed posts, so a page can come back empty
             // while the feed goes on: skip ahead a few pages, not end it there.
             for _ in 0..<5 {
                 guard let q = gqlFeedQuery(subreddit, sort, time, cursor) else { throw RedditApiException(statusCode: 403) }
                 let ids = gqlFeedPostIds(try await self.client.gql(q.operation, q.hash, q.variables))
-                let posts = try await self.getPostsByIds(ids)
+                var posts = try await self.getPostsByIds(ids)
+                if let joined { posts = posts.filter { joined.contains($0.subreddit.lowercased()) } }
                 cursor = ids.last
                 if !posts.isEmpty || cursor == nil { return Listing(items: posts, after: cursor) }
             }
@@ -1010,6 +1024,15 @@ final class RedditRepository: Sendable {
         let rules = SubredditRule.list(from: try await client.get("/r/\(subreddit)/about/rules"))
         state.withLock { $0.reportRules[key] = rules }
         return rules
+    }
+
+    /// Your account's suspension (#500): nil when it isn't suspended, else when it ends
+    /// (nil end: Reddit gives none, a permanent suspension).
+    func getSuspension() async throws -> Suspension? {
+        let json = try await client.get(await client.isWebMode() ? "/api/me.json" : "/api/v1/me")
+        let me = json["data"].obj().map { JsonElement.object($0) } ?? json
+        guard me["is_suspended"].bool() == true else { return nil }
+        return Suspension(endsAtSeconds: me["suspension_expiration_utc"].double())
     }
 
     /// Reports a user to Reddit's admins (#221).

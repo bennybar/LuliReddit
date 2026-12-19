@@ -20,6 +20,14 @@ enum RedditConstants {
     // way a logged-in browser does. See docs/hydra-fallback.md.
     static let webApiBase = "https://www.reddit.com"
     static let webLoginUrl = "https://www.reddit.com/login"
+    // Reddit's cookie-banner answer "only essential cookies" (what DuckDuckGo's and
+    // Firefox's banner rules set): in regions that get the banner, its grey layer
+    // otherwise covers the sign-in page (#497).
+    static let webCookieConsent = HTTPCookie(properties: [
+        .domain: ".reddit.com", .path: "/", .name: "eu_cookie",
+        .value: "{%22opted%22:true%2C%22nonessential%22:false}", .secure: "TRUE",
+        .expires: Date(timeIntervalSinceNow: 365 * 24 * 3600),
+    ])
     // The same UA as the Flutter build on iOS: Reddit's edge knows this one.
     static let webUserAgent = "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) "
         + "Chrome/124.0.0.0 Mobile Safari/537.36"

@@ -296,7 +296,42 @@ final class RedditRepositoryTests: XCTestCase {
         _ = try await r.getPosts()
         let l = try await r.getPosts(after: "t3_a")
         XCTAssertEqual(l.items.map(\.title), ["Via GraphQL"])
-        XCTAssertEqual(StubProtocol.requests.filter { $0.url!.host != "cf.gql-fed.reddit.com" }.count, 1, "the refused .json is asked once, not per page")
+        XCTAssertEqual(StubProtocol.requests.filter { $0.url!.path == "/best.json" }.count, 1, "the refused .json is asked once, not per page")
+    }
+
+    func testWebsiteBestKeepsToJoinedCommunities() async throws {
+        let other = #"{"__typename":"SubredditPost","id":"t3_b","postTitle":"Recommended","subreddit":{"name":"funny"},"url":"https://example.com"}"#
+        StubProtocol.start { [gqlPost] r in
+            if r.url!.path.hasPrefix("/subreddits/mine/subscriber") {
+                return .init(body: #"{"data":{"after":null,"children":[{"kind":"t5","data":{"display_name":"Pics"}}]}}"#)
+            }
+            guard r.url!.host == "cf.gql-fed.reddit.com" else { return .init(status: 403, body: "<html>blocked</html>") }
+            let body = String(decoding: (try? Data(reading: r.httpBodyStream)) ?? Data(), as: UTF8.self)
+            if body.contains("PostsByIds") { return .init(body: #"{"data":{"postsInfoByIds":[\#(gqlPost),\#(other)]}}"#) }
+            return .init(body: #"{"data":{"homeV3":{"elements":{"edges":[{"node":{"groupId":"t3_a"}},{"node":{"groupId":"t3_b"}}]}}}}"#)
+        }
+        let r = repo(webItems())
+        let best = try await r.getPosts()
+        XCTAssertEqual(best.items.map(\.title), ["Via GraphQL"], "Best: only joined communities")
+        let hot = try await r.getPosts(sort: .hot)
+        XCTAssertEqual(hot.items.map(\.title), ["Via GraphQL", "Recommended"], "other sorts as they come")
+    }
+
+    func testSuspensionFromTheWebsitesMe() async throws {
+        StubProtocol.start { _ in .init(body: #"{"kind":"t2","data":{"name":"me","is_suspended":true,"suspension_expiration_utc":1800000000.0}}"#) }
+        let suspended = try await repo(webItems()).getSuspension()
+        XCTAssertEqual(suspended, Suspension(endsAtSeconds: 1_800_000_000))
+        XCTAssertEqual(StubProtocol.requests.first?.url?.path, "/api/me.json")
+        StubProtocol.start { _ in .init(body: #"{"name":"me","is_suspended":false}"#) }
+        let none = try await repo(oauthItems()).getSuspension()
+        XCTAssertNil(none)
+    }
+
+    func testSuspendedCardText() {
+        let now = 1_800_000_000_000
+        XCTAssertTrue(SuspendedNotice.text(endsAtSeconds: Double(now + (2 * 24 + 5) * 3_600_000) / 1000, nowMs: now).hasPrefix("This account has 3 days left on its ban."))
+        XCTAssertTrue(SuspendedNotice.text(endsAtSeconds: Double(now - 60_000) / 1000, nowMs: now).hasPrefix("This account has 1 day left"))
+        XCTAssertEqual(SuspendedNotice.text(endsAtSeconds: nil, nowMs: now), "This account is permanently suspended. Check your inbox for Reddit's message.")
     }
 
     func testA403WithAReasonIsRedditsOwnAnswerNotTheEdge() async {

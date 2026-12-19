@@ -55,6 +55,14 @@ class Release(val version: String, val date: String, val highlights: List<String
  */
 val CHANGELOG = listOf(
     Release(
+        "2.0.194", "Dec 19, 2026",
+        listOf(
+            "The website sign-in no longer gets stuck on a grey screen where Reddit shows its cookie banner: Ilay answers it for you with only essential cookies (#497)",
+            "With the website sign-in, Best on the Frontpage keeps to the communities you've joined, without Reddit's recommended posts (#499)",
+            "A suspended account gets a card on Posts saying how long is left, and a refused vote or comment says why (#500)",
+        ),
+    ),
+    Release(
         "2.0.193", "Dec 18, 2026",
         listOf(
             "Faster feeds with the website sign-in: once Reddit turns down a feed's old format, Ilay asks for it the way Reddit's own app does straight away, instead of first making a request Reddit always refuses for every page",

@@ -6,6 +6,8 @@ import com.bennybar.luli_for_reddit.model.UserFlairChoice
 import android.net.Uri
 import com.bennybar.luli_for_reddit.app
 import com.bennybar.luli_for_reddit.core.arr
+import com.bennybar.luli_for_reddit.core.bool
+import com.bennybar.luli_for_reddit.core.double
 import com.bennybar.luli_for_reddit.core.get
 import com.bennybar.luli_for_reddit.core.isTrue
 import com.bennybar.luli_for_reddit.core.net.Http
@@ -80,6 +82,9 @@ private val POPULAR_SUBS_FIELDS = setOf(
 
 /** An uploaded media asset: its public S3 url and Reddit asset id (= media_id). */
 data class MediaAsset(val url: String, val assetId: String)
+
+/** A suspended account's end of suspension, in epoch seconds (null: permanent), #500. */
+data class Suspension(val endsAtSeconds: Double?)
 
 /**
  * Every Reddit endpoint the app uses. Parsing mirrors the Flutter build
@@ -250,12 +255,18 @@ class RedditRepository(val client: RedditClient) {
             // Reddit's app loads a feed page as post ids, then the posts by id
             // (its page sizes: 6 first, then 24).
             var cursor = after
+            // The website's Home feed under Best mixes in recommended posts from communities
+            // you haven't joined; Best keeps to the ones you have, as with the API (#499).
+            // Unknown subscriptions keep the feed as it comes.
+            val joined = if (subreddit == null && sort == PostSort.BEST) {
+                runCatching { getSubscribedSubreddits() }.getOrNull()?.map { it.name.lowercase() }?.toSet()?.takeIf { it.isNotEmpty() }
+            } else null
             // PostsByIds drops removed posts, so a page can come back empty
             // while the feed goes on: skip ahead a few pages, not end it there.
             for (i in 0 until 5) {
                 val (operation, hash, vars) = gqlFeedQuery(subreddit, sort, time, cursor) ?: throw RedditApiException(403)
                 val ids = gqlFeedPostIds(client.gql(operation, hash, vars))
-                val posts = getPostsByIds(ids)
+                val posts = getPostsByIds(ids).let { all -> if (joined == null) all else all.filter { it.subreddit.lowercase() in joined } }
                 cursor = ids.lastOrNull()
                 if (posts.isNotEmpty() || cursor == null) return@orGql Listing(posts, cursor)
             }
@@ -1051,6 +1062,17 @@ class RedditRepository(val client: RedditClient) {
         val key = subreddit.lowercase()
         reportRulesCache[key]?.let { return it }
         return SubredditRule.listFrom(client.get("/r/$subreddit/about/rules")).also { reportRulesCache[key] = it }
+    }
+
+    /**
+     * Your account's suspension (#500): null when it isn't suspended, else when it ends
+     * (epoch seconds; null when Reddit gives no end, a permanent suspension).
+     */
+    suspend fun getSuspension(): Suspension? {
+        val json = client.get(if (client.isWebMode()) "/api/me.json" else "/api/v1/me")
+        val me = json["data"].obj() ?: json
+        if (me["is_suspended"].bool() != true) return null
+        return Suspension(me["suspension_expiration_utc"].double())
     }
 
     /** Reports a user to Reddit's admins (#221). */
