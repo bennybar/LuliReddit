@@ -105,9 +105,10 @@ phone.
 
 Download the APK from the
 [latest release](https://github.com/bennybar/LuliReddit/releases/latest) and
-install it, or add it to Obtainium:
+install it, or add it to Obtainium (Ilay is also listed in
+[Obtainium's app directory](https://apps.obtainium.imranr.dev/)):
 
-[<img src="https://raw.githubusercontent.com/ImranR98/Obtainium/main/assets/graphics/badge_obtainium.png" alt="Get it on Obtainium" height="54">](https://apps.obtainium.imranr.dev/redirect?r=obtainium://add/https://github.com/bennybar/LuliReddit)
+[<img src="docs/badge_obtainium.png" alt="Get it on Obtainium" height="54">](https://apps.obtainium.imranr.dev/redirect?r=obtainium://app/%7B%22id%22%3A%22com.bennybar.luli_for_reddit%22%2C%22url%22%3A%22https%3A%2F%2Fgithub.com%2Fbennybar%2FLuliReddit%22%2C%22author%22%3A%22bennybar%22%2C%22name%22%3A%22Ilay%20for%20Reddit%22%7D)
 
 The app checks GitHub for newer releases and can update itself. News, help and
 feedback: [r/IlayFR](https://www.reddit.com/r/IlayFR/).
