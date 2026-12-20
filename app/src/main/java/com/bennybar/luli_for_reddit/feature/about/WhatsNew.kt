@@ -55,6 +55,13 @@ class Release(val version: String, val date: String, val highlights: List<String
  */
 val CHANGELOG = listOf(
     Release(
+        "2.0.196", "Dec 20, 2026",
+        listOf(
+            "Scrolling right after you pull to refresh no longer leaves a blank band above the list, and coming back to the top while it refreshes moves the content back below the indicator, which no longer covers it (#503)",
+            "Poll options stand out from the card in the Calm layout's light mode (#502)",
+        ),
+    ),
+    Release(
         "2.0.195", "Dec 20, 2026",
         listOf(
             "With the website sign-in, commenters' profile pictures load like with an API key: quickly, all the way down long threads and in replies you expand later; post cards and Inbox get posters' and senders' pictures too (#501)",

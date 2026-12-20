@@ -955,7 +955,9 @@ fun PollOptions(p: Post) {
                             bottomStart = if (i == n - 1) big else small, bottomEnd = if (i == n - 1) big else small,
                         ),
                     )
-                    .background(cs.surfaceContainerHigh),
+                    // On a light Calm card (itself surfaceContainerHigh) the lighter control tint,
+                    // or the options vanish into the card (#502).
+                    .background(calmControlColor()),
             ) {
                 if (votes != null) {
                     Box(Modifier.matchParentSize().fillMaxWidth(share).background(if (chosen) cs.primaryContainer else cs.surfaceContainerHighest))

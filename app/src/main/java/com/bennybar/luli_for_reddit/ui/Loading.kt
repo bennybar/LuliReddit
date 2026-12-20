@@ -18,6 +18,7 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalDensity
 import kotlinx.coroutines.CoroutineStart
@@ -119,12 +120,30 @@ fun RefreshBox(
     val scope = rememberCoroutineScope()
     val tuck = remember(dropPx) {
         object : NestedScrollConnection {
+            // Also while it springs to the indicator as the refresh starts (#503): the push
+            // stops the spring, or the list scrolled away under a blank band.
             override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
-                if (available.y >= 0f || !refreshingNow || settling || drop.value <= 0f) return Offset.Zero
+                if (available.y >= 0f || !refreshingNow || drop.value <= 0f) return Offset.Zero
                 val take = minOf(-available.y, drop.value * dropPx)
                 tucked = true
                 scope.launch(start = CoroutineStart.UNDISPATCHED) { drop.snapTo((drop.value - take / dropPx).coerceAtLeast(0f)) }
                 return Offset(0f, -take)
+            }
+
+            // Back at the top while it still refreshes (#503): the list comes down under the
+            // indicator again, to its place, rather than the indicator sitting on the content.
+            override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
+                if (available.y <= 0f || !refreshingNow || !tucked || drop.value >= 1f) return Offset.Zero
+                val take = minOf(available.y, (1f - drop.value) * dropPx)
+                scope.launch(start = CoroutineStart.UNDISPATCHED) { drop.snapTo((drop.value + take / dropPx).coerceAtMost(1f)) }
+                return Offset(0f, take)
+            }
+
+            override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity {
+                if (available.y > 0f && refreshingNow && tucked && drop.value < 1f) {
+                    drop.animateTo(1f, spring(dampingRatio = 0.5f, stiffness = Spring.StiffnessMediumLow))
+                }
+                return Velocity.Zero
             }
         }
     }
