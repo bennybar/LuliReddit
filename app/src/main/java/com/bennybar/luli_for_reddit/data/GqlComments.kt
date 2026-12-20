@@ -88,18 +88,6 @@ internal fun postCommentsVariables(postFullname: String, sort: String, focusComm
 internal fun gqlAuthorIcon(info: JsonElement?): String? =
     (info["iconSmall"]["url"].str() ?: info["icon"]["url"].str() ?: info["snoovatarIcon"]["url"].str())?.takeIf { it.startsWith("http") }
 
-/** Each comment author's picture in a GraphQL comment forest: lowercased name → its iconSmall url. */
-internal fun gqlAuthorIcons(trees: List<JsonElement>): Map<String, String> {
-    val out = HashMap<String, String>()
-    for (tree in trees) {
-        val info = tree["node"]["authorInfo"]
-        val name = info["name"].str() ?: continue
-        val url = gqlAuthorIcon(info) ?: continue
-        out[name.lowercase()] = url
-    }
-    return out
-}
-
 internal fun gqlCommentThings(trees: List<JsonElement>, linkFullname: String, moreParent: String? = null): List<JsonObject> {
     val base = trees.mapNotNull { it["depth"].int() }.minOrNull() ?: 0
     // ancestors[d]: the latest comment at relative depth d.
@@ -148,6 +136,8 @@ internal fun gqlCommentThings(trees: List<JsonElement>, linkFullname: String, mo
                 put("name", name)
                 put("parent_id", parent)
                 put("author", if (deleted) "[deleted]" else n["authorInfo"]["name"].str() ?: "[deleted]")
+                // Their account id (t2_…): the picture lookup by id (AuthorAvatars) needs it.
+                if (!deleted) n["authorInfo"]["id"].str()?.let { put("author_fullname", it) }
                 put("body", if (deleted) gone else gqlMarkdown(n["content"], name.removePrefix("t1_")))
                 put("score", n["score"].int() ?: 0)
                 put("created_utc", gqlSeconds(n["createdAt"].str()))

@@ -167,15 +167,15 @@ class GqlCommentsTest {
     }
 
     @Test
-    fun authorIconsComeFromTheForestByLowercasedName() {
+    fun commentsCarryTheirAuthorsAccountIdForThePictureLookup() {
+        // #501: AuthorAvatars asks for pictures by account id, with the website sign-in too.
         val forest = AppJson.parseToJsonElement(
             """[
-              {"depth":0,"node":{"authorInfo":{"name":"Alice","iconSmall":{"url":"https://a/1.png"}}}},
-              {"depth":1,"node":{"authorInfo":{"name":"bob","iconSmall":null}}},
-              {"depth":1,"more":{"count":3,"cursor":"c"}},
-              {"depth":0,"node":{"__typename":"DeletedComment"}}
+              {"depth":0,"node":{"__typename":"Comment","id":"t1_a","authorInfo":{"id":"t2_alice","name":"Alice"},"content":{"markdown":"Hi"}}},
+              {"depth":0,"node":{"__typename":"Comment","id":"t1_b","authorInfo":{"name":"bob"},"content":{"markdown":"Yo"}}}
             ]""",
         ).jsonArray
-        assertEquals(mapOf("alice" to "https://a/1.png"), gqlAuthorIcons(forest))
+        val flat = gqlCommentThings(forest, "t3_abc").map { Comment.fromChild(it, 0) }
+        assertEquals(listOf("t2_alice", ""), flat.map { it.authorFullname })
     }
 }

@@ -642,29 +642,12 @@ class RedditRepository(val client: RedditClient) {
      * Reddit's own answer, not the edge's page.
      */
     /**
-     * Commenters' profile pictures (#133), lowercased name → url, from the first page of
-     * the thread's GraphQL comment forest (the .json comments carry none). Website
-     * sign-in only.
-     */
-    /**
      * Users' profile pictures by account id (t2_…), up to 100 a request (#185): lowercased
-     * name → picture. With an API key, where comments come without them.
+     * name → picture. On the API host with either sign-in: www answers 404 (#501).
      */
     suspend fun getUserIcons(ids: List<String>): Map<String, String> {
-        val json = client.get("/api/user_data_by_account_ids", linkedMapOf("ids" to ids.joinToString(",")))
+        val json = client.getApi("/api/user_data_by_account_ids", linkedMapOf("ids" to ids.joinToString(",")))
         return parseUserIcons(json)
-    }
-
-    /**
-     * One page of a thread's GraphQL comment forest (about 25 comments, the rest folded
-     * into "more" entries): its commenters' pictures, and the cursor of the page after
-     * (the top-level "more"), if any.
-     */
-    suspend fun getCommentAvatars(postId: String, sort: String, after: String? = null): Pair<Map<String, String>, String?> {
-        val data = client.gql("PostComments", GQL_POST_COMMENTS, postCommentsVariables("t3_$postId", sort, null, after))
-        val trees = data["postInfoById"]["commentForest"]["trees"].arr() ?: emptyList()
-        val next = trees.lastOrNull { it["more"] is kotlinx.serialization.json.JsonObject && (it["depth"].int() ?: 0) == 0 }?.get("more")?.get("cursor").str()
-        return gqlAuthorIcons(trees) to next
     }
 
     // Kinds of request ([orGql]'s kind) whose REST form Reddit refused with the

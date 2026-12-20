@@ -365,6 +365,31 @@ actor RedditClient {
         return try await parseOrThrow(res.status, res.body)
     }
 
+    /// GET from Reddit's API host. With the website sign-in, as the session's token_v2,
+    /// like `postApi`: www has no /api/user_data_by_account_ids (#501). Otherwise `get`.
+    func getApi(_ path: String, _ query: Fields = []) async throws -> JsonElement {
+        await ensureConfig()
+        guard webMode else { return try await get(path, query) }
+        if let c = webCookie, needsNewToken(c) { _ = await refreshWebToken() }
+        var c = URLComponents(string: RedditConstants.oauthApiBase + path)!
+        c.queryItems = query.compactMap { k, v in v.map { URLQueryItem(name: k, value: $0) } } + [URLQueryItem(name: "raw_json", value: "1")]
+        let url = c.url!
+        func send() async throws -> (status: Int, body: Data) {
+            var r = URLRequest(url: url)
+            r.setValue("Bearer \(webCookie.flatMap { cookieValue($0, "token_v2") } ?? "")", forHTTPHeaderField: "Authorization")
+            r.setValue(RedditConstants.webUserAgent, forHTTPHeaderField: "User-Agent")
+            let res = try await session.send(r)
+            captureRateLimit(res.response)
+            return (res.status, res.body)
+        }
+        var res = try await send()
+        // A token Reddit no longer takes: renew it, retry once.
+        if res.status == 401 || res.status == 403, await refreshWebToken(rejected: true) { res = try await send() }
+        if res.status >= 400 { Analytics.apiError(url: url, status: res.status) }
+        guard let json = try await parseOrThrow(res.status, res.body) else { throw RedditApiException(statusCode: res.status) }
+        return json
+    }
+
     /// POST with a JSON body (submit_gallery_post, multireddit APIs).
     @discardableResult
     func postJson(_ path: String, _ json: String) async throws -> JsonElement? {

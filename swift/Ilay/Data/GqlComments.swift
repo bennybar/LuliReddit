@@ -65,17 +65,6 @@ func gqlAuthorIcon(_ info: JsonElement?) -> String? {
     return url.flatMap { $0.hasPrefix("http") ? $0 : nil }
 }
 
-/// Each comment author's picture in a GraphQL comment forest: lowercased name → its iconSmall url.
-func gqlAuthorIcons(_ trees: [JsonElement]) -> [String: String] {
-    var out: [String: String] = [:]
-    for tree in trees {
-        let info = tree["node"]["authorInfo"]
-        guard let name = info["name"].str(), let url = gqlAuthorIcon(info) else { continue }
-        out[name.lowercased()] = url
-    }
-    return out
-}
-
 func gqlCommentThings(_ trees: [JsonElement], _ linkFullname: String, moreParent: String? = nil) -> [JsonElement] {
     let base = trees.compactMap { $0["depth"].int() }.min() ?? 0
     // ancestors[d]: the latest comment at relative depth d.
@@ -140,6 +129,8 @@ func gqlCommentThings(_ trees: [JsonElement], _ linkFullname: String, moreParent
             "score": .int(n["score"].int() ?? 0),
             "created_utc": .double(gqlSeconds(n["createdAt"].str())),
         ]
+        // Their account id (t2_…): the picture lookup by id (AuthorAvatars) needs it.
+        if !deleted, let author = n["authorInfo"]["id"].str() { data["author_fullname"] = .string(author) }
         switch n["distinguishedAs"].str() {
         case "MODERATOR": data["distinguished"] = "moderator"
         case "ADMIN": data["distinguished"] = "admin"

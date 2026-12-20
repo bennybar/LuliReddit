@@ -244,8 +244,8 @@ final class CommentsViewModel {
         let comments = app.commentVotes.apply(arranged(full.comments))
         ui.thread = PostThread(post: full.post, comments: comments, collapsed: latest.collapsed.union(autoMod))
         // The first page's commenters have theirs (or are asked for): the rest now (#217).
-        let (avatarPost, avatarSort, fullComments2) = (postId, sort, full.comments)
-        Task { await app.authorAvatars.loadRest(postId: avatarPost, sort: avatarSort, comments: fullComments2) }
+        let fullComments2 = full.comments
+        Task { await app.authorAvatars.loadRest(fullComments2) }
         app.postOverrides.syncFromServer(full.post)
         prewarm(comments, post: full.post)
     }

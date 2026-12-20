@@ -366,6 +366,37 @@ class RedditClient(
         return parseOrThrow(status, text)
     }
 
+    /**
+     * GET from Reddit's API host. With the website sign-in, as the session's token_v2,
+     * like [postApi]: www has no /api/user_data_by_account_ids (#501). Otherwise [get].
+     */
+    suspend fun getApi(path: String, query: Map<String, Any?> = emptyMap()): JsonElement {
+        ensureConfig()
+        if (!webMode) return get(path, query)
+        webCookie?.let { if (needsNewToken(it)) refreshWebToken() }
+        val url = (RedditConstants.OAUTH_API_BASE + path).toHttpUrl().newBuilder().apply {
+            for ((k, v) in query) if (v != null) addQueryParameter(k, v.toString())
+            addQueryParameter("raw_json", "1")
+        }.build()
+        suspend fun send(): Pair<Int, String> {
+            val req = Request.Builder().url(url)
+                .header("Authorization", "Bearer ${webCookie?.let { cookieValue(it, "token_v2") }.orEmpty()}")
+                .header("User-Agent", RedditConstants.WEB_USER_AGENT)
+                .build()
+            http.await(req).use { res ->
+                captureRateLimit(res)
+                return res.code to withContext(Dispatchers.IO) { res.body.string() }
+            }
+        }
+        var (status, text) = send()
+        // A token Reddit no longer takes: renew it, retry once.
+        if ((status == 401 || status == 403) && refreshWebToken(rejected = true)) {
+            send().let { status = it.first; text = it.second }
+        }
+        if (status >= 400) Analytics.apiError(url.toString(), status)
+        return parseOrThrow(status, text) ?: throw RedditApiException(status)
+    }
+
     /** POST with a JSON body (submit_gallery_post, multireddit APIs). */
     suspend fun postJson(path: String, json: String): JsonElement? {
         ensureConfig()

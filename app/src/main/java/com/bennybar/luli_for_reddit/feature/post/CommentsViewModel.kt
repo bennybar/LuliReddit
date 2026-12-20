@@ -220,8 +220,7 @@ class CommentsViewModel(
             s.copy(thread = PostThread(full.post, app.commentVotes.apply(arranged(full.comments)), latest.collapsed + autoMod))
         }
         // The first page's commenters have theirs (or are asked for): the rest now (#217).
-        val avatarSort = sort
-        viewModelScope.launch { app.authorAvatars.loadRest(postId, avatarSort, full.comments) }
+        viewModelScope.launch { app.authorAvatars.loadRest(full.comments) }
     }
 
     private fun load(showLoading: Boolean) {

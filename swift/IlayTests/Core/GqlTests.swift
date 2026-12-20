@@ -136,16 +136,16 @@ final class GqlCommentsTests: XCTestCase {
         XCTAssertEqual(md.trimmedEnd, "😀 **wow ok**")
     }
 
-    func testAuthorIconsComeFromTheForestByLowercasedName() {
+    func testCommentsCarryTheirAuthorsAccountIdForThePictureLookup() {
+        // #501: AuthorAvatars asks for pictures by account id, with the website sign-in too.
         let forest = json(#"""
         [
-          {"depth":0,"node":{"authorInfo":{"name":"Alice","iconSmall":{"url":"https://a/1.png"}}}},
-          {"depth":1,"node":{"authorInfo":{"name":"bob","iconSmall":null}}},
-          {"depth":1,"more":{"count":3,"cursor":"c"}},
-          {"depth":0,"node":{"__typename":"DeletedComment"}}
+          {"depth":0,"node":{"__typename":"Comment","id":"t1_a","authorInfo":{"id":"t2_alice","name":"Alice"},"content":{"markdown":"Hi"}}},
+          {"depth":0,"node":{"__typename":"Comment","id":"t1_b","authorInfo":{"name":"bob"},"content":{"markdown":"Yo"}}}
         ]
         """#).arr()!
-        XCTAssertEqual(gqlAuthorIcons(forest), ["alice": "https://a/1.png"])
+        let flat = gqlCommentThings(forest, "t3_abc").map { Comment.fromChild($0, 0) }
+        XCTAssertEqual(flat.map(\.authorFullname), ["t2_alice", ""])
     }
 }
 

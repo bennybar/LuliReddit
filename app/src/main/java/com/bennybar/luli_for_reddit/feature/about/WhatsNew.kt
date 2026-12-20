@@ -55,6 +55,12 @@ class Release(val version: String, val date: String, val highlights: List<String
  */
 val CHANGELOG = listOf(
     Release(
+        "2.0.195", "Dec 20, 2026",
+        listOf(
+            "With the website sign-in, commenters' profile pictures load like with an API key: quickly, all the way down long threads and in replies you expand later; post cards and Inbox get posters' and senders' pictures too (#501)",
+        ),
+    ),
+    Release(
         "2.0.194", "Dec 19, 2026",
         listOf(
             "The website sign-in no longer gets stuck on a grey screen where Reddit shows its cookie banner: Ilay answers it for you with only essential cookies (#497)",

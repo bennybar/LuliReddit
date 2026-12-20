@@ -395,12 +395,10 @@ final class RedditRepository: Sendable {
         }
     }
 
-    /// Commenters' profile pictures (#133), lowercased name → url, from the first page of
-    /// the thread's GraphQL comment forest (the .json comments carry none). Website sign-in only.
     /// Users' profile pictures by account id (t2_…), up to 100 a request (#185): lowercased
-    /// name → picture. With an API key, where comments come without them.
+    /// name → picture. On the API host with either sign-in: www answers 404 (#501).
     func getUserIcons(_ ids: [String]) async throws -> [String: String] {
-        let json = try await client.get("/api/user_data_by_account_ids", [("ids", ids.joined(separator: ","))])
+        let json = try await client.getApi("/api/user_data_by_account_ids", [("ids", ids.joined(separator: ","))])
         return Self.parseUserIcons(json)
     }
 
@@ -413,16 +411,6 @@ final class RedditRepository: Sendable {
             out[name.lowercased()] = img
         }
         return out
-    }
-
-    /// One page of a thread's GraphQL comment forest (about 25 comments, the rest folded
-    /// into "more" entries): its commenters' pictures, and the cursor of the page after
-    /// (the top-level "more"), if any.
-    func getCommentAvatars(postId: String, sort: String, after: String? = nil) async throws -> (icons: [String: String], next: String?) {
-        let data = try await client.gql("PostComments", GQL_POST_COMMENTS, postCommentsVariables("t3_\(postId)", sort, nil, after))
-        let trees = data["postInfoById"]["commentForest"]["trees"].arr() ?? []
-        let next = trees.last { $0["more"].obj() != nil && ($0["depth"].int() ?? 0) == 0 }?["more"]["cursor"].str()
-        return (gqlAuthorIcons(trees), next)
     }
 
     /// Parses a comments response (live or saved offline).
