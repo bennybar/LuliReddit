@@ -47,6 +47,18 @@ class GqlSearchTest {
     ).jsonObject
 
     @Test
+    fun `a poll comes with its options, counts once shown, and your pick`() {
+        // #505: search results (GraphQL) showed a poll's title and text but no options.
+        val open = Post.fromData(gqlPostData(node(""""poll":{"options":[{"id":"1","text":"Yes","voteCount":null},{"id":"2","text":"No","voteCount":null}],"selectedOptionId":null}""")))
+        assertEquals(listOf("Yes", "No"), open.pollOptions)
+        assertEquals(emptyList<Int>(), open.pollVotes)
+        assertEquals(null, open.pollChoice)
+        val voted = Post.fromData(gqlPostData(node(""""poll":{"options":[{"id":"1","text":"Yes","voteCount":3},{"id":"2","text":"No","voteCount":5}],"selectedOptionId":"2"}""")))
+        assertEquals(listOf(3, 5), voted.pollVotes)
+        assertEquals(1, voted.pollChoice)
+    }
+
+    @Test
     fun `a gallery keeps every image`() {
         val p = Post.fromData(
             gqlPostData(

@@ -522,20 +522,24 @@ final class FloatingChipsTests: XCTestCase {
         XCTAssertEqual(t.shift, -t.height)
     }
 
-    func testStoppingHalfWayFinishesTheWayYouWereGoing() {
-        var down = tracker()
-        down.scrolled(to: 900, min: 0, max: 5000)
-        down.scrolled(to: 880, min: 0, max: 5000)
-        down.scrolled(to: 890, min: 0, max: 5000)
-        XCTAssertTrue(down.settle(past: true))
-        XCTAssertEqual(down.shift, -down.height)
+    func testStoppingHalfWayFinishesWhicheverWayIsNearer() {
+        // #504: a few points down no longer put it all away.
+        var little = tracker(at: 900)
+        little.scrolled(to: 910, min: 0, max: 5000)
+        XCTAssertTrue(little.settle(past: true))
+        XCTAssertEqual(little.shift, 0)
+        XCTAssertFalse(little.settle(past: true))
 
-        var up = tracker()
-        up.scrolled(to: 900, min: 0, max: 5000)
-        up.scrolled(to: 880, min: 0, max: 5000)
-        XCTAssertTrue(up.settle(past: true))
-        XCTAssertEqual(up.shift, 0)
-        XCTAssertFalse(up.settle(past: true))
+        var most = tracker(at: 900)
+        most.scrolled(to: 900 + most.height * 0.75, min: 0, max: 5000)
+        XCTAssertTrue(most.settle(past: true))
+        XCTAssertEqual(most.shift, -most.height)
+
+        // Not past its place in the list: it comes back out, however far it went.
+        var top = tracker(at: 900)
+        top.scrolled(to: 900 + top.height * 0.75, min: 0, max: 5000)
+        XCTAssertTrue(top.settle(past: false))
+        XCTAssertEqual(top.shift, 0)
     }
 }
 

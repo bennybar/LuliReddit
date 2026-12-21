@@ -258,6 +258,16 @@ func gqlPostData(_ n: JsonObject) -> JsonObject {
     default: o["likes"] = .null
     }
     o["link_flair_text"] = .of(n["flair"]["text"].str())
+    // A poll (#505), shaped as the .json's poll_data: options, their counts once shown, your pick.
+    if let options = n["poll"]["options"].arr(), !options.isEmpty {
+        var poll: JsonObject = ["options": .array(options.map { opt in
+            var x: JsonObject = ["id": .of(opt["id"].str()), "text": .of(opt["text"].str())]
+            if let count = opt["voteCount"].int() { x["vote_count"] = .of(count) }
+            return .object(x)
+        })]
+        if let pick = n["poll"]["selectedOptionId"].str() { poll["user_selection"] = .string(pick) }
+        o["poll_data"] = .object(poll)
+    }
     o["thumbnail"] = .string(sizes.first?.url ?? (isSelf ? "self" : "default"))
     if !sizes.isEmpty {
         o["post_hint"] = host == "i.redd.it" ? "image" : host == "v.redd.it" ? "hosted:video" : "link"

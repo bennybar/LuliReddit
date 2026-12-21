@@ -1060,7 +1060,7 @@ private fun CommentList(
                                 settings = settings,
                                 actions = actions,
                                 below = if (!folded) null else {
-                                    { Box(Modifier.fillMaxWidth().calmRails(CalmRails(rails.depth, prev = rails.depth, rails.next))) { FoldedReplies(c, actions) } }
+                                    { Box(Modifier.fillMaxWidth().calmRails(CalmRails(rails.depth, prev = rails.depth, rails.next))) { FoldedReplies(c, actions, start = calmIndent(c.depth) - 6.dp) } }
                                 },
                             )
                         }
@@ -1125,9 +1125,10 @@ object VolumeKeys {
 
 /** "Show 12 replies" under a top-level comment opened folded (Settings → Open threads collapsed). */
 @Composable
-private fun FoldedReplies(c: Comment, actions: ThreadActions) {
+private fun FoldedReplies(c: Comment, actions: ThreadActions, start: Dp = 8.dp) {
     val n = remember(c) { CommentTree.replyCount(c) }
-    TextButton(onClick = { actions.unfold(c) }, modifier = Modifier.padding(start = 8.dp)) {
+    // Calm: past the comment's rails, in line with its text, as "N more replies" (#508).
+    TextButton(onClick = { actions.unfold(c) }, modifier = Modifier.padding(start = start)) {
         Icon(Icons.Rounded.UnfoldMore, null, Modifier.size(16.dp))
         Spacer(Modifier.width(6.dp))
         Text(if (n == 1) "Show 1 reply" else "Show $n replies")

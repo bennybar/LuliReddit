@@ -204,6 +204,17 @@ final class GqlSearchTests: XCTestCase {
         XCTAssertNil(gqlAuthorIcon(nil))
     }
 
+    func testAPollComesWithItsOptionsCountsOnceShownAndYourPick() {
+        // #505: search results (GraphQL) showed a poll's title and text but no options.
+        let open = Post.fromData(.object(gqlPostData(node(#""poll":{"options":[{"id":"1","text":"Yes","voteCount":null},{"id":"2","text":"No","voteCount":null}],"selectedOptionId":null}"#))))
+        XCTAssertEqual(open.pollOptions, ["Yes", "No"])
+        XCTAssertEqual(open.pollVotes, [])
+        XCTAssertNil(open.pollChoice)
+        let voted = Post.fromData(.object(gqlPostData(node(#""poll":{"options":[{"id":"1","text":"Yes","voteCount":3},{"id":"2","text":"No","voteCount":5}],"selectedOptionId":"2"}"#))))
+        XCTAssertEqual(voted.pollVotes, [3, 5])
+        XCTAssertEqual(voted.pollChoice, 1)
+    }
+
     func testAGalleryKeepsEveryImage() {
         let p = Post.fromData(.object(gqlPostData(node(#""url":"https://www.reddit.com/gallery/abc","gallery":{"items":[{"media":{"url":"https://i.redd.it/1.jpg","width":800,"height":600}},{"media":{"url":"https://i.redd.it/2.jpg","width":600,"height":800}}]}"#))))
         XCTAssertEqual(p.gallery.map(\.url), ["https://i.redd.it/1.jpg", "https://i.redd.it/2.jpg"])

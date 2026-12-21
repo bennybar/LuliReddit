@@ -63,6 +63,9 @@ private const val RESTORED_PAGE = "restored"
 /** How long a reload on coming back waits before trying again, each time (#393). */
 private val RETRY_WAITS = listOf(3_000L, 10_000L)
 
+/** A plain feed's last try: how long one request may take before it's asked once more (#492). */
+private const val LAST_TRY_REQUEST_LIMIT = 15_000L
+
 class FeedController(val key: String) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val _ui = MutableStateFlow<FeedUi>(FeedUi.Loading)
@@ -376,6 +379,15 @@ class FeedController(val key: String) {
         suspend fun get() = if (m != null) repo.getMultiPosts(m.first, m.second, sort = sort, time = time, after = after, limit = limit)
             else repo.getPosts(subreddit = subreddit, sort = sort, time = time, after = after, limit = limit)
         if (requestLimit == null) return get()
+        val started = System.currentTimeMillis()
+        kotlinx.coroutines.withTimeoutOrNull(requestLimit) { get() }?.let { page ->
+            // In Feed activity, so a slow load shows which request held it up (#492).
+            val took = System.currentTimeMillis() - started
+            if (took >= 3_000) log("slow answer: ${page.items.size} posts in ${took / 1000} s")
+            return page
+        }
+        if (requestLimit < LAST_TRY_REQUEST_LIMIT) throw java.io.IOException("Reddit took too long to answer")
+        log("no answer in ${requestLimit / 1000} s: asking again")
         return kotlinx.coroutines.withTimeoutOrNull(requestLimit) { get() } ?: throw java.io.IOException("Reddit took too long to answer")
     }
 
@@ -502,7 +514,10 @@ class FeedController(val key: String) {
                     val lastTry = !waits.hasNext()
                     // A try with more to come gets a time limit (#428): a request that hangs rather
                     // than fails held the next try back for up to 30s. The last one takes its time.
-                    val limit = if (lastTry || redditHome) null else if (deckMode) 15_000L else 8_000L
+                    // A plain feed's last try (a pull to refresh is one) gets a longer limit per request,
+                    // with one more ask for a request that stalls (#492): a stalled one could hang for
+                    // 30s, more than once in a load (80s).
+                    val limit = if (redditHome || (lastTry && deckMode)) null else if (lastTry) LAST_TRY_REQUEST_LIMIT else if (deckMode) 15_000L else 8_000L
                     // A plain feed's limit is per request (#492): with Hide read posts a load can take
                     // several pages to find unread posts, about 10s in all, and timing the whole load
                     // threw it away and started over, twice (40s). For You / Home rank many requests

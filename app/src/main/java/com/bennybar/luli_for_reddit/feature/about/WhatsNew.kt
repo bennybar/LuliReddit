@@ -55,6 +55,17 @@ class Release(val version: String, val date: String, val highlights: List<String
  */
 val CHANGELOG = listOf(
     Release(
+        "2.0.197", "Dec 21, 2026",
+        listOf(
+            "The top bar finishes whichever way is nearer when you stop scrolling, so a small scroll no longer hides or shows it all at once (#504)",
+            "Polls show their options in search results (#505)",
+            "Even space above and below the chips in search (#506)",
+            "Browse media opened while the feed loads no longer runs through every post on its own (#507)",
+            "\"Show N replies\" lines up with the comment in the Calm style, off the thread lines (#508)",
+            "A pull to refresh no longer hangs on a request Reddit is slow to answer: it asks once more, and Feed activity notes slow answers (#492)",
+        ),
+    ),
+    Release(
         "2.0.196", "Dec 20, 2026",
         listOf(
             "Scrolling right after you pull to refresh no longer leaves a blank band above the list, and coming back to the top while it refreshes moves the content back below the indicator, which no longer covers it (#503)",

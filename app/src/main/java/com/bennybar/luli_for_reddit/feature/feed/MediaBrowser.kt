@@ -544,7 +544,10 @@ internal fun FeedMediaBrowser(route: MediaViewer.Feed) {
                     )
                 },
             beyondViewportPageCount = 1, // the next and previous pages load ahead
-            key = { if (it < media.size) media[it].id else "end" },
+            // The end page's key changes as media comes in (#507): a fixed one was followed to the
+            // new end, which asked for more, through the whole feed. Now the pager stays put, on
+            // the first new post.
+            key = { if (it < media.size) media[it].id else "end-${media.size}" },
             userScrollEnabled = !zoomed,
         ) { i ->
             val p = media.getOrNull(i)

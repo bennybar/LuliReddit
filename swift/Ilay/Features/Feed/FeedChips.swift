@@ -188,7 +188,6 @@ struct FloatingChipsTracker {
     /// How far it's out from under the bar: 0 = fully out, -height = away.
     private(set) var shift: CGFloat = 0
     private var lastOffset: CGFloat?
-    private var scrollingUp = false
 
     /// The list's new position. Rubber-banding at either end doesn't count: it isn't a scroll.
     mutating func scrolled(to offset: CGFloat, min low: CGFloat, max high: CGFloat) {
@@ -196,7 +195,6 @@ struct FloatingChipsTracker {
         defer { lastOffset = clamped }
         guard let last = lastOffset, clamped != last else { return }
         let delta = last - clamped // Positive: scrolled up.
-        scrollingUp = delta > 0
         shift = Swift.min(Swift.max(shift + delta, -height), 0)
     }
 
@@ -211,11 +209,12 @@ struct FloatingChipsTracker {
         y >= top ? 1 : Swift.max(0, (y + height - top) / height)
     }
 
-    /// Stopped half way: finishes the way you were going (a little scroll up brings it
-    /// out), and only hides with the list scrolled past its place. Returns if it moved.
+    /// Stopped half way: finishes whichever way is nearer (#504), so a few points either
+    /// way no longer put it all away or bring it all back; and only hides with the list
+    /// scrolled past its place. Returns if it moved.
     mutating func settle(past: Bool) -> Bool {
         guard shift != 0, shift != -height else { return false }
-        shift = past && !scrollingUp ? -height : 0
+        shift = past && shift < -height / 2 ? -height : 0
         return true
     }
 }

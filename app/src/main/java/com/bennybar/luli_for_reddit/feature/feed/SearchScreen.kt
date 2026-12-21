@@ -858,7 +858,7 @@ private fun FilterBar(state: SearchState, vm: SearchViewModel) {
     // The sorts as filter chips, as a feed's; the time range a label-less clock button cutting
     // the row off at the end, as the Profile tab's sort (#457), so it's never scrolled away.
     // No divider under it: the tabs' is just above (#457).
-    Row(Modifier.padding(top = 6.dp, bottom = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) { // even, above and below (#506)
         LazyRow(
             Modifier.weight(1f),
             contentPadding = PaddingValues(start = 10.dp, end = 4.dp),

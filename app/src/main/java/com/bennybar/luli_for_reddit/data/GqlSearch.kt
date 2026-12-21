@@ -252,6 +252,19 @@ internal fun gqlPostData(n: JsonObject): JsonObject {
             else -> put("likes", JsonNull)
         }
         put("link_flair_text", n["flair"]["text"].str())
+        // A poll (#505), shaped as the .json's poll_data: options, their counts once shown, your pick.
+        n["poll"]["options"].arr()?.takeIf { it.isNotEmpty() }?.let { options ->
+            putJsonObject("poll_data") {
+                putJsonArray("options") {
+                    for (o in options) addJsonObject {
+                        put("id", o["id"].str())
+                        put("text", o["text"].str())
+                        o["voteCount"].int()?.let { put("vote_count", it) }
+                    }
+                }
+                n["poll"]["selectedOptionId"].str()?.let { put("user_selection", it) }
+            }
+        }
         put("thumbnail", sizes.firstOrNull()?.first ?: if (isSelf) "self" else "default")
         if (sizes.isNotEmpty()) {
             put("post_hint", when (host) { "i.redd.it" -> "image"; "v.redd.it" -> "hosted:video"; else -> "link" })

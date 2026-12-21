@@ -12,6 +12,10 @@ struct Release: Identifiable {
 /// 2.0 (the native app, with Reddit Home). Add the new release at the top
 /// with every release.
 let CHANGELOG = [
+    Release(version: "2.0.197", date: "Dec 21, 2026", highlights: [
+        "The chips under the top bar finish whichever way is nearer when you stop scrolling, so a small scroll no longer hides or shows them all at once (#504)",
+        "Polls show their options in search results (#505)",
+    ]),
     Release(version: "2.0.195", date: "Dec 20, 2026", highlights: [
         "With the website sign-in, commenters' profile pictures load like with an API key: quickly, all the way down long threads and in replies you expand later; post cards and Inbox get posters' and senders' pictures too (#501)",
     ]),

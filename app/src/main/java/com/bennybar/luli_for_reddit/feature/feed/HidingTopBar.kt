@@ -131,7 +131,6 @@ class HidingBar(private val listState: LazyListState, private val scope: Corouti
      */
     var chipsHeight by mutableIntStateOf(0)
     private var settling: Job? = null
-    private var scrollingUp = false
 
     fun slide(to: Float) {
         settling?.cancel()
@@ -145,7 +144,6 @@ class HidingBar(private val listState: LazyListState, private val scope: Corouti
 
     override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
         shift = (shift + consumed.y).coerceIn(-height.toFloat(), 0f)
-        if (consumed.y != 0f) scrollingUp = consumed.y > 0f
         return Offset.Zero
     }
 
@@ -154,8 +152,9 @@ class HidingBar(private val listState: LazyListState, private val scope: Corouti
         // enough to fill the space the bar leaves.
         val past = listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset >= height
         if (shift != 0f && shift != -height.toFloat()) {
-            // It finishes the way you were going: a little scroll up brings it out.
-            slide(if (past && !scrollingUp) -height.toFloat() else 0f)
+            // It finishes whichever way is nearer (#504): a few pixels either way no longer
+            // put it all away or bring it all back.
+            slide(if (past && shift < -height / 2f) -height.toFloat() else 0f)
         }
         return Velocity.Zero
     }
