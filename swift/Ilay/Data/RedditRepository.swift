@@ -1084,13 +1084,14 @@ final class RedditRepository: Sendable {
     }
 
     /// Sets your user flair in [subreddit] ([choice] nil: no flair). [text]: your words, for an editable choice.
+    /// On the API host: with the website sign-in, www answers this with "page not found" (#510).
     func setUserFlair(_ subreddit: String, username: String, choice: UserFlairChoice?, text: String?) async throws {
         var data: Fields = [("api_type", "json"), ("name", username)]
         if let choice {
             data.append(("flair_template_id", choice.id))
             if choice.editable, let text { data.append(("text", text)) }
         }
-        try throwIfErrors(try await client.post("/r/\(subreddit)/api/selectflair", data))
+        try throwIfErrors(try await client.postApi("/r/\(subreddit)/api/selectflair", data))
     }
 
     /// The post flairs you can pick in [subreddit] (v2: with colours, emoji and editable text; ".json" as for user flair).
@@ -1100,9 +1101,9 @@ final class RedditRepository: Sendable {
         return (json.arr() ?? []).map(Flair.fromJson).filter { !$0.text.isEmpty }
     }
 
-    /// Sets the flair of your post [postFullname] in [subreddit] ([flair] nil: no flair; its text is yours for an editable one).
+    /// Sets the flair of your post [postFullname] in [subreddit] ([flair] nil: no flair; its text is yours for an editable one). API host, as setUserFlair.
     func setPostFlair(_ subreddit: String, postFullname: String, flair: Flair?) async throws {
-        try throwIfErrors(try await client.post("/r/\(subreddit)/api/selectflair", Self.postFlairForm(postFullname, flair)))
+        try throwIfErrors(try await client.postApi("/r/\(subreddit)/api/selectflair", Self.postFlairForm(postFullname, flair)))
     }
 
     /// /api/selectflair's form for a post's flair; the text only for an editable template, as for user flair.

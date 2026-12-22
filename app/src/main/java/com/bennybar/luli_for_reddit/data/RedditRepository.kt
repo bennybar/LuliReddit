@@ -1132,14 +1132,17 @@ class RedditRepository(val client: RedditClient) {
         return UserFlairSelector(currentText = currentText, currentId = currentId, choices = choices, current = current)
     }
 
-    /** Sets your user flair in [subreddit] ([choice] null: no flair). [text]: your words, for an editable choice. */
+    /**
+     * Sets your user flair in [subreddit] ([choice] null: no flair). [text]: your words, for an editable choice.
+     * On the API host: with the website sign-in, www answers this with "page not found" (#510).
+     */
     suspend fun setUserFlair(subreddit: String, username: String, choice: UserFlairChoice?, text: String?) {
         val data = linkedMapOf<String, Any?>("api_type" to "json", "name" to username)
         if (choice != null) {
             data["flair_template_id"] = choice.id
             if (choice.editable && text != null) data["text"] = text
         }
-        throwIfErrors(client.post("/r/$subreddit/api/selectflair", data))
+        throwIfErrors(client.postApi("/r/$subreddit/api/selectflair", data))
     }
 
     /** The post flairs you can pick in [subreddit] (v2: with colours, emoji and editable text; ".json" as for user flair). */
@@ -1156,9 +1159,9 @@ class RedditRepository(val client: RedditClient) {
         if (e.statusCode == 403 || e.statusCode == 404) emptyList() else throw e
     }
 
-    /** Sets the flair of your post [postFullname] in [subreddit] ([flair] null: no flair; its text is yours for an editable one). */
+    /** Sets the flair of your post [postFullname] in [subreddit] ([flair] null: no flair; its text is yours for an editable one). API host, as [setUserFlair]. */
     suspend fun setPostFlair(subreddit: String, postFullname: String, flair: Flair?) {
-        throwIfErrors(client.post("/r/$subreddit/api/selectflair", postFlairForm(postFullname, flair)))
+        throwIfErrors(client.postApi("/r/$subreddit/api/selectflair", postFlairForm(postFullname, flair)))
     }
 
     // --- Gallery & video submission ---

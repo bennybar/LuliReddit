@@ -12,6 +12,9 @@ struct Release: Identifiable {
 /// 2.0 (the native app, with Reddit Home). Add the new release at the top
 /// with every release.
 let CHANGELOG = [
+    Release(version: "2.0.198", date: "Dec 22, 2026", highlights: [
+        "With the website sign-in, changing your flair in a community, or your post's flair, works again instead of failing with an error (#510)",
+    ]),
     Release(version: "2.0.197", date: "Dec 21, 2026", highlights: [
         "The chips under the top bar finish whichever way is nearer when you stop scrolling, so a small scroll no longer hides or shows them all at once (#504)",
         "Polls show their options in search results (#505)",

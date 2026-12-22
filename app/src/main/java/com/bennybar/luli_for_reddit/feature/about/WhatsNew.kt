@@ -55,6 +55,12 @@ class Release(val version: String, val date: String, val highlights: List<String
  */
 val CHANGELOG = listOf(
     Release(
+        "2.0.198", "Dec 22, 2026",
+        listOf(
+            "With the website sign-in, changing your flair in a community, or your post's flair, works again instead of failing with an error (#510)",
+        ),
+    ),
+    Release(
         "2.0.197", "Dec 21, 2026",
         listOf(
             "The top bar finishes whichever way is nearer when you stop scrolling, so a small scroll no longer hides or shows it all at once (#504)",
