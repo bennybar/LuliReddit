@@ -284,10 +284,10 @@ actor RedditClient {
     /// The last cached response for this exact request, without touching the
     /// network — so a feed can paint instantly and replace it when the network
     /// answers.
-    func cached(_ path: String, _ query: Fields = []) async -> JsonElement? {
+    func cached(_ path: String, _ query: Fields = [], maxAgeMillis: Int? = nil) async -> JsonElement? {
         if !cacheOn { return nil }
         await ensureConfig()
-        return await cache.read(cacheKey(path, query))
+        return await cache.read(cacheKey(path, query), maxAgeMillis: maxAgeMillis)
     }
 
     /// GET [path] (relative to the API base). Retries once on a network error

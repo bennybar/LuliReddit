@@ -25,8 +25,12 @@ final class ResponseCache: Sendable {
         try? json.write(to: file(key), options: .atomic) // best-effort
     }
 
-    func read(_ key: String) async -> JsonElement? {
-        guard let data = try? Data(contentsOf: file(key)) else { return nil }
+    /// `maxAgeMillis`: nil when the saved copy is older than that.
+    func read(_ key: String, maxAgeMillis: Int? = nil) async -> JsonElement? {
+        let url = file(key)
+        if let maxAgeMillis, let saved = (try? url.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate,
+           Date().timeIntervalSince(saved) * 1000 > Double(maxAgeMillis) { return nil }
+        guard let data = try? Data(contentsOf: url) else { return nil }
         return try? AppJson.parse(data)
     }
 

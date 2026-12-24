@@ -284,9 +284,10 @@ class RedditRepository(val client: RedditClient) {
         sort: PostSort = PostSort.BEST,
         time: TopTime = TopTime.DAY,
         limit: Int = 25,
+        maxAgeMillis: Long? = null,
     ): Listing<Post>? {
         val base = if (subreddit == null) "" else "/r/$subreddit"
-        val json = client.cached("$base/${sort.path}", postsQuery(sort, time, null, limit, srDetail = !isOneCommunity(subreddit))) ?: return null
+        val json = client.cached("$base/${sort.path}", postsQuery(sort, time, null, limit, srDetail = !isOneCommunity(subreddit)), maxAgeMillis) ?: return null
         val listing = parse { parsePostListing(json, fromCache = true) }
         return listing.takeIf { it.items.isNotEmpty() }
     }

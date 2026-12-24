@@ -12,6 +12,12 @@ struct Release: Identifiable {
 /// 2.0 (the native app, with Reddit Home). Add the new release at the top
 /// with every release.
 let CHANGELOG = [
+    Release(version: "2.0.199", date: "Dec 24, 2026", highlights: [
+        "With Hide read posts, a feed where everything new is already read stops after 500 posts and offers \"Look further back\", instead of going through every post for over a minute (#492)",
+        "Ilay remembers your last 20,000 read posts instead of 5,000, so posts you read a while ago no longer come back with Hide read posts (#516)",
+        "A community you open after a few hours shows the loading view, not the posts from your last visit (#512)",
+        "Vote arrows stretch a little toward their direction when you vote (#515)",
+    ]),
     Release(version: "2.0.198", date: "Dec 22, 2026", highlights: [
         "With the website sign-in, changing your flair in a community, or your post's flair, works again instead of failing with an error (#510)",
     ]),

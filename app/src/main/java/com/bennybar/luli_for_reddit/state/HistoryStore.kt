@@ -8,7 +8,11 @@ import com.bennybar.luli_for_reddit.core.long
 import com.bennybar.luli_for_reddit.core.storage.Prefs
 import com.bennybar.luli_for_reddit.core.str
 import com.bennybar.luli_for_reddit.model.Post
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
@@ -34,7 +38,7 @@ data class HistoryEntry(
  * comma-joined, newest first) so "Hide read posts" and the read dimming don't
  * forget a post after a few days of marking read as you scroll (#148).
  */
-class HistoryStore(private val prefs: Prefs) : UserScoped {
+class HistoryStore(private val prefs: Prefs, private val saveScope: CoroutineScope? = null) : UserScoped {
     private var key = BASE
     private var readKey = READ_BASE
     // id -> viewed at (seconds), newest first.
@@ -86,6 +90,29 @@ class HistoryStore(private val prefs: Prefs) : UserScoped {
         for ((id, t) in read) if (id != p.id && next.size < READ_CAP) next[id] = t
         read = next
         publish((listOf(entry) + _state.value.filter { it.id != p.id }).take(CAP))
+        persistSoon()
+    }
+
+    private var pendingSave: Job? = null
+
+    /**
+     * Marking read while scrolling marks a post every second or so: the list (up to
+     * [READ_CAP] ids) is written a few seconds after the last one, not each time (#516).
+     * Without [saveScope] (tests), straight away.
+     */
+    private fun persistSoon() {
+        val scope = saveScope ?: return persist()
+        if (pendingSave?.isActive == true) return
+        pendingSave = scope.launch {
+            delay(3_000)
+            persist()
+        }
+    }
+
+    /** Writes a save [persistSoon] is waiting on now (the app is leaving the screen). */
+    fun flush() {
+        if (pendingSave?.isActive != true) return
+        pendingSave?.cancel()
         persist()
     }
 
@@ -131,6 +158,7 @@ class HistoryStore(private val prefs: Prefs) : UserScoped {
     }
 
     private fun persist() {
+        pendingSave?.cancel()
         prefs.setString(readKey, read.entries.joinToString(",") { "${it.key}:${it.value}" })
         prefs.setStringList(
             key,
@@ -150,6 +178,7 @@ class HistoryStore(private val prefs: Prefs) : UserScoped {
         private const val BASE = "history"
         private const val CAP = 500
         private const val READ_BASE = "readIds"
-        private const val READ_CAP = 5000
+        // 5000 ran out for heavy readers, and posts read longer ago showed again (#516).
+        internal const val READ_CAP = 20_000
     }
 }

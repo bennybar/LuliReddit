@@ -307,7 +307,10 @@ struct HomeStatusStrip: View {
     var hasMore = false
     var failed = false // the next page failed to load
     var hidden = 0
+    var lookedAt = 0 // stopped after this many posts with (almost) none to show (#492)
+    var showsNone = false
     @ObservationIgnored var retry: () -> Void = {}
+    @ObservationIgnored var lookFurther: () -> Void = {}
     /// "Why?" (#419): which rules hid what, and a way to show them again.
     @ObservationIgnored var showWhy: () -> Void = {}
 }
@@ -325,6 +328,12 @@ struct FeedFooter: View {
                     Text("Couldn't load more").foregroundStyle(.secondary)
                     Button("Retry", action: model.retry)
                 }
+            } else if model.lookedAt > 0 {
+                Text("Nothing \(model.showsNone ? "" : "more ")to show in the first \(model.lookedAt) posts: they're read or filtered out.")
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
+                    .padding(.horizontal, 32)
+                Button("Look further back", action: model.lookFurther)
             } else if !model.hasMore {
                 Text("— end —").foregroundStyle(.secondary)
             }

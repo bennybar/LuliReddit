@@ -92,7 +92,7 @@ final class AppContainer {
         dismissedPosts = ExpiringIds(prefs: prefs, baseKey: "dismissedPosts") { 24 * 60 * 60_000 }
         hiddenHomeSubs = ExpiringIds(prefs: prefs, baseKey: "hiddenHomeSubs") { 7 * 24 * 60 * 60_000 }
         summaries = SummaryStore()
-        history = HistoryStore(prefs: prefs)
+        history = HistoryStore(prefs: prefs, saveLater: true)
         recentSubreddits = RecentSubreddits(prefs: prefs, byVisits: { settings.value.recentSubsByVisits }, count: { settings.value.recentSubsShown })
         threadVisits = ThreadVisits(prefs: prefs, settings: settings)
         contentFilters = ContentFiltersStore(prefs: prefs)

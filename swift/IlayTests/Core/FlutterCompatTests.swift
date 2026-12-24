@@ -362,6 +362,19 @@ final class FlutterPrefsCompatTests: XCTestCase {
         XCTAssertFalse(again.contains("p1"))
     }
 
+    // #516: 5000 read posts ran out for heavy readers, and older ones showed again.
+    @MainActor
+    func testReadPostsAreRememberedPastFiveThousand() {
+        let p = Prefs(defaults: defaults)
+        let h = HistoryStore(prefs: p)
+        h.onUserChanged("bob")
+        for i in 0..<5200 { h.markViewed(post("p\(i)", title: "T")) }
+        let again = HistoryStore(prefs: p)
+        again.onUserChanged("bob")
+        XCTAssertTrue(again.contains("p0") && again.contains("p5199"))
+        XCTAssertGreaterThanOrEqual(HistoryStore.readCap, 20_000)
+    }
+
     // #154: Undo puts a removed entry back where it was, read again.
     @MainActor
     func testRestorePutsAHistoryEntryBackInPlace() {

@@ -28,10 +28,13 @@ class ResponseCache(private val cacheDir: File) {
         } catch (_: Exception) { /* best-effort */ }
     }
 
-    suspend fun read(key: String): JsonElement? = withContext(Dispatchers.IO) {
+    /** [maxAgeMillis]: null when the saved copy is older than that. */
+    suspend fun read(key: String, maxAgeMillis: Long? = null): JsonElement? = withContext(Dispatchers.IO) {
         try {
             val f = file(key)
-            if (!f.exists()) null else AppJson.parseToJsonElement(f.readText())
+            if (!f.exists()) null
+            else if (maxAgeMillis != null && System.currentTimeMillis() - f.lastModified() > maxAgeMillis) null
+            else AppJson.parseToJsonElement(f.readText())
         } catch (_: Exception) {
             null
         }

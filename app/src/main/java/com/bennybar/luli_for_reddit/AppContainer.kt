@@ -102,7 +102,7 @@ class AppContainer(val context: Context) {
     /** Subreddits hidden from Home / For You for a week (lowercase names). */
     val hiddenHomeSubs = ExpiringIds(prefs, "hiddenHomeSubs") { 7 * 24 * 60 * 60_000L }
     val summaries = SummaryStore(context)
-    val history = HistoryStore(prefs)
+    val history = HistoryStore(prefs, scope)
     val recentSubreddits = RecentSubreddits(prefs, { settings.value.recentSubsByVisits }, { settings.value.recentSubsShown })
     val threadVisits = ThreadVisits(prefs, settings)
     val contentFilters = ContentFiltersStore(prefs)

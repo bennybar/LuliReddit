@@ -97,6 +97,19 @@ class HistoryStoreTest {
         assertTrue(other.ids.value.isEmpty())
     }
 
+    // #516: 5000 read posts ran out for heavy readers, and older ones showed again.
+    @Test fun readPostsAreRememberedPastFiveThousand() {
+        val p = prefs()
+        val h = HistoryStore(p)
+        h.onUserChanged("bob")
+        for (i in 0 until 5200) h.markViewed(post("p$i"))
+        val again = HistoryStore(p)
+        again.onUserChanged("bob")
+        assertTrue(again.contains("p0"))
+        assertTrue(again.contains("p5199"))
+        assertTrue(HistoryStore.READ_CAP >= 20_000)
+    }
+
     // #154: Undo puts a removed entry back where it was, read again.
     @Test fun restorePutsAnEntryBackInPlace() {
         val h = HistoryStore(prefs())

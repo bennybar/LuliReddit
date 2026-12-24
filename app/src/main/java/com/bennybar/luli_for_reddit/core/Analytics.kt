@@ -105,7 +105,10 @@ object Analytics {
             LifecycleEventObserver { _, event ->
                 when (event) {
                     Lifecycle.Event.ON_START -> scope.launch { onForeground() }
-                    Lifecycle.Event.ON_STOP -> scope.launch { onBackground() }
+                    Lifecycle.Event.ON_STOP -> {
+                        app.history.flush() // read marks waiting to be saved (#516)
+                        scope.launch { onBackground() }
+                    }
                     else -> {}
                 }
             },

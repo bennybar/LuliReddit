@@ -468,6 +468,10 @@ private enum FeedItem: Hashable {
         footer.loadingMore = new.ui.state?.loadingMore ?? false
         footer.hasMore = new.ui.state?.hasMore ?? false
         footer.failed = new.ui.state?.moreFailed ?? false
+        // Stopped looking for posts to show (#492): the footer says so and offers more.
+        footer.lookedAt = new.ui.state.map { $0.hasMore && $0.lookedEnough && visibleIds.count < 10 ? $0.lookedAt : 0 } ?? 0
+        footer.showsNone = visibleIds.isEmpty
+        footer.lookFurther = { [weak controller = new.controller] in controller?.lookFurther() }
         footer.retry = { [weak controller = new.controller] in controller?.loadMore() }
         footer.hidden = new.visibility.posts.count - visibleIds.count
         footer.showWhy = { [visibility = new.visibility] in Task { await showHiddenPosts(visibility) } }
@@ -508,9 +512,10 @@ private enum FeedItem: Hashable {
         }
         // Paging is triggered by reaching rows near the end. If the filters hide (almost)
         // everything loaded, there are no rows to reach and the list can't scroll, so the
-        // feed stalled blank. Keep fetching instead, up to a bound in case nothing ever matches.
+        // feed stalled blank. Keep fetching instead, up to a bound in case nothing ever matches:
+        // posts looked through, read ones included (#492).
         // (Not after a failed page: that would retry in a loop. The footer offers Retry.)
-        if let s = new.ui.state, visibleIds.count < 10, s.hasMore, !s.loadingMore, !s.moreFailed, s.posts.count < 250 {
+        if let s = new.ui.state, visibleIds.count < 10, s.hasMore, !s.loadingMore, !s.moreFailed, !s.lookedEnough {
             new.controller.loadMore()
         }
         // A new page arrived (or a cursor after an empty page) and the end is still in view.
@@ -724,15 +729,22 @@ private enum FeedItem: Hashable {
         total > 0 && lastVisible >= total - fromEnd
     }
 
+    /// Stopped looking for posts to show (#492): with none on screen the end is always near,
+    /// and paging went on through every post. The footer's "Look further back" goes on.
+    private var stoppedLooking: Bool {
+        guard let s = model.ui.state else { return false }
+        return visibleIds.count < 10 && s.lookedEnough
+    }
+
     private func loadMoreIfNearEnd() {
-        guard let s = model.ui.state, s.hasMore, !s.loadingMore else { return }
+        guard let s = model.ui.state, s.hasMore, !s.loadingMore, !stoppedLooking else { return }
         guard let last = collectionView.indexPathsForVisibleItems.filter({ $0.section == collectionView.numberOfSections - 1 }).map(\.item).max() else { return }
         // 10 posts from the end = 11 rows counting the footer.
         if Self.isNearEnd(lastVisible: last, total: collectionView.numberOfItems(inSection: collectionView.numberOfSections - 1), fromEnd: 11) { model.controller.loadMore() }
     }
 
     func collectionView(_ collectionView: UICollectionView, willDisplay cell: UICollectionViewCell, forItemAt indexPath: IndexPath) {
-        if indexPath.section == collectionView.numberOfSections - 1, Self.isNearEnd(lastVisible: indexPath.item, total: collectionView.numberOfItems(inSection: indexPath.section), fromEnd: 11) {
+        if indexPath.section == collectionView.numberOfSections - 1, !stoppedLooking, Self.isNearEnd(lastVisible: indexPath.item, total: collectionView.numberOfItems(inSection: indexPath.section), fromEnd: 11) {
             model.controller.loadMore()
         }
         // The first cards after the loading deck are dealt in.

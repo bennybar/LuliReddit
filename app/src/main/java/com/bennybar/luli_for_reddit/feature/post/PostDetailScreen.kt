@@ -11,6 +11,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.material3.VerticalDivider
 import androidx.compose.material3.FilledTonalIconButton
 import com.bennybar.luli_for_reddit.feature.feed.CalmCountGroup
+import com.bennybar.luli_for_reddit.feature.feed.voteStretch
 import com.bennybar.luli_for_reddit.feature.feed.calmSegmentShape
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.foundation.Image
@@ -2249,8 +2250,11 @@ private fun CommentActionsRow(c: Comment, isOwn: Boolean, actions: ThreadActions
     var menu by remember { mutableStateOf(false) }
 
     @Composable
-    fun small(icon: ImageVector, desc: String, tint: Color, on: Boolean = false, onClick: () -> Unit) {
-        IconButton(onClick = onClick, modifier = Modifier.size(36.dp)) { Icon(icon, desc, Modifier.size(18.dp), tint = tint) }
+    // [vote] 1 / -1: a vote arrow, which stretches when cast (#515).
+    fun small(icon: ImageVector, desc: String, tint: Color, on: Boolean = false, vote: Int = 0, onClick: () -> Unit) {
+        IconButton(onClick = onClick, modifier = Modifier.size(36.dp)) {
+            Icon(icon, desc, Modifier.size(18.dp).then(if (vote != 0) Modifier.voteStretch(on, vote > 0) else Modifier), tint = tint)
+        }
     }
 
     // Deep in a thread the row is narrow: "Reply" loses its word so ⋯ stays on screen (#215).
@@ -2261,14 +2265,14 @@ private fun CommentActionsRow(c: Comment, isOwn: Boolean, actions: ThreadActions
     // Padding, ↑ ↓, Reply's icon and padding, Collapse, Save, ⋯.
     val compact = !wordsFit(maxWidth, 8.dp + 36.dp * 2 + 38.dp + 36.dp * 3, score to 12.sp, "Reply" to 12.5.sp)
     Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-        small(Icons.Rounded.ArrowUpward, "Upvote", if (up) votes.up else cs.onSurfaceVariant, up) { actions.vote(c, 1) }
+        small(Icons.Rounded.ArrowUpward, "Upvote", if (up) votes.up else cs.onSurfaceVariant, up, vote = 1) { actions.vote(c, 1) }
         Text(
             if (c.scoreHidden) "–" else compactNumber(c.score),
             fontSize = 12.sp,
             fontWeight = FontWeight.Bold,
             color = if (up) votes.up else if (down) votes.down else cs.onSurfaceVariant,
         )
-        small(Icons.Rounded.ArrowDownward, "Downvote", if (down) votes.down else cs.onSurfaceVariant, down) { actions.vote(c, -1) }
+        small(Icons.Rounded.ArrowDownward, "Downvote", if (down) votes.down else cs.onSurfaceVariant, down, vote = -1) { actions.vote(c, -1) }
         TextButton(
             onClick = { actions.reply(c) },
             contentPadding = PaddingValues(horizontal = 8.dp),
@@ -2770,7 +2774,7 @@ private fun CalmCommentButtons(comment: Comment, isOwn: Boolean, actions: Thread
                 val muted = cs.onSurfaceVariant
                 // A vote colours its arrow and the score, with no circle behind it (#141).
                 Box(Modifier.size(32.dp).clip(CircleShape).clickable { actions.vote(comment, 1) }, contentAlignment = Alignment.Center) {
-                    Icon(Icons.Rounded.ArrowUpward, "Upvote", Modifier.size(16.dp), tint = if (up) votes.up else muted)
+                    Icon(Icons.Rounded.ArrowUpward, "Upvote", Modifier.size(16.dp).voteStretch(up, true), tint = if (up) votes.up else muted)
                 }
                 Text(
                     if (comment.scoreHidden) "–" else compactNumber(comment.score),
@@ -2779,7 +2783,7 @@ private fun CalmCommentButtons(comment: Comment, isOwn: Boolean, actions: Thread
                     color = if (up) votes.up else if (down) votes.down else muted,
                 )
                 Box(Modifier.size(32.dp).clip(CircleShape).clickable { actions.vote(comment, -1) }, contentAlignment = Alignment.Center) {
-                    Icon(Icons.Rounded.ArrowDownward, "Downvote", Modifier.size(16.dp), tint = if (down) votes.down else muted)
+                    Icon(Icons.Rounded.ArrowDownward, "Downvote", Modifier.size(16.dp).voteStretch(down, false), tint = if (down) votes.down else muted)
                 }
                 Spacer(Modifier.width(6.dp))
                 Row(

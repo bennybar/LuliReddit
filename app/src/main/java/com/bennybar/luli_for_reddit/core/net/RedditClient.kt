@@ -289,10 +289,10 @@ class RedditClient(
      * network — so a feed can paint instantly and replace it when the network
      * answers.
      */
-    suspend fun cached(path: String, query: Map<String, Any?> = emptyMap()): JsonElement? {
+    suspend fun cached(path: String, query: Map<String, Any?> = emptyMap(), maxAgeMillis: Long? = null): JsonElement? {
         if (!cacheOn) return null
         ensureConfig()
-        return cache.read(cacheKey(path, query))
+        return cache.read(cacheKey(path, query), maxAgeMillis)
     }
 
     /**

@@ -359,9 +359,9 @@ final class RedditRepository: Sendable {
     }
 
     /// The last cached first page for exactly this feed, or nil (to paint instantly).
-    func cachedPosts(subreddit: String? = nil, sort: PostSort = .best, time: TopTime = .day, limit: Int = 25) async -> Listing<Post>? {
+    func cachedPosts(subreddit: String? = nil, sort: PostSort = .best, time: TopTime = .day, limit: Int = 25, maxAgeMillis: Int? = nil) async -> Listing<Post>? {
         let base = subreddit.map { "/r/\($0)" } ?? ""
-        guard let json = await client.cached("\(base)/\(sort.path)", postsQuery(sort, time, nil, limit)) else { return nil }
+        guard let json = await client.cached("\(base)/\(sort.path)", postsQuery(sort, time, nil, limit), maxAgeMillis: maxAgeMillis) else { return nil }
         let listing = parsePostListing(json, fromCache: true)
         return listing.items.isEmpty ? nil : listing
     }

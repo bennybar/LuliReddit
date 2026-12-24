@@ -310,6 +310,7 @@ final class FeedVisibilityTests: XCTestCase {
     private final class Stub {
         var pages: [String?: Result<Listing<Post>, Error>] = [:]
         var cached: Listing<Post>?
+        var cachedIsOld = false // saved longer ago than any age limit asked for
         var calls: [String?] = []
         var gate: CheckedContinuation<Void, Never>?
         var holdNext = false
@@ -324,7 +325,7 @@ final class FeedVisibilityTests: XCTestCase {
                     }
                     return try pages[after, default: .success(Listing(items: []))].get()
                 },
-                cached: { @MainActor [self] _, _ in cached }
+                cached: { @MainActor [self] _, _, maxAge in maxAge != nil && cachedIsOld ? nil : cached }
             )
         }
     }
@@ -356,6 +357,49 @@ final class FeedVisibilityTests: XCTestCase {
         await eventually { !c.isBuilding }
         XCTAssertEqual(stub.calls.count, 2)
         XCTAssertEqual(ids(c), ["old"])
+    }
+
+    // #512: a page saved days ago isn't painted as if it were the feed...
+    func testASavedPageTooOldIsNotPaintedWhileTheFeedLoads() async {
+        let stub = Stub()
+        stub.cached = Listing(items: [post("old")])
+        stub.cachedIsOld = true
+        stub.holdNext = true
+        stub.pages[nil] = .success(Listing(items: [post("new")]))
+        let c = FeedController(key: "cats", source: stub.source)
+        let done = Task { await c.refresh() }
+        await eventually { stub.gate != nil }
+        XCTAssertEqual(ids(c), [], "the loading view, not the old page")
+        stub.gate?.resume()
+        await done.value
+        XCTAssertEqual(ids(c), ["new"])
+    }
+
+    // ...but with nothing else to show, it still beats an error.
+    func testASavedPageTooOldToPaintStillBeatsAnError() async {
+        let stub = Stub()
+        stub.cached = Listing(items: [post("old")])
+        stub.cachedIsOld = true
+        stub.pages[nil] = .failure(URLError(.notConnectedToInternet))
+        let c = FeedController(key: "cats", source: stub.source)
+        await c.refresh()
+        XCTAssertEqual(ids(c), ["old"])
+    }
+
+    // #492: the list counts the posts it looked through, so it can stop and ask.
+    func testCountsThePostsItLookedThroughAndLooksFurtherWhenAsked() async {
+        let stub = Stub()
+        stub.pages[nil] = .success(Listing(items: [post("a"), post("b"), post("c")], after: "p2"))
+        stub.pages["p2"] = .success(Listing(items: [post("d"), post("e")], after: "p3"))
+        let c = FeedController(key: "cats", source: stub.source)
+        await c.refresh()
+        XCTAssertEqual(c.ui.state?.lookedAt, 3)
+        c.loadMore()
+        await eventually { c.ui.state?.lookedAt == 5 }
+        XCTAssertEqual(c.ui.state?.lookedAt, 5)
+        XCTAssertEqual(c.ui.state?.lookedEnough, false)
+        c.lookFurther()
+        XCTAssertEqual(c.ui.state?.lookUntil, 5 + lookStep)
     }
 
     func testAFailedFirstLoadWithNoCacheIsAnError() async {

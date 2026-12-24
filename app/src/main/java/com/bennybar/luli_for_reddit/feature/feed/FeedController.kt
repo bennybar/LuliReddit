@@ -33,6 +33,10 @@ data class FeedState(
     // these, so a post read while the list is up (Mark read on scroll) stays until the next
     // load, and scrolling back up finds it (#490).
     val readAtLoad: Set<String> = emptySet(),
+    // Posts Reddit sent for this list, read and filtered ones included, and how many the
+    // list may look through for posts to show before it stops and asks (#492).
+    val lookedAt: Int = 0,
+    val lookUntil: Int = LOOK_STEP,
 ) {
     val hasMore: Boolean get() = !after.isNullOrEmpty()
 
@@ -56,6 +60,13 @@ sealed interface FeedUi {
 private const val RESTORED_PAGE = "restored"
 
 /**
+ * When read or filtered posts leave a list (almost) empty, it fetches on to find some, up to
+ * this many posts at a time (#492): with everything read it went back through all of them,
+ * a thousand posts, 100 at a time, for well over a minute.
+ */
+const val LOOK_STEP = 500
+
+/**
  * Feed for the frontpage (key == ""), a subreddit (key == name) or a
  * multireddit (key == "m::username::multiname"). Owned by [FeedModule], so it
  * outlives the screen (back navigation repaints instantly).
@@ -65,6 +76,9 @@ private val RETRY_WAITS = listOf(3_000L, 10_000L)
 
 /** A plain feed's last try: how long one request may take before it's asked once more (#492). */
 private const val LAST_TRY_REQUEST_LIMIT = 15_000L
+
+/** How old a community's saved first page may be to be shown while it loads (#512). */
+private const val PAINT_SAVED_PAGE_FOR = 3 * 60 * 60_000L
 
 class FeedController(val key: String) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
@@ -355,17 +369,22 @@ class FeedController(val key: String) {
      * [big]: the list shows few of the posts it has (filters, hidden communities): the next
      * pages come 100 at a time rather than 25, one request in place of four (#408).
      */
-    private suspend fun fetch(after: String? = null, big: Boolean = false, requestLimit: Long? = null): Listing<Post> {
+    private suspend fun fetch(after: String? = null, big: Boolean = false, requestLimit: Long? = null): Pair<Listing<Post>, Int> {
         // Only past the first page: the first one's cached copy is filed under 25.
         val limit = if (after != null && (big || thinPages)) 100 else 25
         val raw = fetchRaw(after, limit, requestLimit)
+        var looked = raw.items.size
         var page = dropRead(raw)
         thinPages = raw.items.isNotEmpty() && page.items.size * 10 < raw.items.size * 4
         // A page that was all read comes back empty, and an empty page never
         // asks for the next one: try a few more before giving up.
         var tries = 0
-        while (page.items.isEmpty() && page.after != null && tries++ < 3) page = dropRead(fetchRaw(page.after, 100, requestLimit))
-        return page
+        while (page.items.isEmpty() && page.after != null && tries++ < 3) {
+            val next = fetchRaw(page.after, 100, requestLimit)
+            looked += next.items.size
+            page = dropRead(next)
+        }
+        return page to looked
     }
 
     /** [requestLimit]: how long this one request may take, else it fails as too slow (see [rebuild]). */
@@ -391,14 +410,15 @@ class FeedController(val key: String) {
         return kotlinx.coroutines.withTimeoutOrNull(requestLimit) { get() } ?: throw java.io.IOException("Reddit took too long to answer")
     }
 
-    private suspend fun cachedFirstPage(): Listing<Post>? {
+    /** [maxAgeMillis]: a community's saved page older than that isn't used (Home's have their own times). */
+    private suspend fun cachedFirstPage(maxAgeMillis: Long? = null): Listing<Post>? {
         // The last Home / For You page, minus posts opened since, while the
         // fresh one loads.
         if (redditHome) return runCatching { app.forYou.redditHome.cachedFirstPage() }.getOrNull()
         if (forYou) return runCatching { app.forYou.engine.cachedFirstPage() }.getOrNull()?.let(::dropRead)
         if (multi != null) return null
         return try {
-            repo.cachedPosts(subreddit = subreddit, sort = sort, time = time)?.let(::dropRead)
+            repo.cachedPosts(subreddit = subreddit, sort = sort, time = time, maxAgeMillis = maxAgeMillis)?.let(::dropRead)
         } catch (e: CancellationException) {
             throw e
         } catch (_: Exception) {
@@ -418,7 +438,9 @@ class FeedController(val key: String) {
         // it's read only then (it used to delay every load by a disk read).
         if (!cacheConsulted && !deckMode) {
             cacheConsulted = true
-            cached = cachedFirstPage()
+            // Not a page saved days ago (#512): it looked like the feed, and scrolling it kept
+            // the new posts behind "New posts". The loading view shows instead.
+            cached = cachedFirstPage(maxAgeMillis = PAINT_SAVED_PAGE_FOR)
             paintedCache = cached
             if (cached != null) {
                 showingCache = true
@@ -432,7 +454,7 @@ class FeedController(val key: String) {
         // Retry once: a cold-start request can fail while the token is being
         // refreshed for the first time. Not when Reddit said to slow down (429):
         // For You's retry is six or more requests at once, straight back into it.
-        val listing = try {
+        val (listing, looked) = try {
             try {
                 fetch(requestLimit = requestLimit)
             } catch (e: CancellationException) {
@@ -448,7 +470,9 @@ class FeedController(val key: String) {
             // still the most useful thing to show, and pull-to-refresh retries.
             // Painted on a fresh start, it stays up while the load tries again (#393).
             if (!lastTry && showingCache && !(e is com.bennybar.luli_for_reddit.core.net.RedditApiException && e.statusCode == 429)) throw e
-            if (cached == null && deckMode) cached = cachedFirstPage()
+            // With nothing on screen, a page saved too long ago to paint (#512) is still
+            // better than an error on the last try.
+            if (cached == null && (deckMode || (lastTry && current == null))) cached = cachedFirstPage()
             if (cached == null) throw e
             if (redditHome) app.forYou.redditHome.cachedFirstPageTime()?.let { app.forYou.redditHome.status.value = HomeStatus.Saved(it) }
             log("couldn't reach Reddit (${e.message ?: e.javaClass.simpleName}): showing the saved page")
@@ -485,7 +509,7 @@ class FeedController(val key: String) {
             }
             return FeedState(cached.items, sort, time, cached.after, hasPending = fresh, readAtLoad = current?.readAtLoad ?: app.history.ids.value)
         }
-        return FeedState(listing.items, sort, time, listing.after, readAtLoad = app.history.ids.value)
+        return FeedState(listing.items, sort, time, listing.after, readAtLoad = app.history.ids.value, lookedAt = looked)
     }
 
     /** The list was scrolled by hand (from the list view). */
@@ -651,7 +675,7 @@ class FeedController(val key: String) {
         val gen = generation
         scope.launch {
             try {
-                val listing = fetch()
+                val listing = fetch().first
                 lastLoaded = System.currentTimeMillis()
                 if (gen != generation) return@launch
                 val latest = current ?: return@launch
@@ -689,9 +713,16 @@ class FeedController(val key: String) {
         val p = pending ?: return
         generation++
         // (A page that was loading for the old list is dropped, so clear its spinner.)
-        _ui.value = FeedUi.Data(cur.copy(posts = p, after = pendingAfter, hasPending = false, loadingMore = false, readAtLoad = app.history.ids.value))
+        _ui.value = FeedUi.Data(cur.copy(posts = p, after = pendingAfter, hasPending = false, loadingMore = false, readAtLoad = app.history.ids.value, lookedAt = 0, lookUntil = LOOK_STEP))
         pending = null
         pendingAfter = null
+    }
+
+    /** "Look further back" (#492): [LOOK_STEP] more posts to look through for some to show. */
+    fun lookFurther() {
+        val cur = current ?: return
+        log("look further back: from post ${cur.lookedAt}")
+        _ui.value = FeedUi.Data(cur.copy(lookUntil = cur.lookedAt + LOOK_STEP))
     }
 
     /** [catchUp]: the list shows few of its posts, see [fetch]'s big. */
@@ -707,13 +738,15 @@ class FeedController(val key: String) {
                 // A restored page (no cursor): fetch a first page and continue
                 // from it, skipping posts already shown.
                 val restored = cur.after == RESTORED_PAGE
-                val listing = fetch(after = if (restored) null else cur.after, big = catchUp)
+                val (listing, looked) = fetch(after = if (restored) null else cur.after, big = catchUp)
                 if (gen != generation) return@launch // the list was replaced meanwhile
+                // Read or filtered posts left little to show: what each look further found (#492).
+                if (catchUp) log("looked further: ${listing.items.size} of $looked posts to show")
                 // Append to the latest state, which may carry a staged "New posts" page.
                 val latest = current ?: cur
                 val shown = if (restored) latest.posts.mapTo(HashSet()) { it.id } else emptySet()
                 val more = if (restored) listing.items.filter { it.id !in shown } else listing.items
-                _ui.value = FeedUi.Data(latest.plusPage(more, listing.after, app.history.ids.value))
+                _ui.value = FeedUi.Data(latest.plusPage(more, listing.after, app.history.ids.value).let { it.copy(lookedAt = it.lookedAt + looked) })
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {

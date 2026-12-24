@@ -55,6 +55,15 @@ class Release(val version: String, val date: String, val highlights: List<String
  */
 val CHANGELOG = listOf(
     Release(
+        "2.0.199", "Dec 24, 2026",
+        listOf(
+            "With Hide read posts, a feed where everything new is already read stops after 500 posts and offers \"Look further back\", instead of going through every post for over a minute (#492)",
+            "Ilay remembers your last 20,000 read posts instead of 5,000, so posts you read a while ago no longer come back with Hide read posts (#516)",
+            "A community you open after a few hours shows the loading view, not the posts from your last visit (#512)",
+            "Vote arrows stretch a little toward their direction when you vote (#515)",
+        ),
+    ),
+    Release(
         "2.0.198", "Dec 22, 2026",
         listOf(
             "With the website sign-in, changing your flair in a community, or your post's flair, works again instead of failing with an error (#510)",

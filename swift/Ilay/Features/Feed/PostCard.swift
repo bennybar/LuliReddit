@@ -446,12 +446,17 @@ private struct RoundVote: View {
     let on: Bool
     let tint: Color
     let action: () -> Void
+    @State private var taps = 0
 
     var body: some View {
-        Button(action: action) {
+        Button {
+            taps += 1
+            action()
+        } label: {
             Image(systemName: symbol)
                 .font(.system(size: 15, weight: .semibold))
                 .foregroundStyle(on ? AnyShapeStyle(.white) : AnyShapeStyle(.secondary))
+                .voteStretch(trigger: taps, on: on, vote: symbol == "arrow.up" ? 1 : -1)
                 .frame(width: 36, height: 36)
                 .background(on ? AnyShapeStyle(tint) : AnyShapeStyle(Color(.tertiarySystemFill)), in: Circle())
                 .contentShape(Circle())
@@ -1152,14 +1157,43 @@ struct VoteCluster: View {
         let up = o.likes == true
         let down = o.likes == false
         HStack(spacing: 0) {
-            SymbolButton(on: up, onSymbol: "arrowshape.up.fill", offSymbol: "arrowshape.up", onColor: votes.up, label: "Upvote", bounces: false, slim: slim) { a.vote(1) }
+            SymbolButton(on: up, onSymbol: "arrowshape.up.fill", offSymbol: "arrowshape.up", onColor: votes.up, label: "Upvote", bounces: false, slim: slim, vote: 1) { a.vote(1) }
             Text(compactNumber(o.score))
                 .font((slim ? Font.footnote : .subheadline).weight(.semibold).monospacedDigit())
                 .foregroundStyle(up ? votes.up : down ? votes.down : .secondary)
                 .lineLimit(1)
                 .fixedSize()
-            SymbolButton(on: down, onSymbol: "arrowshape.down.fill", offSymbol: "arrowshape.down", onColor: votes.down, label: "Downvote", bounces: false, slim: slim) { a.vote(-1) }
+            SymbolButton(on: down, onSymbol: "arrowshape.down.fill", offSymbol: "arrowshape.down", onColor: votes.down, label: "Downvote", bounces: false, slim: slim, vote: -1) { a.vote(-1) }
         }
+    }
+}
+
+/// A vote arrow stretches toward its direction when the vote is cast, as if pushed, then
+/// springs back (#515): the answer to your tap, not decoration. `trigger` is a tap count, so
+/// a reused cell going from one post to another doesn't play it; a vote undone doesn't either.
+struct VoteStretch: ViewModifier {
+    let trigger: Int
+    let on: Bool
+    let up: Bool
+    @State private var k: CGFloat = 0
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    func body(content: Content) -> some View {
+        content
+            .scaleEffect(x: 1 - 0.1 * k, y: 1 + 0.3 * k, anchor: up ? .bottom : .top)
+            .onChange(of: trigger) {
+                guard on, !reduceMotion else { return }
+                withAnimation(.easeOut(duration: 0.07)) { k = 1 } completion: {
+                    withAnimation(.spring(response: 0.32, dampingFraction: 0.45)) { k = 0 }
+                }
+            }
+    }
+}
+
+extension View {
+    /// See VoteStretch; `vote` 0: not a vote arrow.
+    func voteStretch(trigger: Int, on: Bool, vote: Int) -> some View {
+        modifier(VoteStretch(trigger: vote == 0 ? 0 : trigger, on: on, up: vote > 0))
     }
 }
 
@@ -1176,6 +1210,8 @@ private struct SymbolButton: View {
     var bounces = true
     /// Mini cards' slimmer row (#389).
     var slim = false
+    /// 1 / -1: a vote arrow, which stretches when cast (#515).
+    var vote = 0
     let action: () -> Void
 
     @State private var taps = 0
@@ -1189,6 +1225,7 @@ private struct SymbolButton: View {
                 .font(.system(size: slim ? 14 : 17, weight: .regular))
                 .foregroundStyle(on ? onColor.map(AnyShapeStyle.init) ?? AnyShapeStyle(.tint) : AnyShapeStyle(.secondary))
                 .symbolEffect(.bounce, value: bounces ? taps : 0)
+                .voteStretch(trigger: taps, on: on, vote: vote)
                 .frame(width: slim ? 32 : 40, height: slim ? 30 : 36)
                 .contentShape(Rectangle())
         }
@@ -1315,9 +1352,9 @@ private struct CalmVotePills: View {
         let up = o.likes == true, down = o.likes == false
         HStack(spacing: 3) {
             GlassPill(symbol: "arrow.up", value: compactNumber(o.score), valueTint: down ? votes.down : nil,
-                      label: "Upvote", on: up, tint: votes.up, leading: 18, trailing: 5, height: 36, font: font, haptic: true, bounces: false) { a.vote(1) }
+                      label: "Upvote", on: up, tint: votes.up, leading: 18, trailing: 5, height: 36, font: font, haptic: true, bounces: false, vote: 1) { a.vote(1) }
             GlassPill(symbol: "arrow.down", label: "Downvote", on: down, tint: votes.down,
-                      leading: 5, trailing: 18, height: 36, font: font, haptic: true, bounces: false) { a.vote(-1) }
+                      leading: 5, trailing: 18, height: 36, font: font, haptic: true, bounces: false, vote: -1) { a.vote(-1) }
         }
     }
 }

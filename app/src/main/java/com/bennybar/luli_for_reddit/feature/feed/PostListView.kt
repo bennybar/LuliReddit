@@ -609,10 +609,12 @@ private fun FeedList(
     // Paging is triggered by reaching rows near the end. If the filters hide
     // (almost) everything loaded, there are no rows to reach and the list
     // can't scroll, so the feed stalled blank. Keep fetching instead, up to a
-    // bound in case nothing ever matches.
-    LaunchedEffect(posts.size, state.hasMore, state.loadingMore, state.posts.size) {
+    // bound in case nothing ever matches: posts looked through, read ones included (#492).
+    val lookedEnough = state.lookedAt >= state.lookUntil
+    // (lookedAt too: a fresh first page the same as the saved one painted changed nothing else.)
+    LaunchedEffect(posts.size, state.hasMore, state.loadingMore, state.lookedAt, state.lookUntil) {
         // (Not after a failed page: that would retry in a loop. The footer offers Retry.)
-        if (posts.size < 10 && state.hasMore && !state.loadingMore && !state.moreFailed && state.posts.size < 250) controller.loadMore(catchUp = true)
+        if (posts.size < 10 && state.hasMore && !state.loadingMore && !state.moreFailed && !lookedEnough) controller.loadMore(catchUp = true)
     }
 
     // Page early, 10 cards from the end (a fast flick covers several cards in
@@ -653,7 +655,10 @@ private fun FeedList(
         }
     }
     // 10 posts from the end = 11 rows counting the footer.
-    LoadMoreNearEnd(listState, fromEnd = 11, page = state.posts.size to state.after, onLoadMore = controller::loadMore)
+    // Not once it stopped looking for posts to show (#492): with none on screen, the end is
+    // always near, and paging went on through every post.
+    val stoppedLooking by rememberUpdatedState(posts.size < 10 && lookedEnough)
+    LoadMoreNearEnd(listState, fromEnd = 11, page = state.posts.size to state.after, onLoadMore = { if (!stoppedLooking) controller.loadMore() })
     LaunchedEffect(listState) {
         snapshotFlow { listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0 }
             .distinctUntilChanged()
@@ -728,6 +733,15 @@ private fun FeedList(
                 when {
                     state.loadingMore -> Loading()
                     state.moreFailed -> LoadMoreFailed(controller::loadMore)
+                    // Stopped looking for posts to show (#492): say so, and offer more.
+                    state.hasMore && posts.size < 10 && lookedEnough -> {
+                        Text(
+                            "Nothing ${if (posts.isEmpty()) "" else "more "}to show in the first ${state.lookedAt} posts: they're read or filtered out.",
+                            Modifier.padding(horizontal = 32.dp),
+                            color = muted, textAlign = TextAlign.Center,
+                        )
+                        TextButton(onClick = controller::lookFurther, Modifier.padding(top = 8.dp)) { Text("Look further back") }
+                    }
                     state.hasMore -> {}
                     // Reddit has retired r/all: with the website sign-in it comes back empty, not as an error.
                     posts.isEmpty() && feedKey.equals("all", ignoreCase = true) -> {

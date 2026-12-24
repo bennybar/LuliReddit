@@ -1,5 +1,6 @@
 import Foundation
 import Observation
+import UIKit
 
 /// A locally-stored record of a viewed post. History is on-device only.
 struct HistoryEntry: Equatable, Sendable {
@@ -25,7 +26,8 @@ final class HistoryStore: UserScoped {
     private static let base = "history"
     private static let cap = 500
     private static let readBase = "readIds"
-    private static let readCap = 5000
+    // 5000 ran out for heavy readers, and posts read longer ago showed again (#516).
+    static let readCap = 20_000
 
     @ObservationIgnored private let prefs: Prefs
     @ObservationIgnored private var key = HistoryStore.base
@@ -37,7 +39,28 @@ final class HistoryStore: UserScoped {
     /// Ids for O(1) "seen?" checks (feeds dim read posts).
     private(set) var ids: Set<String> = []
 
-    init(prefs: Prefs) { self.prefs = prefs }
+    /// `saveLater`: marking read while scrolling marks a post every second or so, so the
+    /// list (up to `readCap` ids) is written a few seconds after the last one, and when the
+    /// app goes to the background, not each time (#516). Off (tests): straight away.
+    @ObservationIgnored private let saveLater: Bool
+    @ObservationIgnored private var pendingSave: Task<Void, Never>?
+    @ObservationIgnored private var observer: NSObjectProtocol?
+
+    init(prefs: Prefs, saveLater: Bool = false) {
+        self.prefs = prefs
+        self.saveLater = saveLater
+        if saveLater {
+            observer = NotificationCenter.default.addObserver(forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.flush() }
+            }
+        }
+    }
+
+    /// Writes a save that's waiting now.
+    func flush() {
+        guard pendingSave != nil else { return }
+        persist()
+    }
 
     func onUserChanged(_ username: String) {
         key = userScopedKey(prefs, username, HistoryStore.base)
@@ -72,7 +95,13 @@ final class HistoryStore: UserScoped {
         let entry = HistoryEntry(id: p.id, subreddit: p.subreddit, title: p.title, permalink: p.permalink, viewedAt: nowMillis(), nsfw: p.over18, icon: p.subredditIcon)
         read = [(p.id, entry.viewedAt / 1000)] + read.lazy.filter { $0.id != p.id }.prefix(HistoryStore.readCap - 1)
         publish(Array(([entry] + state.filter { $0.id != p.id }).prefix(HistoryStore.cap)))
-        persist()
+        guard saveLater else { return persist() }
+        if pendingSave != nil { return }
+        pendingSave = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(3))
+            guard !Task.isCancelled else { return }
+            self?.persist()
+        }
     }
 
     func removeViewed(_ id: String) {
@@ -111,6 +140,8 @@ final class HistoryStore: UserScoped {
     }
 
     private func persist() {
+        pendingSave?.cancel()
+        pendingSave = nil
         prefs.setString(readKey, read.map { "\($0.id):\($0.at)" }.joined(separator: ","))
         prefs.setStringList(key, state.map { e in
             var o: JsonObject = [

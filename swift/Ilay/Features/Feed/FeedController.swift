@@ -11,9 +11,21 @@ struct FeedState: Equatable {
     var loadingMore = false
     var moreFailed = false // the last next-page request failed: the footer offers Retry
     var hasPending = false // a fresh page is staged behind a "New posts" pill
+    // Posts Reddit sent for this list, read and filtered ones included, and how many the
+    // list may look through for posts to show before it stops and asks (#492).
+    var lookedAt = 0
+    var lookUntil = lookStep
 
     var hasMore: Bool { after?.isEmpty == false }
+    var lookedEnough: Bool { lookedAt >= lookUntil }
 }
+
+/// When read or filtered posts leave a list (almost) empty, it fetches on to find some, up to
+/// this many posts at a time (#492): with everything read it went back through all of them.
+let lookStep = 500
+
+/// How old a community's saved first page may be to be shown while it loads (#512).
+private let paintSavedPageFor = 3 * 60 * 60_000
 
 /// The feed's async state (Riverpod's AsyncValue<FeedState>).
 enum FeedUi {
@@ -37,7 +49,7 @@ enum FeedUi {
 /// Where a plain (not For You / Home) feed gets its pages; tests replace it.
 struct FeedSource {
     let posts: (_ sort: PostSort, _ time: TopTime, _ after: String?) async throws -> Listing<Post>
-    let cached: (_ sort: PostSort, _ time: TopTime) async -> Listing<Post>?
+    let cached: (_ sort: PostSort, _ time: TopTime, _ maxAgeMillis: Int?) async -> Listing<Post>?
 
     /// The Reddit listing for a feed key.
     @MainActor static func reddit(_ key: String) -> FeedSource {
@@ -45,13 +57,13 @@ struct FeedSource {
         if let (user, name) = FeedController.multi(key) {
             return FeedSource(
                 posts: { sort, time, after in try await repo.getMultiPosts(username: user, multiname: name, sort: sort, time: time, after: after) },
-                cached: { _, _ in nil }
+                cached: { _, _, _ in nil }
             )
         }
         let subreddit = key.isEmpty ? nil : key
         return FeedSource(
             posts: { sort, time, after in try await repo.getPosts(subreddit: subreddit, sort: sort, time: time, after: after) },
-            cached: { sort, time in await repo.cachedPosts(subreddit: subreddit, sort: sort, time: time) }
+            cached: { sort, time, maxAge in await repo.cachedPosts(subreddit: subreddit, sort: sort, time: time, maxAgeMillis: maxAge) }
         )
     }
 }
@@ -242,16 +254,21 @@ private let restoredPage = "restored"
         return Listing(items: listing.items.filter { !read.contains($0.id) }, after: listing.after, fromCache: listing.fromCache)
     }
 
-    private func fetch(after: String? = nil) async throws -> Listing<Post> {
+    /// The page, and how many posts Reddit sent for it, read ones included (#492).
+    private func fetch(after: String? = nil) async throws -> (Listing<Post>, Int) {
         // A page that was all read comes back empty, and an empty page never asks
         // for the next one: try a few more before giving up.
-        var page = dropRead(try await fetchRaw(after))
+        let raw = try await fetchRaw(after)
+        var looked = raw.items.count
+        var page = dropRead(raw)
         var tries = 0
         while page.items.isEmpty, let next = page.after, tries < 3 {
             tries += 1
-            page = dropRead(try await fetchRaw(next))
+            let more = try await fetchRaw(next)
+            looked += more.items.count
+            page = dropRead(more)
         }
-        return page
+        return (page, looked)
     }
 
     private func fetchRaw(_ after: String?) async throws -> Listing<Post> {
@@ -263,12 +280,13 @@ private let restoredPage = "restored"
         return try await source.posts(sort, time, after)
     }
 
-    private func cachedFirstPage() async -> Listing<Post>? {
+    /// `maxAgeMillis`: a community's saved page older than that isn't used (Home's have their own times).
+    private func cachedFirstPage(maxAgeMillis: Int? = nil) async -> Listing<Post>? {
         // The last Home / For You page, minus posts opened since, while the
         // fresh one loads.
         if redditHome { return (try? await engines?.homeCachedFirstPage()) ?? nil }
         if forYou { return ((try? await engines?.forYouCachedFirstPage()) ?? nil).map(dropRead) }
-        return await source.cached(sort, time).map(dropRead)
+        return await source.cached(sort, time, maxAgeMillis).map(dropRead)
     }
 
     /// `lastTry` false: Reddit's saved copy instead of an answer throws, so `rebuild` tries again (#393).
@@ -283,7 +301,9 @@ private let restoredPage = "restored"
         // it's read only then (it used to delay every load by a disk read).
         if !cacheConsulted && !deckMode {
             cacheConsulted = true
-            cached = await cachedFirstPage()
+            // Not a page saved days ago (#512): it looked like the feed, and scrolling it kept
+            // the new posts behind "New posts". The loading view shows instead.
+            cached = await cachedFirstPage(maxAgeMillis: paintSavedPageFor)
             try Task.checkCancellation()
             paintedCache = cached
             if let cached {
@@ -298,13 +318,14 @@ private let restoredPage = "restored"
         // refreshed for the first time. Not when Reddit said to slow down (429):
         // For You's retry is six or more requests at once, straight back into it.
         let listing: Listing<Post>
+        let looked: Int
         do {
             do {
-                listing = try await fetch()
+                (listing, looked) = try await fetch()
             } catch {
                 try Task.checkCancellation()
                 if let e = error as? RedditApiException, e.statusCode == 429 { throw e }
-                listing = try await fetch()
+                (listing, looked) = try await fetch()
             }
         } catch {
             try Task.checkCancellation()
@@ -312,7 +333,9 @@ private let restoredPage = "restored"
             // still the most useful thing to show, and pull-to-refresh retries.
             // Painted on a fresh start, it stays up while the load tries again (#393).
             if !lastTry && showingCache && (error as? RedditApiException)?.statusCode != 429 { throw error }
-            if cached == nil && deckMode { cached = await cachedFirstPage() }
+            // With nothing on screen, a page saved too long ago to paint (#512) is still
+            // better than an error on the last try.
+            if cached == nil && (deckMode || (lastTry && current == nil)) { cached = await cachedFirstPage() }
             guard let cached else { throw error }
             if redditHome, let at = (try? await engines?.homeCachedFirstPageTime()) ?? nil { engines?.homeStatus = .saved(at: at) }
             showingCache = false
@@ -344,7 +367,7 @@ private let restoredPage = "restored"
             }
             return state
         }
-        return FeedState(posts: listing.items, sort: sort, time: time, after: listing.after)
+        return FeedState(posts: listing.items, sort: sort, time: time, after: listing.after, lookedAt: looked)
     }
 
     /// The list was scrolled by hand (from the list view).
@@ -484,7 +507,7 @@ private let restoredPage = "restored"
         let gen = generation
         staleJob = Task { [self] in
             // A failure leaves the current feed in place.
-            guard let listing = try? await fetch() else { return }
+            guard let (listing, _) = try? await fetch() else { return }
             lastLoaded = nowMillis()
             guard gen == generation, var latest = current else { return }
             let currentIds = Set(latest.posts.map(\.id))
@@ -511,9 +534,18 @@ private let restoredPage = "restored"
         cur.after = pendingAfter
         cur.hasPending = false
         cur.loadingMore = false
+        cur.lookedAt = 0
+        cur.lookUntil = lookStep
         ui = .data(cur)
         pending = nil
         pendingAfter = nil
+    }
+
+    /// "Look further back" (#492): `lookStep` more posts to look through for some to show.
+    func lookFurther() {
+        guard var cur = current else { return }
+        cur.lookUntil = cur.lookedAt + lookStep
+        ui = .data(cur)
     }
 
     func loadMore() {
@@ -530,13 +562,14 @@ private let restoredPage = "restored"
             // from it, skipping posts already shown.
             let restored = after == restoredPage
             do {
-                let listing = try await fetch(after: restored ? nil : after)
+                let (listing, looked) = try await fetch(after: restored ? nil : after)
                 guard gen == generation else { return } // the list was replaced meanwhile
                 // Append to the latest state, which may carry a staged "New posts" page.
                 var latest = current ?? cur
                 let shown = restored ? Set(latest.posts.map(\.id)) : []
                 latest.posts += restored ? listing.items.filter { !shown.contains($0.id) } : listing.items
                 latest.after = listing.after
+                latest.lookedAt += looked
                 latest.loadingMore = false
                 ui = .data(latest)
             } catch {

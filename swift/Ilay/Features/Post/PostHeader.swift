@@ -399,7 +399,10 @@ struct PostHeaderView: View {
         let shape = UnevenRoundedRectangle(topLeadingRadius: leading, bottomLeadingRadius: leading, bottomTrailingRadius: trailing, topTrailingRadius: trailing)
         return Button(action: action) {
             HStack(spacing: 6) {
-                Image(systemName: symbol) // no pop on a vote (#141)
+                // No pop on a vote (#141); the arrow stretches when cast (#515). One header,
+                // never reused for another post, so the vote itself is the trigger.
+                Image(systemName: symbol)
+                    .voteStretch(trigger: on ? 1 : 0, on: on, vote: symbol == "arrow.up" ? 1 : -1)
                 if let value { Text(verbatim: value).monospacedDigit().foregroundStyle(valueTint ?? (on ? tint : .primary)) }
             }
             .font(.subheadline.weight(.medium))
