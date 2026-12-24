@@ -12,6 +12,9 @@ struct Release: Identifiable {
 /// 2.0 (the native app, with Reddit Home). Add the new release at the top
 /// with every release.
 let CHANGELOG = [
+    Release(version: "2.0.200", date: "Dec 24, 2026", highlights: [
+        "A hidden spoiler covers its emojis too, and spoilers are drawn as rounded boxes (#517)",
+    ]),
     Release(version: "2.0.199", date: "Dec 24, 2026", highlights: [
         "With Hide read posts, a feed where everything new is already read stops after 500 posts and offers \"Look further back\", instead of going through every post for over a minute (#492)",
         "Ilay remembers your last 20,000 read posts instead of 5,000, so posts you read a while ago no longer come back with Hide read posts (#516)",

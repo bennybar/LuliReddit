@@ -50,7 +50,11 @@ struct RedditMarkdown: View {
         let size = fontSize * dynamicScale
         return Group {
             if let doc = document {
-                content(doc, size: size)
+                if doc.spoilerCount > 0 {
+                    content(doc, size: size).textRenderer(SpoilerRenderer())
+                } else {
+                    content(doc, size: size)
+                }
             } else {
                 // A long body's first frame: its raw text, about the right height.
                 Text(verbatim: text)
@@ -107,8 +111,42 @@ enum MdMetrics {
     /// Opaque: with a translucent colour the text would show through its own background.
     static let spoilerHidden = Color(uiColor: .systemGray)
     static let spoilerRevealed = Color(uiColor: .tertiarySystemFill)
+    static let spoilerCorner: CGFloat = 5
     /// Downsample size of inline images: the widest iPhone screen, in pixels.
     static let imagePixels = 1320
+}
+
+/// Marks a spoiler's text for `SpoilerRenderer`.
+private struct SpoilerBox: TextAttribute {
+    let hidden: Bool
+}
+
+/// Spoilers as one rounded box per line they cover (#517): solid, with the text left
+/// out, until tapped; a light tint once shown. Only set on a text that has spoilers.
+private struct SpoilerRenderer: TextRenderer {
+    func draw(layout: Text.Layout, in ctx: inout GraphicsContext) {
+        for line in layout {
+            // A spoiler split into runs (a bold word, a link) is one box.
+            var boxes: [(rect: CGRect, hidden: Bool)] = []
+            for run in line {
+                guard let box = run[SpoilerBox.self] else { continue }
+                let r = run.typographicBounds.rect
+                if let last = boxes.last, last.hidden == box.hidden,
+                   abs(last.rect.maxX - r.minX) < 1 || abs(r.maxX - last.rect.minX) < 1 {
+                    boxes[boxes.count - 1].rect = last.rect.union(r)
+                } else {
+                    boxes.append((r, box.hidden))
+                }
+            }
+            for b in boxes {
+                ctx.fill(
+                    Path(roundedRect: b.rect.insetBy(dx: -1, dy: 0), cornerRadius: MdMetrics.spoilerCorner),
+                    with: .color(b.hidden ? MdMetrics.spoilerHidden : MdMetrics.spoilerRevealed)
+                )
+            }
+            for run in line where run[SpoilerBox.self]?.hidden != true { ctx.draw(run) }
+        }
+    }
 }
 
 /// What a tap on a run means, carried in its link. A real destination can be
@@ -158,10 +196,24 @@ private struct MdContext {
         let key = MdTextKey(MdTextKey.Fields(
             inlines: inlines, size: size, runSize: runSize, weight: weight, revealed: revealed
         ))
-        if let hit = Self.built.object(forKey: key) { return Text(hit.text) }
+        if let hit = Self.built.object(forKey: key) { return hit.text }
         let base = runSize ?? size
+        // A spoiler is its own Text carrying `SpoilerBox`, so `SpoilerRenderer` can find it;
+        // the rest is joined into plain stretches between spoilers.
+        var parts: [Text] = []
         var out = AttributedString()
+        var outSpoiler = -1
+        func flush() {
+            guard !out.characters.isEmpty else { return }
+            let t = Text(out)
+            parts.append(outSpoiler < 0 ? t : t.customAttribute(SpoilerBox(hidden: !revealed.contains(outSpoiler))))
+            out = AttributedString()
+        }
         for r in inlines {
+            if r.spoiler != outSpoiler {
+                flush()
+                outSpoiler = r.spoiler
+            }
             var run = AttributedString(r.text)
             if !r.style.isEmpty || runSize != nil || weight != nil {
                 let scale: CGFloat = r.has(.sup) ? 0.75 : r.has(.code) ? 0.9 : 1
@@ -177,18 +229,18 @@ private struct MdContext {
                 if r.has(.sup) { run.baselineOffset = base * 0.35 }
             }
             if r.spoiler >= 0, !revealed.contains(r.spoiler) {
-                // Same colour for text and background: a solid block until tapped.
-                run.foregroundColor = MdMetrics.spoilerHidden
-                run.backgroundColor = MdMetrics.spoilerHidden
+                // SpoilerRenderer draws its box and leaves its glyphs out, emojis
+                // included (a text colour doesn't hide those, #517).
                 run.link = MdAction.reveal(r.spoiler).url
-            } else {
-                if r.spoiler >= 0 { run.backgroundColor = MdMetrics.spoilerRevealed }
-                if let href = r.link { run.link = MdAction.link(href).url }
+            } else if let href = r.link {
+                run.link = MdAction.link(href).url
             }
             out.append(run)
         }
-        Self.built.setObject(MdTextKey.Built(out), forKey: key)
-        return Text(out)
+        flush()
+        let text = parts.dropFirst().reduce(parts.first ?? Text(verbatim: "")) { Text("\($0)\($1)") }
+        Self.built.setObject(MdTextKey.Built(text), forKey: key)
+        return text
     }
 
     /// Built paragraphs, by everything that goes into them. The colours are dynamic
@@ -217,8 +269,8 @@ private final class MdTextKey: NSObject {
     }
 
     final class Built {
-        let text: AttributedString
-        init(_ text: AttributedString) { self.text = text }
+        let text: Text
+        init(_ text: Text) { self.text = text }
     }
 
     let fields: Fields

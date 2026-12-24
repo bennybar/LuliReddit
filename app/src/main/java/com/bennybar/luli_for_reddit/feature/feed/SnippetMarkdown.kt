@@ -57,7 +57,8 @@ private fun AnnotatedString.Builder.inline(s: String, spoiler: Color) {
             s.startsWith(">!", i) -> {
                 val end = s.indexOf("!<", i + 2)
                 if (end > i + 2) {
-                    withStyle(SpanStyle(color = spoiler, background = spoiler)) { inline(s.substring(i + 2, end), spoiler) }
+                    // Transparent text, not the cover's colour: colour emojis ignore a text colour, not its alpha (#517).
+                    withStyle(SpanStyle(color = Color.Transparent, background = spoiler)) { inline(s.substring(i + 2, end), spoiler) }
                     i = end + 2; continue
                 }
             }

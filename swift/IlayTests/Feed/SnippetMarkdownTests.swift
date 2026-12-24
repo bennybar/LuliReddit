@@ -32,6 +32,14 @@ final class SnippetMarkdownTests: XCTestCase {
         }
     }
 
+    /// Clear text on the cover: a text colour doesn't hide colour emojis (#517).
+    func testACoveredSpoilersTextIsClear() {
+        let a = snippetMarkdown("It was >!the butler 😭!< all along", spoiler: cover)
+        let covered = a.runs.filter { $0.backgroundColor == cover }
+        XCTAssertFalse(covered.isEmpty)
+        XCTAssertTrue(covered.allSatisfy { $0.foregroundColor == .clear })
+    }
+
     func testLinksShowTheirWords_headingsAndQuotesLoseTheirMarks() {
         XCTAssertEqual(text("See [this page](https://example.com)"), "See this page")
         XCTAssertEqual(text("## Title\n> quoted text"), "Title\nquoted text")

@@ -59,7 +59,8 @@ private struct SnippetInline {
             guard !plain.isEmpty else { return }
             var a = AttributedString(plain)
             if !intent.isEmpty { a.inlinePresentationIntent = intent }
-            if covered { a.foregroundColor = spoiler; a.backgroundColor = spoiler }
+            // Clear text, not the cover's colour: colour emojis ignore a text colour (#517).
+            if covered { a.foregroundColor = .clear; a.backgroundColor = spoiler }
             out += a
             plain = ""
         }
@@ -86,7 +87,7 @@ private struct SnippetInline {
                 flush()
                 var a = AttributedString(String(s[i + 1..<end]))
                 a.inlinePresentationIntent = intent.union(.code)
-                if covered { a.foregroundColor = spoiler; a.backgroundColor = spoiler }
+                if covered { a.foregroundColor = .clear; a.backgroundColor = spoiler }
                 out += a
                 i = end + 1; continue
             }

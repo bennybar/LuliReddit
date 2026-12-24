@@ -29,7 +29,7 @@ class SnippetMarkdownTest {
     @Test fun spoilersAreCovered_escapedOrNot() {
         for (s in listOf("It was >!the butler!< all along", "It was &gt;!the butler!&lt; all along")) {
             assertEquals("It was the butler all along", md(s).text)
-            assertEquals(listOf("the butler"), styled(s) { it.background == cover && it.color == cover })
+            assertEquals(listOf("the butler"), styled(s) { it.background == cover && it.color == Color.Transparent })
         }
     }
 

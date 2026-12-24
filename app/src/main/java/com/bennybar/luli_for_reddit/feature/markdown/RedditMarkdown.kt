@@ -46,6 +46,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
@@ -134,12 +135,14 @@ fun RedditMarkdown(
         // Previews: one text block, ellipsized.
         val flat = remember(doc) { flattenInlines(doc.blocks) }
         val s = remember(flat, revealed, textColor, cs.primary, fontSize) { ctx.annotate(flat) }
+        var layout by remember { mutableStateOf<TextLayoutResult?>(null) }
         Text(
             s,
-            modifier,
+            modifier.spoilerBoxes(s, ctx) { layout },
             style = ctx.base,
             maxLines = maxLines,
             overflow = TextOverflow.Ellipsis,
+            onTextLayout = { layout = it },
         )
         return
     }
@@ -283,25 +286,25 @@ private class MdContext(
             }
             if (r.has(MdStyle.SUP)) s = s.merge(SpanStyle(fontSize = size * 0.75f, baselineShift = BaselineShift.Superscript))
             val hiddenSpoiler = r.spoiler >= 0 && r.spoiler !in revealed
+            // A spoiler's box is drawn behind the text, rounded ([spoilerBoxes]), not as a span background.
+            if (r.spoiler >= 0) pushStringAnnotation(SPOILER_BOX, if (hiddenSpoiler) HIDDEN else SHOWN)
             when {
-                // Same colour for text and background: a solid block until tapped.
+                // Invisible text on a solid box until tapped. Transparent rather than the box's
+                // colour: colour emojis ignore a text colour, but not its alpha (#517).
                 hiddenSpoiler -> {
-                    s = s.merge(SpanStyle(color = spoiler, background = spoiler))
+                    s = s.merge(SpanStyle(color = Color.Transparent))
                     val idx = r.spoiler
                     withLink(LinkAnnotation.Clickable("spoiler$idx") { onReveal(idx) }) { withStyle(s) { append(r.text) } }
                 }
                 r.link != null -> {
-                    if (r.spoiler >= 0) s = s.merge(SpanStyle(background = revealedBg))
                     val href = r.link
                     withLink(
                         LinkAnnotation.Clickable(href, TextLinkStyles(SpanStyle(color = link))) { onLink(href) },
                     ) { withStyle(s) { append(r.text) } }
                 }
-                else -> {
-                    if (r.spoiler >= 0) s = s.merge(SpanStyle(background = revealedBg))
-                    withStyle(s) { append(r.text) }
-                }
+                else -> withStyle(s) { append(r.text) }
             }
+            if (r.spoiler >= 0) pop()
         }
     }
 }
@@ -454,17 +457,17 @@ private fun Cell(inlines: List<MdInline>, ctx: MdContext, header: Boolean, align
 @Composable
 private fun MdText(s: AnnotatedString, ctx: MdContext, style: TextStyle, modifier: Modifier = Modifier, softWrap: Boolean = true) {
     val hasLinks = remember(s) { s.getLinkAnnotations(0, s.length).any { it.hrefTag() != null } }
+    var layout by remember { mutableStateOf<TextLayoutResult?>(null) }
     if (!hasLinks) {
-        Text(s, modifier, style = style, softWrap = softWrap)
+        Text(s, modifier.spoilerBoxes(s, ctx) { layout }, style = style, softWrap = softWrap, onTextLayout = { layout = it })
         return
     }
-    var layout by remember { mutableStateOf<TextLayoutResult?>(null) }
     val latest by rememberUpdatedState(s)
     val onLink by rememberUpdatedState(ctx.onLink)
     val haptic = LocalHapticFeedback.current
     Text(
         s,
-        modifier.pointerInput(Unit) {
+        modifier.spoilerBoxes(s, ctx) { layout }.pointerInput(Unit) {
             awaitEachGesture {
                 // Before the text's own link and selection handling see it.
                 val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
@@ -502,6 +505,49 @@ private fun MdText(s: AnnotatedString, ctx: MdContext, style: TextStyle, modifie
         softWrap = softWrap,
         onTextLayout = { layout = it },
     )
+}
+
+private const val SPOILER_BOX = "spoilerBox"
+private const val HIDDEN = "hidden"
+private const val SHOWN = "shown"
+
+/**
+ * Spoilers' boxes behind [s]'s text, one rounded box per line a spoiler covers (#517):
+ * solid until tapped, a light tint once shown.
+ */
+private fun Modifier.spoilerBoxes(s: AnnotatedString, ctx: MdContext, layout: () -> TextLayoutResult?): Modifier {
+    val spans = s.getStringAnnotations(SPOILER_BOX, 0, s.length)
+    if (spans.isEmpty()) return this
+    // A spoiler split into runs (a bold word, a link) is one box.
+    val merged = mutableListOf<AnnotatedString.Range<String>>()
+    for (r in spans) {
+        val last = merged.lastOrNull()
+        if (last != null && last.item == r.item && last.end == r.start) merged[merged.lastIndex] = last.copy(end = r.end)
+        else merged.add(r)
+    }
+    return drawBehind {
+        val l = layout() ?: return@drawBehind
+        val radius = CornerRadius(5.dp.toPx())
+        val inset = 1.dp.toPx()
+        for (r in merged) {
+            val color = if (r.item == HIDDEN) ctx.spoiler else ctx.revealedBg
+            val first = l.getLineForOffset(r.start)
+            val last = l.getLineForOffset((r.end - 1).coerceAtLeast(r.start))
+            for (line in first..minOf(last, l.lineCount - 1)) {
+                val from = maxOf(r.start, l.getLineStart(line))
+                val to = minOf(r.end, l.getLineEnd(line, visibleEnd = true))
+                if (to <= from) continue
+                val box = l.getPathForRange(from, to).getBounds()
+                if (box.width <= 0f) continue
+                drawRoundRect(
+                    color,
+                    topLeft = Offset(box.left - inset, box.top + inset),
+                    size = Size(box.width + 2 * inset, box.height - 2 * inset),
+                    cornerRadius = radius,
+                )
+            }
+        }
+    }
 }
 
 /** A link's address (not a spoiler's tap target). */

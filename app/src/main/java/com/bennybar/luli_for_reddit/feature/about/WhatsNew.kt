@@ -55,6 +55,12 @@ class Release(val version: String, val date: String, val highlights: List<String
  */
 val CHANGELOG = listOf(
     Release(
+        "2.0.200", "Dec 24, 2026",
+        listOf(
+            "A hidden spoiler covers its emojis too, and spoilers are drawn as rounded boxes (#517)",
+        ),
+    ),
+    Release(
         "2.0.199", "Dec 24, 2026",
         listOf(
             "With Hide read posts, a feed where everything new is already read stops after 500 posts and offers \"Look further back\", instead of going through every post for over a minute (#492)",
