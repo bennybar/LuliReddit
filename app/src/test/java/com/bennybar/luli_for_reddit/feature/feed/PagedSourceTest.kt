@@ -11,6 +11,7 @@ import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Before
 import org.junit.Test
 
@@ -42,5 +43,24 @@ class PagedSourceTest {
         assertEquals(listOf("fresh-first"), s.items)
         assertEquals("p2-fresh", s.after)
         assertFalse(s.loadingMore)
+    }
+
+    @Test
+    fun `a refresh that fails keeps the rows, the error view is for an empty list`() = runTest(main) {
+        var fail = false
+        val source = PagedSource { _ -> if (fail) throw java.io.IOException("offline") else Listing(listOf("a"), after = null) }
+        source.start()
+        fail = true
+        source.load()
+
+        assertEquals(listOf("a"), source.state.value.items)
+        assertNull(source.state.value.error)
+        assertFalse(source.state.value.loading)
+        assertEquals("offline", source.refreshError?.message)
+
+        val empty = PagedSource<String> { _ -> throw java.io.IOException("offline") }
+        empty.start()
+        assertEquals("offline", empty.state.value.error?.message)
+        assertNull(empty.refreshError)
     }
 }

@@ -32,7 +32,9 @@ private const val KEEP_MS = 30 * 60_000L
 fun canShareAsMedia(p: Post): Boolean = when (p.type) {
     PostType.IMAGE, PostType.GIF -> true
     PostType.GALLERY -> p.gallery.isNotEmpty()
-    PostType.VIDEO -> !isExternalVideo(p) && (p.fallbackVideoUrl != null || Redgifs.id(p.url) != null)
+    // A GraphQL or Home post has only the HLS playlist (#261), which the download handles too.
+    PostType.VIDEO -> !isExternalVideo(p) &&
+        (p.fallbackVideoUrl != null || Redgifs.id(p.url) != null || p.hlsUrl?.let { Uri.parse(it).host == "v.redd.it" } == true)
     else -> false
 }
 
@@ -120,7 +122,8 @@ private suspend fun download(post: Post, dir: File, onProgress: (Long, Long) -> 
         PostType.GIF -> listOf(post.gifMp4Url?.let { mp4 -> target(mp4, "mp4").also { downloadTo(mp4, it, onProgress) } } ?: image(post.url))
         PostType.GALLERY -> post.gallery.mapIndexed { i, g -> image(g.url, i) }
         PostType.VIDEO -> {
-            val redgifs = if (post.fallbackVideoUrl == null && Redgifs.id(post.url) != null) Redgifs.resolve(post.url) else null
+            // RedGifs' own file (with sound) whatever else Reddit sends with the post (#469).
+            val redgifs = if (Redgifs.id(post.url) != null) Redgifs.resolve(post.url) else null
             // A GraphQL or Home post has only the HLS playlist (#261): its mp4 is found from it.
             val video = redgifs ?: post.fallbackVideoUrl ?: post.hlsUrl ?: return emptyList()
             val out = File(dir, "ilay_${post.id}.mp4")
@@ -142,8 +145,10 @@ private suspend fun download(post: Post, dir: File, onProgress: (Long, Long) -> 
  * Both are downloaded next to [out] and put together, without re-encoding.
  * [videoUrl] may be the HLS playlist (all a GraphQL or Home post carries, #261):
  * then the picture is the playlist's best mp4.
+ * False when the playlist named a sound file that couldn't be added, or couldn't be
+ * read itself: [out] is then silent.
  */
-internal suspend fun downloadRedditVideo(videoUrl: String, out: File, onProgress: (Long, Long) -> Unit) {
+internal suspend fun downloadRedditVideo(videoUrl: String, out: File, onProgress: (Long, Long) -> Unit): Boolean {
     val dir = out.parentFile!!
     val stamp = System.nanoTime()
     val silent = File(dir, "video_$stamp.mp4")
@@ -161,9 +166,10 @@ internal suspend fun downloadRedditVideo(videoUrl: String, out: File, onProgress
         val audioName = playlist?.let(::audioTrack)
         val gotAudio = audioName != null && runCatching { downloadTo("$base/$audioName", audio, onProgress) }
             .onFailure { if (it is CancellationException) throw it }.isSuccess
-        if (!(gotAudio && runCatching { mux(silent, audio, out) }.isSuccess)) {
-            silent.copyTo(out, overwrite = true) // no sound (a silent clip): the video as is
-        }
+        val muxed = gotAudio && runCatching { mux(silent, audio, out) }.isSuccess
+        if (!muxed) silent.copyTo(out, overwrite = true) // no sound (a silent clip): the video as is
+        // No playlist isn't "no sound": only one that was read and names no audio says so.
+        return muxed || (playlist != null && audioName == null)
     } finally {
         silent.delete()
         audio.delete()

@@ -110,7 +110,8 @@ private const val EXPLAINED_KEY = "digestExplained"
 
 /**
  * The communities editor: your subscriptions, favourites first, as a checklist of at
- * most [DigestModule.MAX_COMMUNITIES]; "Use my favourites" follows your favourites again.
+ * most [DigestModule.MAX_COMMUNITIES]; "Use my favourites", under the list, follows your
+ * favourites again.
  */
 suspend fun editDigestCommunities() {
     // A second tap while it loads or shows does nothing (it opened twice).
@@ -148,7 +149,8 @@ private suspend fun editCommunities() {
                     )
                     Spacer(Modifier.height(8.dp))
                     if (sorted.isEmpty()) Text("You haven't joined any communities yet.")
-                    LazyColumn(Modifier.heightIn(max = 420.dp)) {
+                    // Its share of what's left: on a short screen the button below stays in view.
+                    LazyColumn(Modifier.weight(1f, fill = false).heightIn(max = 420.dp)) {
                         items(sorted, key = { it.name.lowercase() }) { s ->
                             val k = s.name.lowercase()
                             val on = k in picked
@@ -165,10 +167,14 @@ private suspend fun editCommunities() {
                             }
                         }
                     }
+                    // In the content, not where Cancel belongs: there it threw the list away
+                    // for anyone backing out.
+                    TextButton(onClick = { done(null to Unit) }) { Text("Use my favourites") }
                 }
             },
-            dismissButton = { TextButton(onClick = { done(null to Unit) }) { Text("Use my favourites") } },
-            confirmButton = { Button(onClick = { done(picked.toList() to Unit) }) { Text("Save") } },
+            dismissButton = { TextButton(onClick = { done(null) }) { Text("Cancel") } },
+            // In the list's order, and without communities you've left since choosing them.
+            confirmButton = { Button(onClick = { done(sorted.map { it.name.lowercase() }.filter { it in picked } to Unit) }) { Text("Save") } },
         )
     } ?: return
     app.digest.setCommunities(result.first)

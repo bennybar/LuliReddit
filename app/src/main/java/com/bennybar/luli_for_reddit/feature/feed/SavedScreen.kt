@@ -2,6 +2,8 @@ package com.bennybar.luli_for_reddit.feature.feed
 
 import com.bennybar.luli_for_reddit.ui.subredditName
 import com.bennybar.luli_for_reddit.ui.Loading
+import com.bennybar.luli_for_reddit.ui.RefreshBox
+import androidx.compose.runtime.rememberCoroutineScope
 import kotlinx.coroutines.launch
 import androidx.compose.material.icons.outlined.Chat
 import androidx.compose.material.icons.rounded.BookmarkRemove
@@ -86,7 +88,16 @@ fun SavedScreen() {
                 app.navigator.showSnackbar("Removed from Saved", actionLabel = "Undo") {
                     removed = removed - fullname
                     post?.let { app.postOverrides.setSaved(it, true) }
-                    app.scope.launch { runCatching { app.repository.setSaved(fullname, true) } }
+                    app.scope.launch {
+                        try {
+                            app.repository.setSaved(fullname, true)
+                        } catch (e: Exception) {
+                            // Not saved again after all: out of the list, as Reddit has it.
+                            removed = removed + fullname
+                            post?.let { app.postOverrides.setSaved(it, false) }
+                            app.navigator.showActionError("save", e)
+                        }
+                    }
                 }
             } catch (e: Exception) {
                 removed = removed - fullname
@@ -110,9 +121,10 @@ fun SavedScreen() {
     }
 
     // A type filter or unsaving can leave too few rows to scroll (or none):
-    // keep fetching, within a bound, until there's a screenful.
+    // keep fetching, within a bound, until there's a screenful. Not after a failed
+    // page: that would ask again at once, forever; the footer offers Retry.
     LaunchedEffect(filtered.size, state.items.size, state.after, state.loadingMore, state.loading) {
-        if (filtered.size < 10 && state.hasMore && !state.loading && !state.loadingMore && state.items.size < 500) {
+        if (filtered.size < 10 && state.hasMore && !state.loading && !state.loadingMore && !state.moreFailed && state.items.size < 500) {
             source.loadMore()
         }
     }
@@ -144,12 +156,35 @@ fun SavedScreen() {
         }
     }
     LoadMoreNearEnd(listState, 4, page = state.items.size to state.after) { source.loadMore() }
+    var refreshing by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    val barHeight = with(LocalDensity.current) { bar.height.toDp() }
 
     Box(Modifier.fillMaxSize().background(cs.surface).clipToBounds().collapsingHeader(header).nestedScroll(bar)) {
+        RefreshBox(
+            refreshing,
+            onRefresh = {
+                scope.launch {
+                    refreshing = true
+                    try {
+                        // Not silent: a failed pull keeps the list and says why, as PagedList's does.
+                        source.load().join()
+                        source.refreshError?.let {
+                            source.refreshError = null
+                            app.navigator.showSnackbar(friendlyError(it))
+                        }
+                    } finally {
+                        refreshing = false
+                    }
+                }
+            },
+            modifier = Modifier.fillMaxSize(),
+            indicatorPadding = barHeight,
+        ) {
         LazyColumn(
             Modifier.fillMaxSize(),
             state = listState,
-            contentPadding = PaddingValues(top = with(LocalDensity.current) { bar.height.toDp() }, bottom = 32.dp),
+            contentPadding = PaddingValues(top = barHeight, bottom = 32.dp),
         ) {
             item(key = "chips") {
                 chipsRow(Modifier.graphicsLayer { alpha = if (floatChips && past) 0f else 1f })
@@ -198,15 +233,15 @@ fun SavedScreen() {
                             }
                         }
                     }
-                    item(key = "__footer") {
-                        if (state.loadingMore) {
-                            Box(Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) {
-                                Loading()
-                            }
-                        }
-                    }
                 }
             }
+            // Under an empty (filtered) list too: its next page may hold the matches.
+            if (state.error == null && (state.loadingMore || state.moreFailed)) item(key = "__footer") {
+                Box(Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) {
+                    if (state.loadingMore) Loading() else LoadMoreFailed(source::loadMore)
+                }
+            }
+        }
         }
         if (floatChips && past) {
             var height by remember { mutableIntStateOf(0) }

@@ -61,17 +61,21 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.bennybar.luli_for_reddit.app
 import com.bennybar.luli_for_reddit.core.AppIcon
+import com.bennybar.luli_for_reddit.core.Backup
 import com.bennybar.luli_for_reddit.feature.settings.NAV_STYLES
 import com.bennybar.luli_for_reddit.feature.settings.SwitchTile
 import com.bennybar.luli_for_reddit.feature.settings.ThemeColorsContent
 import com.bennybar.luli_for_reddit.feature.settings.confirmRedditHome
 import com.bennybar.luli_for_reddit.feature.settings.homeAmber
-import com.bennybar.luli_for_reddit.feature.settings.restoreData
+import com.bennybar.luli_for_reddit.feature.settings.infoDialog
+import com.bennybar.luli_for_reddit.feature.settings.reloadLocalData
 import com.bennybar.luli_for_reddit.nav.LocalNavigator
 import com.bennybar.luli_for_reddit.nav.Route
 import com.bennybar.luli_for_reddit.settings.PostDisplay
 import com.bennybar.luli_for_reddit.ui.AppIconPreview
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /** Set once the setup has run (or been skipped), and for anyone who already had an account. */
 const val SETUP_DONE = "setupDone"
@@ -160,8 +164,19 @@ private fun Restore(onRestored: () -> Unit, onSkip: () -> Unit) {
     val scope = rememberCoroutineScope()
     val pick = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) scope.launch {
-            restoreData(context, uri)
-            onRestored()
+            // Settings' restoreData, except that only a restore that worked finishes the
+            // setup: after a failed one this page stays, to pick another file.
+            try {
+                val text = withContext(Dispatchers.IO) {
+                    context.contentResolver.openInputStream(uri)?.use { it.readBytes().toString(Charsets.UTF_8) }
+                } ?: error("The file couldn't be read.")
+                val n = Backup.import(app.prefs, text)
+                reloadLocalData()
+                infoDialog("Restore complete", "Imported $n settings. Restart Ilay to apply everything.", close = "OK")
+                onRestored()
+            } catch (e: Exception) {
+                app.navigatorOrNull?.showSnackbar("Restore failed: ${e.message ?: e}")
+            }
         }
     }
     Page("Coming from another phone?", "Restore an Ilay backup to bring your settings, For You and history. Sign-in and keys aren't in backups.", onSkip, next = "I don't have a backup") {

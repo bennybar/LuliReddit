@@ -86,6 +86,7 @@ import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -231,7 +232,10 @@ private class PostDraft(
     val sendReplies: Boolean = true,
     val images: List<Picked> = emptyList(),
     val video: Picked? = null,
-)
+) {
+    /** Something worth keeping (the community alone isn't). */
+    val hasContent get() = title.isNotBlank() || body.isNotBlank() || url.isNotBlank() || images.isNotEmpty() || video != null
+}
 
 private fun parseDraft(raw: String?, opened: String?): PostDraft {
     val fallback = PostDraft(sr = bareSubreddit(opened.orEmpty()))
@@ -265,9 +269,18 @@ fun SubmitScreen(subreddit: String?) {
     val cs = MaterialTheme.colorScheme
 
     // The draft for this community (a draft for another one stays with it).
-    val restored = remember { draftToRestore(subreddit) { app.drafts.get(it) } }
+    // Not one that's being sent right now (New post opened again meanwhile): Post would send it twice.
+    val restored = remember { draftToRestore(subreddit) { if (app.drafts.isSending(it)) null else app.drafts.get(it) } }
     val draft = remember { parseDraft(restored?.second, subreddit) }
     var draftKey by remember { mutableStateOf(restored?.first ?: postDraftKey(draft.sr)) }
+    // The community the draft is kept under: the field once it's left or one is picked, so
+    // a name still being typed never saves over (or clears) the drafts its letters spell.
+    var committed by remember { mutableStateOf(if (draftKey == POST_DRAFT_KEY) "" else bareSubreddit(draft.sr)) }
+    // The key whose kept draft is another New post screen's (it was being sent as this one
+    // opened, or moved there): this post is never saved over it, nor clears it.
+    var heldKey by remember { mutableStateOf(draftKey.takeIf { restored == null && app.drafts.isSending(it) }) }
+    // "You have a draft for r/x" is up: leaving the field again doesn't ask twice.
+    var askingDraft by remember { mutableStateOf(false) }
     var sr by remember { mutableStateOf(draft.sr) }
     var title by remember { mutableStateOf(draft.title) }
     var body by remember { mutableStateOf(TextFieldValue(draft.body, TextRange(draft.body.length))) }
@@ -276,6 +289,8 @@ fun SubmitScreen(subreddit: String?) {
     var images by remember { mutableStateOf(draft.images) }
     var video by remember { mutableStateOf(draft.video) }
     var videoInfo by remember { mutableStateOf<String?>(null) }
+    // The picked video is more than Ilay can upload: Post says so instead of trying.
+    var videoProblem by remember { mutableStateOf<PostProblem?>(null) }
     var nsfw by remember { mutableStateOf(draft.nsfw) }
     var spoiler by remember { mutableStateOf(draft.spoiler) }
     var oc by remember { mutableStateOf(draft.oc) }
@@ -298,6 +313,9 @@ fun SubmitScreen(subreddit: String?) {
     var rulesOpen by remember { mutableStateOf(false) }
     var preview by remember { mutableStateOf(false) }
     var hasDraft by remember { mutableStateOf(restored != null) }
+    // The screen is gone (Back while it was sending): the send still finishes, without navigating.
+    var left by remember { mutableStateOf(false) }
+    DisposableEffect(Unit) { onDispose { left = true } }
 
     val scroll = rememberScrollState()
     // The error shows at the top of the form, scrolled to: at the end it was often under the keyboard.
@@ -369,7 +387,7 @@ fun SubmitScreen(subreddit: String?) {
     }
 
     fun draftJson(): String = buildJsonObject {
-        put("sr", sr); put("title", title); put("body", body.text); put("url", url); put("type", type.name)
+        put("sr", committed); put("title", title); put("body", body.text); put("url", url); put("type", type.name)
         flair?.let { put("flairId", it.id); put("flairText", it.text) }
         if (nsfw) put("nsfw", true)
         if (spoiler) put("spoiler", true)
@@ -382,33 +400,137 @@ fun SubmitScreen(subreddit: String?) {
     fun saveDraft() {
         // A community alone isn't a draft (opening New post from a community page).
         val content = title.isNotBlank() || body.text.isNotBlank() || url.isNotBlank() || images.isNotEmpty() || video != null
-        val key = postDraftKey(sr)
+        // Under the community it was last placed in, not the name being typed.
+        val key = postDraftKey(committed)
+        // Another screen's post is going out under this key: this one stays in memory, and
+        // is kept once that draft is gone (sent; one that failed stays, as it's the one kept).
+        if (!busy && app.drafts.isSending(key)) heldKey = key
+        if (heldKey == key) {
+            if (app.drafts.isSending(key) || app.drafts.get(key) != null) {
+                hasDraft = false
+                return
+            }
+            heldKey = null
+        }
         if (key != draftKey) {
-            app.drafts.clear(draftKey)
+            if (draftKey != heldKey) app.drafts.clear(draftKey)
             draftKey = key
         }
         if (content) {
-            app.drafts.save(key, draftJson(), buildJsonObject { put("kind", "post"); put("title", title); put("sub", name) })
+            app.drafts.save(key, draftJson(), buildJsonObject { put("kind", "post"); put("title", title); put("sub", committed) })
         } else {
             app.drafts.clear(key)
         }
         hasDraft = content
     }
 
+    fun clearDraftAndFiles(user: String = app.session.username) {
+        if (draftKey != heldKey) app.drafts.clear(draftKey, user)
+        images.forEach { ComposeMedia.delete(context, it) }
+        video?.let { ComposeMedia.delete(context, it) }
+    }
+
+    /** Another community's draft [d], kept under [key], into the form. */
+    fun openDraft(key: String, d: PostDraft) {
+        draftKey = key
+        heldKey = null
+        title = d.title
+        body = TextFieldValue(d.body, TextRange(d.body.length))
+        url = d.url
+        type = d.type
+        images = d.images
+        video = d.video
+        nsfw = d.nsfw
+        spoiler = d.spoiler
+        oc = d.oc
+        sendReplies = d.sendReplies
+        // Its flair, as when a draft opens with the screen (the list may have arrived already).
+        flair = d.flair?.let { mine -> flairs.firstOrNull { it.id == mine.id }?.let { t -> if (t.editable) t.copy(text = mine.text) else t } ?: mine.takeIf { flairs.isEmpty() } }
+        hasDraft = true
+    }
+
+    /**
+     * The community field was left, or one was picked: its flairs and rules, and the draft
+     * moves to it. A community with a draft of its own: that one opens when nothing is
+     * written yet, else it's asked which to keep (Cancel puts the old community back).
+     */
+    fun commitCommunity() {
+        loadCommunity()
+        val n = bareSubreddit(sr)
+        // Sending or sent: the post isn't kept again as the screen goes.
+        if (busy || askingDraft || n.equals(committed, true)) return
+        val key = postDraftKey(n)
+        val other = app.drafts.get(key)?.takeIf { key != draftKey && !app.drafts.isSending(key) }?.let { parseDraft(it, n) }?.takeIf { it.hasContent }
+        val content = title.isNotBlank() || body.text.isNotBlank() || url.isNotBlank() || images.isNotEmpty() || video != null
+        if (other == null) {
+            committed = n
+            saveDraft()
+            return
+        }
+        if (!content) {
+            if (draftKey != heldKey) app.drafts.clear(draftKey)
+            committed = n
+            openDraft(key, other)
+            return
+        }
+        askingDraft = true
+        scope.launch {
+            // true: open that draft; false: replace it; null: neither.
+            val open = Overlays.show<Boolean> { done ->
+                AlertDialog(
+                    onDismissRequest = { done(null) },
+                    title = { Text(if (n.isEmpty()) "You have a draft with no community" else "You have a draft for r/$n") },
+                    text = { Text("Open that draft and drop this post, or replace it with this post?") },
+                    confirmButton = { TextButton(onClick = { done(true) }) { Text("Open that draft") } },
+                    dismissButton = {
+                        Row {
+                            TextButton(onClick = { done(null) }) { Text("Cancel") }
+                            TextButton(onClick = { done(false) }) { Text("Replace it", color = cs.error) }
+                        }
+                    },
+                )
+            }
+            askingDraft = false
+            when (open) {
+                true -> {
+                    clearDraftAndFiles()
+                    committed = n
+                    openDraft(key, other)
+                }
+                false -> {
+                    other.images.forEach { ComposeMedia.delete(context, it) }
+                    other.video?.let { ComposeMedia.delete(context, it) }
+                    committed = n
+                    heldKey = null
+                    saveDraft()
+                }
+                // Both drafts stay: the post goes back to the community it was in.
+                null -> {
+                    communityChanged(committed)
+                    loadCommunity()
+                    saveDraft()
+                }
+            }
+        }
+    }
+
     LaunchedEffect(Unit) {
-        if (sr.isNotBlank()) loadCommunity()
+        commitCommunity()
         // Kept copies no post draft names any more (posted, deleted, another device's backup).
         val drafts = app.prefs.keys().filter { it.startsWith("draft_$POST_DRAFT_KEY") }.mapNotNull { app.prefs.getString(it) }
         ComposeMedia.purge(context, drafts + listOfNotNull(restored?.second))
     }
     LaunchedEffect(video) {
+        videoProblem = null
         val v = video ?: return@LaunchedEffect run { videoInfo = null }
         val size = sizeOf(context, v.uri)
         videoInfo = listOfNotNull(videoLength(context, v.uri), size?.let { "${it / (1024 * 1024)} MB" }).joinToString(" · ").ifEmpty { null }
         val limit = minOf(150L * 1024 * 1024, Runtime.getRuntime().maxMemory() / 3)
         if (size != null && size > limit) {
-            error = "This video is ${size / (1024 * 1024)} MB; the most Ilay can upload is ${limit / (1024 * 1024)} MB. Pick a shorter one."
-            errorField = PostField.MEDIA
+            val tooBig = PostProblem(PostField.MEDIA, "This video is ${size / (1024 * 1024)} MB; the most Ilay can upload is ${limit / (1024 * 1024)} MB. Pick a shorter one.")
+            error = tooBig.message
+            errorField = tooBig.field
+            videoProblem = tooBig
         }
     }
 
@@ -453,22 +575,20 @@ fun SubmitScreen(subreddit: String?) {
         }
     }
 
-    fun clearDraftAndFiles() {
-        app.drafts.clear(draftKey)
-        images.forEach { ComposeMedia.delete(context, it) }
-        video?.let { ComposeMedia.delete(context, it) }
-    }
-
     fun rememberCommunity(n: String) {
         val recent = (listOf(n) + (app.prefs.getStringList(RECENT_SUBS_KEY) ?: emptyList()).filterNot { it.equals(n, true) }).take(8)
         app.prefs.setStringList(RECENT_SUBS_KEY, recent)
     }
 
-    fun posted(n: String, id: String, note: String? = null) {
-        clearDraftAndFiles()
+    fun posted(n: String, id: String, user: String, note: String? = null) {
+        // The draft of the account that posted, whoever is signed in by now.
+        clearDraftAndFiles(user)
         rememberCommunity(n)
-        nav.pop()
-        if (id.isNotEmpty()) nav.push(Route.Post(n, id))
+        // Left while it was sending: only the word that it went up.
+        if (!left) {
+            nav.pop()
+            if (id.isNotEmpty()) nav.push(Route.Post(n, id))
+        }
         nav.showSnackbar(note ?: if (id.isEmpty()) "Posted" else "Posted in r/$n")
     }
 
@@ -481,7 +601,7 @@ fun SubmitScreen(subreddit: String?) {
             errorField = PostField.SUBREDDIT
             return
         }
-        val all = postProblems(check, rules.takeIf { rulesFor.equals(name, true) })
+        val all = postProblems(check, rules.takeIf { rulesFor.equals(name, true) }) + listOfNotNull(videoProblem.takeIf { type == PostType.VIDEO })
         if (all.isNotEmpty()) {
             error = if (all.size == 1) all[0].message else "Fix these first:\n" + all.joinToString("\n") { "• ${it.message}" }
             errorField = all[0].field
@@ -492,27 +612,45 @@ fun SubmitScreen(subreddit: String?) {
         val text = body.text.trim()
         val repo = app.repository
         val started = System.currentTimeMillis()
-        scope.launch {
+        val user = app.session.username
+        // (Not a key another screen's send holds: that mark is its own.)
+        val sendingKey = draftKey.takeIf { it != heldKey }
+        sendingKey?.let { app.drafts.setSending(it, user, true) }
+        // Before every request: [repo] follows the session, so after an account switch
+        // the rest of the post would go out as the other account.
+        fun sameAccount() {
+            if (app.session.username != user) throw Exception("You switched accounts, so this wasn't sent")
+        }
+        // On the app scope: leaving the screen mustn't cancel a post Reddit may already have.
+        app.scope.launch {
             try {
                 var id: String
                 when (type) {
                     PostType.TEXT -> {
+                        sameAccount()
                         val rich = if (InlineMedia.contains(text)) repo.richtextJson(text) else null
+                        sameAccount()
                         id = repo.submitPost(name, t, "self", text = text, nsfw = nsfw, spoiler = spoiler, sendReplies = sendReplies, flair = flair, richtextJson = rich)
                     }
-                    PostType.LINK ->
+                    PostType.LINK -> {
+                        sameAccount()
                         id = repo.submitPost(name, t, "link", text = text, url = url.trim(), nsfw = nsfw, spoiler = spoiler, sendReplies = sendReplies, flair = flair)
+                    }
                     PostType.IMAGES -> if (images.size == 1) {
                         val img = images[0]
                         busyLabel = "Uploading…"
+                        sameAccount()
                         val uploaded = repo.uploadImage(readBytes(context, img.uri), img.name, img.mime ?: mimeForImage(img.name))
+                        sameAccount()
                         id = repo.submitPost(name, t, "image", text = text, url = uploaded, nsfw = nsfw, spoiler = spoiler, sendReplies = sendReplies, flair = flair)
                     } else {
                         val ids = images.mapIndexed { i, g ->
                             busyLabel = "Uploading ${i + 1} of ${images.size}…"
+                            sameAccount()
                             repo.uploadMediaAsset(readBytes(context, g.uri), g.name, g.mime ?: mimeForImage(g.name)).assetId
                         }
                         busyLabel = null
+                        sameAccount()
                         id = repo.submitGalleryPost(
                             name, t, ids, text = text, nsfw = nsfw, spoiler = spoiler, sendReplies = sendReplies, flair = flair,
                             captions = images.map { it.caption.trim() }, links = images.map { it.link.trim() }, originalContent = oc && rules?.ocTag == true,
@@ -523,8 +661,11 @@ fun SubmitScreen(subreddit: String?) {
                         busyLabel = "Uploading video…"
                         val videoBytes = readBytes(context, v.uri)
                         val posterBytes = posterFrame(context, v.uri)
+                        sameAccount()
                         val uploaded = repo.uploadMediaAsset(videoBytes, v.name, "video/mp4")
+                        sameAccount()
                         val poster = repo.uploadMediaAsset(posterBytes, "poster.jpg", "image/jpeg")
+                        sameAccount()
                         id = repo.submitVideoPost(
                             name, t, uploaded.url, poster.url, text = text,
                             nsfw = nsfw, spoiler = spoiler, sendReplies = sendReplies, flair = flair,
@@ -541,31 +682,39 @@ fun SubmitScreen(subreddit: String?) {
                 if (oc && rules?.ocTag == true && id.isNotEmpty() && !(type == PostType.IMAGES && images.size > 1)) {
                     if (runCatching { repo.setOriginalContent(name, id) }.isFailure) note = "Posted, but Reddit didn't take the OC tag"
                 }
-                posted(name, id, note)
+                posted(name, id, user, note)
             } catch (e: Exception) {
                 busy = false
                 busyLabel = null
+                // Ended before the draft is saved again below: it's this screen's own.
+                sendingKey?.let { app.drafts.setSending(it, user, false) }
                 val p = submitErrorText(e)
                 error = p?.message ?: errorText(e)
                 errorField = p?.field
-                if (p?.field == PostField.FLAIR && flairs.isNotEmpty()) {
+                if (left) {
+                    nav.showSnackbar("Your post wasn't sent, and is kept as a draft: ${error.orEmpty()}")
+                } else if (p?.field == PostField.FLAIR && flairs.isNotEmpty()) {
                     pickLinkFlair(name, flairs, flair)?.let { flair = it.flair; saveDraft() }
                 }
+            } finally {
+                sendingKey?.let { app.drafts.setSending(it, user, false) }
             }
         }
     }
 
     fun leave() {
-        if (!uploadingInline) {
+        if (!uploadingInline && !busy) {
             nav.pop()
             return
         }
+        // Read now: the post may finish while the question is up.
+        val sending = busy
         scope.launch {
             val ok = Overlays.show<Boolean> { done ->
                 AlertDialog(
                     onDismissRequest = { done(false) },
-                    title = { Text("Still uploading") },
-                    text = { Text("A photo or video is still uploading into the post. Leave anyway?") },
+                    title = { Text(if (sending) "Still posting" else "Still uploading") },
+                    text = { Text(if (sending) "Your post is still being sent, and will go up if Reddit takes it. Leave anyway?" else "A photo or video is still uploading into the post. Leave anyway?") },
                     confirmButton = { Button(onClick = { done(true) }) { Text("Leave") } },
                     dismissButton = { TextButton(onClick = { done(false) }) { Text("Stay") } },
                 )
@@ -573,7 +722,7 @@ fun SubmitScreen(subreddit: String?) {
             if (ok == true) nav.pop()
         }
     }
-    BackHandler(enabled = uploadingInline || preview) { if (preview) preview = false else leave() }
+    BackHandler(enabled = uploadingInline || busy || preview) { if (preview) preview = false else leave() }
 
     val fieldColors = TextFieldDefaults.colors(
         focusedIndicatorColor = Color.Transparent,
@@ -646,7 +795,7 @@ fun SubmitScreen(subreddit: String?) {
             TextField(
                 value = sr,
                 onValueChange = { communityChanged(it); saveDraft() },
-                modifier = Modifier.fillMaxWidth().onFocusChanged { if (!it.isFocused) loadCommunity() },
+                modifier = Modifier.fillMaxWidth().onFocusChanged { if (!it.isFocused) commitCommunity() },
                 label = { Text("Community") },
                 prefix = { Text("r/") },
                 leadingIcon = { Icon(Icons.Rounded.Forum, null) },
@@ -655,8 +804,7 @@ fun SubmitScreen(subreddit: String?) {
                         scope.launch {
                             pickSubreddit()?.let {
                                 communityChanged(it)
-                                saveDraft()
-                                loadCommunity()
+                                commitCommunity()
                             }
                         }
                     }) { Icon(Icons.Rounded.Search, "Find a community") }

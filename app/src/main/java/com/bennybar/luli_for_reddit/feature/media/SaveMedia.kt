@@ -126,13 +126,16 @@ internal fun savedFileName(title: String?, ts: Long): String {
 
 /**
  * Fetches [url] to a temp file and copies it into [folder], else the gallery's "Ilay"
- * album. True if it went into [folder].
+ * album. True if it went into [folder]. [suffix] follows the name (a gallery image's
+ * number); [onSoundLost] is told when a Reddit video's sound couldn't be added.
  */
 private suspend fun fetchAndStore(
     url: String,
     isVideo: Boolean,
     title: String?,
     folder: MediaFolder?,
+    suffix: String = "",
+    onSoundLost: () -> Unit = {},
     onProgress: (Long, Long) -> Unit,
 ): Boolean {
     val clean = url.substringBefore('?')
@@ -144,13 +147,13 @@ private suspend fun fetchAndStore(
     try {
         // Reddit's own videos: with their sound (stored as a separate file).
         if (isVideo && android.net.Uri.parse(url).host == "v.redd.it") {
-            downloadRedditVideo(url, tmp, onProgress)
+            if (!downloadRedditVideo(url, tmp, onProgress)) onSoundLost()
         } else {
             downloadTo(url, tmp, onProgress)
         }
         val mime = mimeFor(ext, isVideo)
         // Named after the post (#212); the folder / gallery adds " (1)" to a repeat.
-        val name = "${savedFileName(title, ts)}.$ext"
+        val name = "${savedFileName(title, ts)}$suffix.$ext"
         if (folder != null && app.media.saveToFolder(folder, tmp, name, mime)) return true
         insertIntoGallery(tmp, name, mime, isVideo)
         return false
@@ -177,8 +180,14 @@ internal suspend fun saveAllMedia(urls: List<String>, title: String? = null) {
                 index.value = i
                 progress.value = 0L to 0L
                 try {
-                    if (fetchAndStore(url, false, title, folder) { got, total -> progress.value = got to total }) inFolder++
-                } catch (e: IOException) {
+                    // Numbered: the gallery refuses more than a few dozen files of one name, and
+                    // every image of a post would be saved under its title.
+                    if (fetchAndStore(url, false, title, folder, suffix = " ${i + 1}") { got, total -> progress.value = got to total }) inFolder++
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    // Not only a failed download: the gallery or the folder can refuse the file
+                    // too, and nothing on the app scope would catch that.
                     if (!isActive) throw CancellationException()
                     failed++
                 }
@@ -188,7 +197,7 @@ internal suspend fun saveAllMedia(urls: List<String>, title: String? = null) {
             val where = if (inFolder == saved && folder != null) folder.name else "your gallery"
             nav.showSnackbar(
                 if (failed == 0) "Saved $saved images to $where"
-                else "Saved $saved of ${urls.size} images to $where; $failed couldn't be downloaded",
+                else "Saved $saved of ${urls.size} images to $where; $failed couldn't be saved",
             )
         } catch (e: CancellationException) {
             finished.value = true
@@ -226,12 +235,15 @@ internal suspend fun saveMedia(url: String, isVideo: Boolean, title: String? = n
 
     val job = app.scope.launch(Dispatchers.IO) {
         try {
-            val inFolder = fetchAndStore(url, isVideo, title, folder) { got, total -> progress.value = got to total }
+            var soundLost = false
+            val inFolder = fetchAndStore(url, isVideo, title, folder, onSoundLost = { soundLost = true }) { got, total -> progress.value = got to total }
             finished.value = true
+            // A Reddit video's sound is a separate file: say so when it couldn't be added.
+            val saved = if (soundLost) "Saved without sound" else "Saved"
             nav.showSnackbar(
-                if (inFolder) "Saved to ${folder!!.name}"
-                else if (folder == null) "Saved to your gallery"
-                else "Couldn't open ${folder.name}, so saved to your gallery. Pick the folder again in Settings.",
+                if (inFolder) "$saved to ${folder!!.name}"
+                else if (folder == null) "$saved to your gallery"
+                else "Couldn't open ${folder.name}, so ${saved.lowercase()} to your gallery. Pick the folder again in Settings.",
             )
         } catch (e: CancellationException) {
             finished.value = true

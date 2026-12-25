@@ -78,7 +78,12 @@ class RedditNotificationListener : NotificationListenerService() {
                 val shown = runCatching { app.inbox.pollInbox(notify = true) }.getOrNull().orEmpty()
                 // Exactly one of them, by text and author: two "Thank you!" replies
                 // can't be told apart, so then Reddit's is copied instead.
-                return shown.count { RedditAppNotifications.sameItem(it.title, it.body, title, text) } == 1
+                if (shown.count { RedditAppNotifications.sameItem(it.title, it.body, title, text) } == 1) return true
+                // A short reply ("Thanks!") has too little text to compare (sameText wants 8 letters,
+                // so not even with itself): the one fresh item by its author is it, else both showed.
+                val who = RedditAppNotifications.author(title)
+                return who != null && !RedditAppNotifications.sameText(text, text) &&
+                    shown.count { RedditAppNotifications.author(it.title).equals(who, ignoreCase = true) } == 1
             }
             if (ilayShowedIt()) {
                 log(NotificationEvent.Outcome.REPLACED)

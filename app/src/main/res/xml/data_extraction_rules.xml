@@ -5,9 +5,15 @@
     <cloud-backup>
         <exclude domain="sharedpref" path="FlutterSecureStorage.xml" />
         <exclude domain="sharedpref" path="FlutterSecureKeyStorage.xml" />
+        <exclude domain="sharedpref" path="ilay_analytics.xml" />
+        <exclude domain="file" path="countly_queue.jsonl" />
+        <exclude domain="root" path="app_webview" />
     </cloud-backup>
     <device-transfer>
         <exclude domain="sharedpref" path="FlutterSecureStorage.xml" />
         <exclude domain="sharedpref" path="FlutterSecureKeyStorage.xml" />
+        <exclude domain="sharedpref" path="ilay_analytics.xml" />
+        <exclude domain="file" path="countly_queue.jsonl" />
+        <exclude domain="root" path="app_webview" />
     </device-transfer>
 </data-extraction-rules>

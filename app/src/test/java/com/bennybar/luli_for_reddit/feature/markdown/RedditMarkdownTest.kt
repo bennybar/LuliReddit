@@ -29,6 +29,19 @@ class RedditMarkdownTest {
     }
 
     @Test
+    fun `spoiler syntax in code and link targets stays as typed`() {
+        assertEquals(MdInline(">!spoiler!<", MdStyle.CODE), runs(RedditMarkdownParser.parseUncached("`>!spoiler!<`")).single())
+        assertEquals(listOf(MdBlock.CodeBlock(">!x!<")), RedditMarkdownParser.parseUncached("```\n>!x!<\n```").blocks)
+        assertEquals("https://a.com/>!x!<", runs(RedditMarkdownParser.parseUncached("[t](https://a.com/>!x!<)")).single().link)
+        // A spoilered bare link opens the link, without the spoiler's end.
+        val link = runs(RedditMarkdownParser.parseUncached(">!https://a.com!< x")).first()
+        assertEquals(MdInline("https://a.com", link = "https://a.com", spoiler = 0), link)
+        // Code holding only the end marker keeps it.
+        val code = runs(RedditMarkdownParser.parseUncached("wrap it in `>!` and `!<`")).filter { it.style == MdStyle.CODE }
+        assertEquals(listOf(">!", "!<"), code.map { it.text })
+    }
+
+    @Test
     fun `a real quote is still a quote`() {
         val doc = RedditMarkdownParser.parseUncached("> quoted\n\nafter")
         assertTrue(doc.blocks.first() is MdBlock.Quote)
@@ -41,6 +54,27 @@ class RedditMarkdownTest {
         val sups = runs(doc).filter { it.has(MdStyle.SUP) }
         assertEquals(listOf("2", "tiny words"), sups.map { it.text })
         assertEquals("x2 and tiny words end", runs(doc).joinToString("") { it.text })
+    }
+
+    @Test
+    fun `superscript with several carets or brackets inside`() {
+        val carets = runs(RedditMarkdownParser.parseUncached("a ^^^tiny b"))
+        assertEquals(listOf(MdInline("a "), MdInline("tiny", MdStyle.SUP), MdInline(" b")), carets)
+        val nested = runs(RedditMarkdownParser.parseUncached("^(a (b) c) end"))
+        assertEquals(listOf(MdInline("a (b) c", MdStyle.SUP), MdInline(" end")), nested)
+        // Nothing to raise: the carets stay as typed.
+        assertEquals("^^^ ^()", runs(RedditMarkdownParser.parseUncached("^^^ ^()")).joinToString("") { it.text })
+        // Brackets that don't pair up: raised up to the first `)`.
+        assertEquals(listOf(MdInline("see (this", MdStyle.SUP)), runs(RedditMarkdownParser.parseUncached("^(see (this)")))
+        // The same line as swift/IlayTests/MarkdownParityFixtures.json holds: both parsers agree on it.
+        assertEquals(
+            listOf(
+                MdInline("x"), MdInline("yz", MdStyle.SUP), MdInline(" and "), MdInline("double", MdStyle.SUP),
+                MdInline(" and ^ alone "), MdInline("unclosed and ^(", MdStyle.SUP),
+                MdInline(" empty and 2"), MdInline("10", MdStyle.SUP),
+            ),
+            runs(RedditMarkdownParser.parseUncached("x^y^z and ^^double and ^ alone ^(unclosed and ^() empty and 2^10")),
+        )
     }
 
     @Test

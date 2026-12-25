@@ -57,7 +57,8 @@ class PostOverrides : UserScoped {
 
     fun bumpComments(p: Post, delta: Int) {
         val e = effective(p)
-        set(p.id, e.copy(numComments = e.numComments + delta))
+        // Never below none: deleting your comment from a count Reddit hadn't caught up on.
+        set(p.id, e.copy(numComments = (e.numComments + delta).coerceAtLeast(0)))
     }
 
     /**

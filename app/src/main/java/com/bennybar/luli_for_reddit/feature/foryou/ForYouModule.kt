@@ -454,23 +454,21 @@ class ForYouEngine internal constructor(private val c: AppContainer, private val
 
     /**
      * Communities you've dipped into or engage with but don't follow
-     * (interest ≥ 0.5), plus ones you asked for more of, minus [skip] (the top
-     * interests, fetched anyway): three per refresh, rotating, as personalised
-     * discovery instead of r/popular alone. It used to stop at interest 2, so
-     * an engaged community outside the top five was never fetched.
+     * (interest ≥ 0.5), minus [skip] (the top interests, fetched anyway): three
+     * per refresh, rotating, as personalised discovery instead of r/popular
+     * alone. It used to stop at interest 2, so an engaged community outside the
+     * top five was never fetched. Before them the ones you asked for more of,
+     * every refresh (the five asked for last): they took turns with the visited
+     * ones, so "More from r/x" came about once a launch.
      */
-    private fun candidateCommunities(subscribed: Set<String>, skip: List<String>): List<String> {
-        val explicitMore = m.explicit.value.subs.filter { it.value > 0 }.keys
-        val visited = m.interest.value.entries
-            .filter { it.value >= 0.5 }
-            .sortedByDescending { it.value }
-            .map { it.key }
-        val all = LinkedHashSet<String>().apply { addAll(explicitMore); addAll(visited) }
-            .filter { it !in subscribed && it !in skip }
-        if (all.isEmpty()) return emptyList()
-        val start = (communityTurn++ * 3) % all.size
-        return (0 until minOf(3, all.size)).map { all[(start + it) % all.size] }
-    }
+    private fun candidateCommunities(subscribed: Set<String>, skip: List<String>): List<String> =
+        pickCandidateCommunities(
+            asked = m.explicit.value.subs.filter { it.value > 0 }.keys.toList(),
+            visited = m.interest.value.entries.filter { it.value >= 0.5 }.sortedByDescending { it.value }.map { it.key },
+            subscribed = subscribed,
+            skip = skip,
+            turn = communityTurn++,
+        )
 
     /**
      * Cold start: the first time For You runs for an account, seed its model
@@ -655,7 +653,11 @@ class ForYouEngine internal constructor(private val c: AppContainer, private val
         val topInterest = (engagedOther.take(3) + engagedSubd.take(2) + engagedOther.drop(3) + engagedSubd.drop(2)).take(5)
         val communities = if (firstPage) candidateCommunities(known?.second ?: emptySet(), topInterest) else emptyList()
         val subsF = if (known == null && firstPage && user.isNotEmpty()) {
-            async { orNull { repo.getSubscribedSubreddits() } }
+            // On the app scope, as a source's request is: the page waits only so long for
+            // it, and an answer that lands later is still saved for the next page and build
+            // (as a child of this page it held the page until it finished, whatever the
+            // limit, and its late answer was thrown away).
+            c.scope.async { orNull { repo.getSubscribedSubreddits() }?.also { saveSubsSnapshot(user, it) } }
         } else {
             if (known != null && firstPage && user.isNotEmpty()) {
                 c.scope.launch(Dispatchers.IO) { orNull { repo.getSubscribedSubreddits() }?.let { saveSubsSnapshot(user, it) } }
@@ -685,9 +687,7 @@ class ForYouEngine internal constructor(private val c: AppContainer, private val
         val (favourites, subscribed) = known ?: run {
             // At most as long as the other secondary sources (it had no limit), and an answer
             // of none is saved too: an account without subscriptions waited on every first page.
-            val answer = subsF?.let { withTimeoutOrNull(2_500L) { it.await() } }
-            if (answer != null) saveSubsSnapshot(user, answer)
-            val mySubs = answer ?: emptyList()
+            val mySubs = subsF?.let { withTimeoutOrNull(2_500L) { it.await() } } ?: emptyList()
             mySubs.filter { it.userHasFavorited }.mapTo(LinkedHashSet()) { it.name.lowercase() } to
                 mySubs.mapTo(HashSet()) { it.name.lowercase() }
         }
@@ -741,7 +741,9 @@ class ForYouEngine internal constructor(private val c: AppContainer, private val
             val left = homeDeadline - android.os.SystemClock.elapsedRealtime()
             if (b.isCompleted || left > 0) withTimeoutOrNull(left.coerceAtLeast(1L)) { b.await() } else null
         }
-        val homeLoading = homeBatch != null && !homeBatch.isCompleted
+        // No result is "still loading", not whether the batch has finished: one finishing
+        // just after the wait gave up counted as a failed read, and its posts were lost.
+        val homeLoading = homeBatch != null && homeResult == null
         if (homeLoading) m.redditHome.blendKeep(homeBatch!!)
         val home = (homeResult as? RedditHomeEngine.BlendResult.Posts)?.posts
         home?.forEachIndexed { i, p ->
@@ -775,7 +777,11 @@ class ForYouEngine internal constructor(private val c: AppContainer, private val
         // Every source failed (offline, rate-limited…): say so, rather than
         // showing an empty feed that just ends. Not when one answered (with
         // nothing new): that used to fail the build and retry it whole.
-        if (pool.isEmpty() && !answered) firstError?.let { throw it }
+        if (pool.isEmpty() && !answered) {
+            firstError?.let { throw it }
+            // Timeouts alone are a failure too: it was an empty feed that just ended.
+            if (failed) throw Exception("Reddit took too long to answer")
+        }
         // Cold start: rank with what the seed learned (it ran alongside the
         // sources), waiting only so long for it.
         var ranked = inputs.withSubscriptions(favourites, subscribed)
@@ -844,6 +850,24 @@ class ForYouEngine internal constructor(private val c: AppContainer, private val
             sourceFailed = failed,
         )
     }
+}
+
+/**
+ * [candidateCommunities]' choice: of [asked] (oldest first) the last five, then three of
+ * [visited] (most interest first) starting at [turn] * 3, wrapping around.
+ */
+internal fun pickCandidateCommunities(
+    asked: List<String>,
+    visited: List<String>,
+    subscribed: Set<String>,
+    skip: List<String>,
+    turn: Int,
+): List<String> {
+    val more = asked.filter { it !in subscribed && it !in skip }.takeLast(5)
+    val rest = visited.filter { it !in subscribed && it !in skip && it !in more }
+    if (rest.isEmpty()) return more
+    val start = (turn * 3) % rest.size
+    return more + (0 until minOf(3, rest.size)).map { rest[(start + it) % rest.size] }
 }
 
 /** Runs [block], returning null on failure (cancellation still propagates). */

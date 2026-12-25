@@ -110,6 +110,32 @@ class HistoryStoreTest {
         assertTrue(HistoryStore.READ_CAP >= 20_000)
     }
 
+    // The id list is stored newest first: a post read again moves to the front, and
+    // past the cap the oldest goes.
+    @Test fun aMarkMovesAPostToNewestAndTrimsTheOldest() {
+        val p = prefs()
+        val cap = HistoryStore.READ_CAP
+        p.setString("readIds_bob", (cap - 1 downTo 0).joinToString(",") { "p$it:$it" })
+        val h = HistoryStore(p)
+        h.onUserChanged("bob")
+        h.markViewed(post("p5"))
+        var ids = p.getString("readIds_bob")!!.split(',').map { it.substringBefore(':') }
+        assertEquals(cap, ids.size)
+        assertEquals(listOf("p5", "p${cap - 1}", "p${cap - 2}"), ids.take(3))
+        assertEquals("p0", ids.last())
+        h.markViewed(post("new"))
+        ids = p.getString("readIds_bob")!!.split(',').map { it.substringBefore(':') }
+        assertEquals(cap, ids.size)
+        assertEquals(listOf("new", "p5"), ids.take(2))
+        assertEquals("p1", ids.last())
+        assertTrue(h.contains("new"))
+        val again = HistoryStore(p)
+        again.onUserChanged("bob")
+        assertFalse(again.contains("p0"))
+        assertTrue(again.contains("p1"))
+        assertEquals(cap, again.ids.value.size)
+    }
+
     // #154: Undo puts a removed entry back where it was, read again.
     @Test fun restorePutsAnEntryBackInPlace() {
         val h = HistoryStore(prefs())

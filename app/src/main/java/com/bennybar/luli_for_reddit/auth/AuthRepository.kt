@@ -57,7 +57,12 @@ class AuthRepository(private val store: SecureStore) {
             .header("User-Agent", RedditConstants.WEB_USER_AGENT)
             .build()
         val body = try {
-            http.await(req).use { res -> withContext(Dispatchers.IO) { res.body.string() } }
+            http.await(req).use { res ->
+                // Too many requests or a server error says nothing about the sign-in: the
+                // sign-in screen keeps the session rather than starting over.
+                if (res.code == 429 || res.code >= 500) throw IOException("HTTP ${res.code}")
+                withContext(Dispatchers.IO) { res.body.string() }
+            }
         } catch (e: IOException) {
             throw AuthException("Could not reach Reddit: ${e.message}")
         }

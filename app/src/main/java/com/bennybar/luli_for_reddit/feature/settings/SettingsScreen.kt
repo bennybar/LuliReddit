@@ -322,7 +322,7 @@ private val SETTINGS_CATEGORIES = listOf(
     ),
     listOf(
         Triple("Data & storage", "Recently visited, cache, backup", Icons.Outlined.Storage),
-        Triple("Account", "Login, Reddit and Giphy keys, API usage", Icons.Outlined.ManageAccounts),
+        Triple("Account", "Login, Giphy key, API usage, sign out", Icons.Outlined.ManageAccounts),
     ),
     listOf(Triple("About", "Version, updates, licenses", Icons.Outlined.Info)),
 )
@@ -646,7 +646,7 @@ fun SettingsList(
                 })
             }
             switch(
-                "Daily notification", "Builds your digest at the time below and tells you it's ready",
+                "Daily notification", "Builds your digest around the time below and tells you it's ready",
                 Icons.Outlined.Notifications, s.digestNotify,
             ) { on -> scope.launch { setDigestNotify(on) } }
             if (s.digestNotify) {
@@ -688,24 +688,29 @@ fun SettingsList(
                 },
             )
         }
+        // Nothing is marked read without history, so these would hide nothing new: one that's
+        // on can still be turned off.
+        val needsHistory = "Needs history tracking turned on"
         switch(
-            "Hide read posts", "Skip posts you've already read when your front page, For You and custom feeds load or refresh",
-            Icons.Outlined.VisibilityOff, s.hideReadPosts, ctrl::setHideReadPosts,
+            "Hide read posts",
+            if (s.trackHistory) "Skip posts you've already read when your front page, For You and custom feeds load or refresh" else needsHistory,
+            Icons.Outlined.VisibilityOff, s.hideReadPosts, if (s.trackHistory || s.hideReadPosts) ctrl::setHideReadPosts else null,
         )
         if (s.hideReadPosts) {
             switch(
-                "Also in subreddits", "Hide read posts when browsing a single subreddit too",
-                Icons.Outlined.VisibilityOff, s.hideReadInSubreddits, ctrl::setHideReadInSubreddits,
+                "Also in subreddits", if (s.trackHistory) "Hide read posts when browsing a single subreddit too" else needsHistory,
+                Icons.Outlined.VisibilityOff, s.hideReadInSubreddits, if (s.trackHistory || s.hideReadInSubreddits) ctrl::setHideReadInSubreddits else null,
             )
         }
         switch(
             "Mark read as you scroll",
-            if (s.trackHistory) "A post you scroll past counts as read" else "Needs history tracking turned on",
+            if (s.trackHistory) "A post you scroll past counts as read" else needsHistory,
             Icons.Rounded.DoneAll, s.markReadOnScroll, if (s.trackHistory) ctrl::setMarkReadOnScroll else null,
         )
         switch(
-            "Hide opened posts in \"For You\"", "Posts you've opened or marked read leave For You when it next loads. Off: they stay",
-            Icons.Outlined.MarkEmailRead, s.autoHideReadForYou, ctrl::setAutoHideReadForYou,
+            "Hide opened posts in \"For You\"",
+            if (s.trackHistory) "Posts you've opened or marked read leave For You when it next loads. Off: they stay" else needsHistory,
+            Icons.Outlined.MarkEmailRead, s.autoHideReadForYou, if (s.trackHistory || s.autoHideReadForYou) ctrl::setAutoHideReadForYou else null,
         )
         divider("read-filters")
         tile("Content filters", "Hide posts by keyword, domain, flair or subreddit", Icons.Outlined.FilterAlt) {
@@ -841,7 +846,7 @@ fun SettingsList(
         // One weight for post titles on cards and the post page (#378), or each style's own.
         add(Entry("t:Post titles", "Post titles title weight bold regular font weight post page header") {
             InlineChoice(
-                "Post titles", Icons.Rounded.FormatBold,
+                "Post title weight", Icons.Rounded.FormatBold,
                 listOf(Choice(0, "Style's own"), Choice(1, "Bold"), Choice(2, "Regular")), s.postTitleWeight,
                 subtitle = when (s.postTitleWeight) {
                     1 -> "Bold on cards and the post page alike"
@@ -852,7 +857,8 @@ fun SettingsList(
             )
         })
         tile("Font size", "${(s.textScale * 100).roundToInt()}% of normal", Icons.Rounded.FormatSize)
-        add(Entry("fontSlider", null) {
+        // Found with its tile: a search for "font size" shows the slider too.
+        add(Entry("fontSlider", "Font size ${(s.textScale * 100).roundToInt()}% of normal") {
             val sliderInteraction = remember { MutableInteractionSource() }
             val sliderState = remember { SliderState(s.textScale.toFloat(), 11, 0.8f..1.4f) }
             LaunchedEffect(s.textScale) { sliderState.value = s.textScale.toFloat() }
@@ -1148,18 +1154,25 @@ fun SettingsList(
             "Web links open in an in-app browser tab instead of your browser app",
             Icons.Rounded.OpenInBrowser, s.inAppBrowser, ctrl::setInAppBrowser,
         )
+        // Android's "Open by default" page for Ilay: where its links are turned on.
         tile(
             "Open reddit links in Ilay",
-            "Already supported via the Android \"open with\" chooser. To make Ilay the verified default, " +
-                "enable it under system app settings › Open by default.",
+            "Reddit links can open in Ilay from Android's \"Open with\" chooser. Tap to make Ilay their default: " +
+                "turn on its links under Open by default.",
             Icons.Rounded.Link,
-        )
+        ) {
+            runCatching {
+                context.startActivity(
+                    Intent(android.provider.Settings.ACTION_APP_OPEN_BY_DEFAULT_SETTINGS, Uri.fromParts("package", context.packageName, null)),
+                )
+            }.onFailure { nav.showSnackbar("Couldn't open Android's settings: ${it.message}") }
+        }
         divider("posts-threads")
         // The floating buttons in a thread.
         tile("Floating button in threads", s.threadFab.label, Icons.Outlined.ModeComment, onClick = launch {
             pickOption(ThreadFab.entries.map { PickOption(it, it.label) }, s.threadFab)?.let(ctrl::setThreadFab)
         })
-        tile("Jump button position in threads", s.threadFabPosition.label, Icons.Rounded.KeyboardArrowDown, onClick = launch {
+        tile("Thread buttons position", s.threadFabPosition.label, Icons.Rounded.KeyboardArrowDown, onClick = launch {
             pickOption(ThreadFabPosition.entries.map { PickOption(it, it.label) }, s.threadFabPosition)?.let(ctrl::setThreadFabPosition)
         })
         switch(
@@ -1178,12 +1191,12 @@ fun SettingsList(
             Icons.Rounded.History, s.resumeThreads, ctrl::setResumeThreads,
         )
         switch(
-            "Jump to OP's comments button",
+            "OP's comments button",
             "Show a button in threads to jump between comments by the original poster",
             Icons.Rounded.RecordVoiceOver, s.threadJumpOp, ctrl::setThreadJumpOp,
         )
         switch(
-            "Jump to your comments button",
+            "Your comments button",
             "Show a button in threads to jump between your own comments",
             Icons.Rounded.Person, s.threadJumpMine, ctrl::setThreadJumpMine,
         )
@@ -1253,7 +1266,7 @@ fun SettingsList(
         section("Notifications")
         switch(
             "Inbox notifications",
-            "Check for replies & messages in the background and notify you. No Firebase — polling only.",
+            "Check for replies & messages in the background and notify you. Ilay checks Reddit itself, on a schedule.",
             Icons.Outlined.NotificationsActive, s.notifyInbox,
         ) { v -> scope.launch { toggleInboxNotifications(v) } }
         // How often (#188): less often saves battery and Reddit requests.
@@ -1496,7 +1509,12 @@ fun SettingsList(
 
         // ---------------------------------------------------------------- Data & storage
         section("Data & storage")
-        if (s.trackHistory) {
+        switch(
+            "Recently visited", "List the subreddits you opened last on Explore and in the side bar",
+            Icons.Rounded.History, s.showRecentlyVisited, ctrl::setShowRecentlyVisited,
+        )
+        // Its two options, only while it's on.
+        if (s.showRecentlyVisited && s.trackHistory) {
             // Like Sync for Reddit's: the subreddits you open most stay on top (#92).
             tile(
                 "Recently visited order", if (s.recentSubsByVisits) "Most visited first" else "Most recent first", Icons.Rounded.History,
@@ -1515,10 +1533,6 @@ fun SettingsList(
                 },
             )
         }
-        switch(
-            "Recently visited", "List the subreddits you opened last on Explore and in the side bar",
-            Icons.Rounded.History, s.showRecentlyVisited, ctrl::setShowRecentlyVisited,
-        )
         switch("Offline cache", "Show the last loaded content when offline", Icons.Rounded.CloudOff, s.offlineCache, ctrl::setOfflineCache)
         switch(
             "Cache subscriptions", "Keep your subreddit list in memory to speed up \"For You\"",
@@ -1595,20 +1609,23 @@ fun SettingsList(
                 secureVersion++
             },
         )
-        switch(
-            "Show API usage instead of search",
-            "Replace the search bar on the Posts screen with your live Reddit API rate-limit usage",
-            Icons.Rounded.Speed, s.showApiUsage, ctrl::setShowApiUsage,
-        )
+        // Only the Full bar has a search bar to replace.
+        if (s.topBarMode == TopBarMode.FULL) {
+            switch(
+                "Show API usage instead of search",
+                "Replace the search bar on the Posts screen with your live Reddit API rate-limit usage",
+                Icons.Rounded.Speed, s.showApiUsage, ctrl::setShowApiUsage,
+            )
+        }
         add(Entry("rateLimit", "API usage") { RateLimitTile() })
         tile(
-            "Clear all data", "Wipes credentials, tokens and login", Icons.Rounded.DeleteForever,
+            "Sign out and delete keys", "Signs you out of every account and deletes your saved keys. History and settings stay", Icons.Rounded.DeleteForever,
             titleColor = cs.error, iconTint = cs.error,
             onClick = launch {
                 if (confirmDialog(
-                        "Clear all data?",
-                        "This wipes your API credentials, tokens and session from this device. You will need to set everything up again.",
-                        "Clear",
+                        "Sign out and delete keys?",
+                        "This signs you out of every account on this device and deletes your saved keys (AI, Giphy, Azure, DeepL, a Reddit client ID). Your history and settings stay. You'll need to sign in and add the keys again.",
+                        "Sign out",
                     )
                 ) {
                     app.secureStore.clearAll()

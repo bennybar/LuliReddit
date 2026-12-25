@@ -587,6 +587,20 @@ class SubStatsStore(
     fun impression(sub: String) = add(sub, 1.0, 0.0)
     fun engaged(sub: String) = add(sub, 0.0, 1.0)
 
+    /**
+     * Forgets one community's open rate (Manage For You's Reset: it cleared the interest
+     * alone, and this penalty stayed). Works regardless of the track-history setting.
+     */
+    @Synchronized
+    fun reset(sub: String) {
+        val k = sub.lowercase()
+        if (k !in value) return
+        _state.value = value - k
+        if (ts == null) ts = System.currentTimeMillis()
+        saveScheduled = true
+        flush()
+    }
+
     @Synchronized
     fun clear() {
         saveScheduled = false
@@ -599,6 +613,17 @@ class SubStatsStore(
         private const val DECAY_PER_DAY = 0.95
         private const val CAP = 400
     }
+}
+
+/**
+ * Each community's open-rate lift, as `rankForYou` counts it into its affinity: your rate
+ * there against your rate everywhere (−1.5 … 1.5; none under three posts seen). For Manage
+ * For You, which showed nothing of it.
+ */
+fun subLifts(stats: Map<String, Pair<Double, Double>>): Map<String, Double> {
+    val globalCtr = (stats.values.sumOf { it.second } + 1) / (stats.values.sumOf { it.first } + 6)
+    return stats.filter { it.value.first >= 3 }
+        .mapValues { (_, st) -> ln((st.second + 1) / (st.first + 6) / globalCtr).coerceIn(-1.5, 1.5) }
 }
 
 /**

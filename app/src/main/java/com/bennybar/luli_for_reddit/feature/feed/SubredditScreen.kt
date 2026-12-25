@@ -160,6 +160,9 @@ import com.bennybar.luli_for_reddit.nav.LocalNavigator
 import com.bennybar.luli_for_reddit.nav.Route
 import androidx.compose.material.icons.outlined.Settings
 import com.bennybar.luli_for_reddit.ui.Overlays
+import com.bennybar.luli_for_reddit.ui.friendlyError
+import com.bennybar.luli_for_reddit.core.net.RedditApiException
+import com.bennybar.luli_for_reddit.feature.home.SubscriptionsViewModel
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -174,6 +177,10 @@ class SubredditAboutViewModel(private val name: String) : ViewModel() {
     val subOverride = MutableStateFlow<Boolean?>(null)
 
     init {
+        load()
+    }
+
+    private fun load() {
         viewModelScope.launch {
             try {
                 val fresh = app.repository.getSubredditAbout(name).also {
@@ -186,8 +193,22 @@ class SubredditAboutViewModel(private val name: String) : ViewModel() {
             } catch (e: Exception) {
                 // Keep the header from earlier this session rather than drop it.
                 if (_about.value !is Async.Data) _about.value = Async.Error(e)
+                // A quarantined or gated community refuses its about but can still be
+                // joined (or left): whether you're in it comes from your subscriptions.
+                val reason = (e as? RedditApiException)?.reason
+                if (app.session.session?.anonymous == false && (reason == "quarantined" || reason == "gated")) {
+                    runCatching { app.repository.getSubscribedSubreddits() }.getOrNull()?.let { subs ->
+                        subOverride.value = subs.any { it.name.equals(name, ignoreCase = true) }
+                    }
+                }
             }
         }
+    }
+
+    /** A failed about (or a dropped connection): load it again. */
+    fun retry() {
+        _about.value = Async.Loading
+        load()
     }
 
     companion object {
@@ -200,12 +221,14 @@ class SubredditAboutViewModel(private val name: String) : ViewModel() {
     }
 
     /** [done]: called once Reddit took it (the "Joined r/x" pill, #277), never on a failure. */
-    fun toggleSub(s: Subreddit, currentlySubscribed: Boolean, done: ((Boolean) -> Unit)? = null) {
+    fun toggleSub(name: String, currentlySubscribed: Boolean, done: ((Boolean) -> Unit)? = null) {
         val next = !currentlySubscribed
         subOverride.value = next
         app.scope.launch {
             try {
-                app.repository.setSubscribed(s.name, next)
+                app.repository.setSubscribed(name, next)
+                // Explore, the side bar and Home's favorites show the new list.
+                SubscriptionsViewModel.changed.value++
                 done?.invoke(next)
             } catch (e: Exception) {
                 subOverride.value = currentlySubscribed
@@ -298,7 +321,7 @@ fun SubredditScreen(name: String) {
                 header = {
                     when (val a = about) {
                         Async.Loading -> LinearProgressIndicator(Modifier.fillMaxWidth().height(4.dp))
-                        is Async.Error -> {}
+                        is Async.Error -> SubredditError(name, a.error, vm)
                         is Async.Data -> if (bannerHeader) SubredditAbout(a.value) else SubredditHeader(a.value, vm)
                     }
                 },
@@ -403,7 +426,7 @@ private fun BannerTitleBar(
             val press = rememberPressShape(JOIN / 2)
             FilledTonalIconToggleButton(
                 checked = subscribed,
-                onCheckedChange = { vm.toggleSub(about, subscribed, onJoined) },
+                onCheckedChange = { vm.toggleSub(about.name, subscribed, onJoined) },
                 modifier = Modifier.size(JOIN).semantics { contentDescription = if (subscribed) "Leave $label" else "Join $label" },
                 enabled = enabled,
                 shape = press.shape,
@@ -784,6 +807,30 @@ private object AboutLong {
     val known = HashMap<String, Boolean>()
 }
 
+/**
+ * Private (403), banned (404) or quarantined (403): Reddit's reason, so the header says
+ * why instead of vanishing. Join where you still can; Retry otherwise.
+ */
+@Composable
+private fun SubredditError(name: String, error: Throwable, vm: SubredditAboutViewModel) {
+    val cs = MaterialTheme.colorScheme
+    val subscribed by vm.subOverride.collectAsStateWithLifecycle()
+    Row(Modifier.fillMaxWidth().padding(start = 16.dp, top = 8.dp, end = 16.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        LetterAvatar(name, 52.dp, cs.secondaryContainer, cs.onSecondaryContainer)
+        Spacer(Modifier.width(14.dp))
+        Column(Modifier.weight(1f)) {
+            Text(subredditName("r/$name"), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.ExtraBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(friendlyError(error), color = cs.onSurfaceVariant)
+        }
+        val on = subscribed
+        if (on != null) {
+            FilledTonalToggleButton(checked = on, onCheckedChange = { vm.toggleSub(name, on) }) { Text(if (on) "Joined" else "Join") }
+        } else if ((error as? RedditApiException)?.reason == null) {
+            TextButton(onClick = vm::retry) { Text("Retry") }
+        }
+    }
+}
+
 @Composable
 private fun SubredditHeader(s: Subreddit, vm: SubredditAboutViewModel) {
     val cs = MaterialTheme.colorScheme
@@ -821,7 +868,7 @@ private fun SubredditHeader(s: Subreddit, vm: SubredditAboutViewModel) {
                         Text("${compactNumber(s.subscribers)} members", color = cs.onSurfaceVariant)
                     }
                     // One toggle: its shape and fill change with the state, and it reads as on/off.
-                    FilledTonalToggleButton(checked = subscribed, onCheckedChange = { vm.toggleSub(s, subscribed) }) {
+                    FilledTonalToggleButton(checked = subscribed, onCheckedChange = { vm.toggleSub(s.name, subscribed) }) {
                         Text(if (subscribed) "Joined" else "Join")
                     }
                 }

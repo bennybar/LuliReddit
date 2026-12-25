@@ -370,13 +370,17 @@ fun PostListView(
         val top = listState.layoutInfo.visibleItemsInfo.firstOrNull {
             (it.contentType as? String)?.startsWith("post_") == true && it.offset + it.size > 0
         }?.key as? String
-        val before = controller.hideRead()
+        val shown = (controller.ui.value as? FeedUi.Data)?.state
+        // The ones that are showing: a read post a filter already hid isn't one the button hides.
+        // Counted first: with none, nothing is taken out (they went with no Undo).
+        val rules = HideRules.now(feedKey, shown?.readAtLoad ?: emptySet())
+        val hidden = shown?.posts?.distinctBy { it.id }?.count { it.id in app.history.ids.value && rules.why(it) == null } ?: 0
+        val before = if (hidden == 0) null else controller.hideRead()
         if (before == null) {
             nav.showSnackbar("No read posts here")
             return@LaunchedEffect
         }
         controller.afterHideRead = firstLeftFrom(before, app.history.ids.value, top)
-        val hidden = before.count { it.id in app.history.ids.value }
         nav.showSnackbar("Hid $hidden read post${if (hidden == 1) "" else "s"}", actionLabel = "Undo") { controller.unhideRead(before) }
     }
 
@@ -489,6 +493,9 @@ fun PostListView(
                 }
                 is FeedUi.Error -> LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(top = topPadding)) {
                     if (header != null) item(key = "header", contentType = "header") { Box(Modifier.stayOnPull()) { header() } }
+                    // The chips stay, so another sort or feed can be picked from here (with the
+                    // other lists' side padding).
+                    item(key = "sortbar", contentType = "sortbar") { Box(Modifier.padding(horizontal = 7.dp)) { chips() } }
                     item(key = "error") {
                         // A quarantined or gated subreddit: opt in right here.
                         val reason = (u.error as? RedditApiException)?.reason
@@ -594,7 +601,8 @@ private fun FeedList(
     val mainFeed = feedKey.isEmpty() || feedKey == app.settings.value.postsTabKey
     val frontpage = feedKey.isEmpty() || (postsTab && mainFeed)
     val posts = rememberShownPosts(feedKey, state.posts, state.readAtLoad)
-    val hidden = state.posts.size - posts.size
+    // Posts a rule left out, each once: a post repeated at a page boundary isn't hidden.
+    val hidden = remember(state.posts, posts) { state.posts.mapTo(HashSet()) { it.id }.size - posts.size }
 
     // The first cards after the deck are dealt in once each, and only just after the list
     // lands: a card shown later (scrolled to, or rebuilt by Home's upgrade with another

@@ -139,6 +139,7 @@ import com.bennybar.luli_for_reddit.nav.MediaViewer
 import com.bennybar.luli_for_reddit.ui.Loading
 import com.bennybar.luli_for_reddit.ui.theme.rememberColorScheme
 import com.bennybar.luli_for_reddit.ui.Overlays
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.launch
 
@@ -278,7 +279,7 @@ fun openMediaBrowser(nav: AppNavigator, feedKey: String, listState: LazyListStat
  * whole browser, as the feed's [com.bennybar.luli_for_reddit.feature.media.InlineVideoPool].
  */
 @OptIn(UnstableApi::class)
-private class BrowserVideo(context: Context, muted: Boolean) {
+private class BrowserVideo(context: Context, muted: Boolean, private val scope: CoroutineScope) {
     // Muted, it doesn't take audio focus, so the user's music keeps playing.
     val player = buildPlayer(context, audioFocus = !muted).apply {
         repeatMode = Player.REPEAT_MODE_ONE
@@ -299,6 +300,11 @@ private class BrowserVideo(context: Context, muted: Boolean) {
         private set
     private var primaryUrl: String? = null // the address the clip started at
     private var playingUrl: String? = null // that one, or the fallback playing now
+    /** A GIF's mp4, which has no sound: no audio focus, and no mute button (#323). */
+    var silent by mutableStateOf(false)
+        private set
+    private var redgifsPage: String? = null // the clip's RedGifs link, when it is one
+    private var reresolved = false // its address was asked for again after it failed: once
     /** Playback speed (#260): each clip starts at 1×. */
     var speed by mutableFloatStateOf(1f)
         private set
@@ -324,6 +330,27 @@ private class BrowserVideo(context: Context, muted: Boolean) {
                     playingUrl = next
                     player.setMediaItem(mediaItemFor(next), player.currentPosition.coerceAtLeast(0L))
                     player.prepare()
+                    return
+                }
+                val page = redgifsPage
+                if (page != null && !reresolved) {
+                    // RedGifs' addresses stop working after a while, or on another network:
+                    // ask for them again, once, before giving up.
+                    reresolved = true
+                    Redgifs.forget(page)
+                    val id = owner
+                    scope.launch {
+                        val fresh = Redgifs.resolve(page)
+                        if (owner != id) return@launch
+                        if (fresh == null) {
+                            failed = true
+                            return@launch
+                        }
+                        primaryUrl = fresh
+                        playingUrl = fresh
+                        player.setMediaItem(mediaItemFor(fresh), player.currentPosition.coerceAtLeast(0L))
+                        player.prepare()
+                    }
                     return
                 }
                 failed = true
@@ -363,7 +390,7 @@ private class BrowserVideo(context: Context, muted: Boolean) {
     fun toggleMute() {
         muted = !muted
         player.volume = if (muted) 0f else 1f
-        player.setAudioAttributes(player.audioAttributes, !muted)
+        player.setAudioAttributes(player.audioAttributes, !muted && !silent)
     }
 
     /** Plays [p]'s clip until cancelled (its page is no longer the settled one), then frees the decoder. */
@@ -379,6 +406,11 @@ private class BrowserVideo(context: Context, muted: Boolean) {
         owner = p.id
         primaryUrl = url
         playingUrl = url
+        redgifsPage = p.url.takeIf { Redgifs.id(it) != null }
+        reresolved = false
+        // A GIF's mp4 plays alongside the user's music; a clip with sound takes audio focus.
+        silent = redgifsPage == null && p.type == PostType.GIF
+        player.setAudioAttributes(player.audioAttributes, !muted && !silent)
         firstFrame = false
         failed = false
         ended = false
@@ -440,7 +472,7 @@ internal fun FeedMediaBrowser(route: MediaViewer.Feed) {
     val decodeWidth = feedDecodeWidth()
     val decodeSize = remember(decodeWidth) { coil3.size.Size(Dimension(decodeWidth), Dimension.Undefined) }
 
-    val video = remember { BrowserVideo(context, muted = app.settings.value.viewerMuted) }
+    val video = remember { BrowserVideo(context, muted = app.settings.value.viewerMuted, scope) }
     DisposableEffect(video) { onDispose { video.player.release() } }
     // The screen stays on while a clip plays (#211): watching isn't touching.
     val view = LocalView.current
@@ -808,7 +840,7 @@ private fun BrowserSeekBar(video: BrowserVideo, rotation: VideoRotation) {
             Spacer(Modifier.weight(1f))
         }
         SpeedButton(video.speed, onPick = video::changeSpeed)
-        IconButton(onClick = video::toggleMute, shapes = IconButtonDefaults.shapes(), colors = iconColors) {
+        if (!video.silent) IconButton(onClick = video::toggleMute, shapes = IconButtonDefaults.shapes(), colors = iconColors) {
             Icon(
                 if (video.muted) Icons.AutoMirrored.Rounded.VolumeOff else Icons.AutoMirrored.Rounded.VolumeUp,
                 if (video.muted) "Unmute" else "Mute",

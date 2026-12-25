@@ -101,6 +101,7 @@ class CountlyTest {
         assertEquals("/svc/shreddit/feeds/home-feed", t("https://www.reddit.com/svc/shreddit/feeds/home-feed?after=xyz"))
         assertEquals("/api/{id}", t("https://oauth.reddit.com/api/t1_abc99"))
         assertEquals("/", t("https://oauth.reddit.com/"))
+        assertEquals("/api/v1/{sub}/post_requirements.json", t("https://oauth.reddit.com/api/v1/AskReddit/post_requirements.json"))
     }
 
     @Test

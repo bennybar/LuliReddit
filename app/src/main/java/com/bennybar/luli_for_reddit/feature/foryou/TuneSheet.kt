@@ -98,7 +98,7 @@ fun showTuneSheet(post: Post) {
                 item("Less from r/$sub", Icons.Outlined.ThumbDown, selected = subPref < 0) {
                     close {
                         learner.subPreference(post, if (subPref < 0) 0 else -1)
-                        toast(if (subPref < 0) "Cleared" else "We'll show less from r/$sub")
+                        toast(if (subPref < 0) "Cleared" else "Less from r/$sub · from the next refresh")
                     }
                 }
             }
@@ -141,7 +141,8 @@ fun showTuneSheet(post: Post) {
                 ) {
                     close {
                         m.muted.toggle(sub)
-                        toast(if (muted) "r/$sub unmuted" else "r/$sub muted from For You")
+                        // The list on screen keeps its posts: say when it takes effect.
+                        toast(if (muted) "r/$sub unmuted" else "r/$sub muted · gone from the next refresh")
                     }
                 }
             }

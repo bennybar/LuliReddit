@@ -53,6 +53,10 @@ import com.bennybar.luli_for_reddit.model.Multireddit
 import com.bennybar.luli_for_reddit.nav.LocalNavigator
 import com.bennybar.luli_for_reddit.ui.Overlays
 import com.bennybar.luli_for_reddit.ui.friendlyError
+import com.bennybar.luli_for_reddit.ui.ErrorView
+import androidx.navigation.NavDestination.Companion.hasRoute
+import androidx.navigation.toRoute
+import com.bennybar.luli_for_reddit.nav.Route
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -125,7 +129,10 @@ fun ManageMultiredditScreen(username: String, name: String) {
                                 try {
                                     repo.deleteMultireddit(multi.path)
                                     app.feed.loadMultireddits(force = true)
+                                    // Opened from the feed's own page: past that too, not back to a feed that's gone.
+                                    val feed = nav.controller.previousBackStackEntry?.takeIf { it.destination.hasRoute<Route.Multireddit>() }?.toRoute<Route.Multireddit>()
                                     nav.pop()
+                                    if (feed?.name == name) nav.pop()
                                 } catch (e: Exception) {
                                     nav.showActionError("delete the feed", e)
                                 }
@@ -140,9 +147,7 @@ fun ManageMultiredditScreen(username: String, name: String) {
         Box(Modifier.fillMaxSize().padding(top = padding.calculateTopPadding())) {
             when (val a = async) {
                 Async.Loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Loading() }
-                is Async.Error -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    Text("Could not load feed: ${friendlyError(a.error)}")
-                }
+                is Async.Error -> ErrorView("Could not load feed: ${friendlyError(a.error)}", onRetry = vm::reload)
                 is Async.Data -> {
                     val multi = a.value
                     if (multi == null) {

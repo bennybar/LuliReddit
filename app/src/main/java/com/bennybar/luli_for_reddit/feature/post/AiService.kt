@@ -6,7 +6,6 @@ import com.bennybar.luli_for_reddit.core.Translate
 import com.bennybar.luli_for_reddit.core.get
 import com.bennybar.luli_for_reddit.core.net.Http
 import com.bennybar.luli_for_reddit.core.net.await
-import com.bennybar.luli_for_reddit.core.obj
 import com.bennybar.luli_for_reddit.core.str
 import com.bennybar.luli_for_reddit.model.Comment
 import com.bennybar.luli_for_reddit.model.Post
@@ -108,11 +107,18 @@ object AiService {
      * fallback for languages the phone can't translate (Translate.kt). Sent
      * as JSON arrays, in batches so a long thread fits a reply.
      */
-    suspend fun translate(baseUrl: String, apiKey: String, model: String, texts: List<String>, language: String): List<String> {
+    suspend fun translate(
+        baseUrl: String,
+        apiKey: String,
+        model: String,
+        texts: List<String>,
+        language: String,
+        onBatch: suspend (batch: List<String>, translated: List<String>) -> Unit = { _, _ -> },
+    ): List<String> {
         val system = "Translate each string in the JSON array the user sends into $language. Keep Markdown, " +
             "links, line breaks, u/ and r/ names as they are. Reply with only a JSON array of the " +
             "translations: the same number of strings, in the same order."
-        return translateBatches(texts) { batch ->
+        return translateBatches(texts, onBatch) { batch ->
             chat(baseUrl, apiKey, model, listOf("system" to system, "user" to JsonArray(batch.map(::JsonPrimitive)).toString()), "translate")
         }
     }
@@ -122,8 +128,14 @@ object AiService {
      * whose reply doesn't hold its translations (a small model loses count on a
      * long thread, #308) goes again in halves; a single text that still doesn't
      * keeps its original, so one odd comment doesn't fail the whole thread.
+     * [onBatch]: each batch as it's done (the caller keeps it, so a later one
+     * failing doesn't lose it).
      */
-    internal suspend fun translateBatches(texts: List<String>, ask: suspend (List<String>) -> String): List<String> {
+    internal suspend fun translateBatches(
+        texts: List<String>,
+        onBatch: suspend (batch: List<String>, translated: List<String>) -> Unit = { _, _ -> },
+        ask: suspend (List<String>) -> String,
+    ): List<String> {
         suspend fun one(batch: List<String>): List<String> {
             parseTranslations(ask(batch), batch.size)?.let { return it }
             if (batch.size == 1) return batch
@@ -131,7 +143,11 @@ object AiService {
             return one(batch.subList(0, half)) + one(batch.subList(half, batch.size))
         }
         val out = ArrayList<String>(texts.size)
-        for (batch in Translate.batches(texts, 6_000, 60)) out += one(batch)
+        for (batch in Translate.batches(texts, 6_000, 60)) {
+            val done = one(batch)
+            onBatch(batch, done)
+            out += done
+        }
         return out
     }
 
@@ -217,11 +233,17 @@ object AiService {
             Analytics.aiError(baseUrl, code, feature)
             throw Exception(failureMessage(code, text))
         }
-        val content = data["choices"][0]["message"].obj()?.get("content")?.let { (it as? JsonPrimitive)?.content }
-        val out = content?.trim() ?: ""
+        val out = replyText(data)
         if (out.isEmpty()) throw Exception("The AI returned an empty answer.")
         return out
     }
+
+    /**
+     * A reply's text: `choices[0].message.content` when it's a string. A provider's
+     * `"content": null` is a JsonPrimitive too, reading "null": that's no answer.
+     */
+    internal fun replyText(data: JsonElement?): String =
+        data["choices"][0]["message"]["content"].str()?.trim() ?: ""
 
     /**
      * A failed request's message: the provider's own (an `{"error": …}` object, or the

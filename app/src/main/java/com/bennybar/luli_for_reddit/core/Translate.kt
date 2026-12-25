@@ -173,37 +173,52 @@ object Translate {
         // Already translated (Settings › Translation › translation cache): shown at once, and
         // the service isn't asked (or paid) again. Kept per service: each translates its own way.
         val onDevice = deviceState(context, from, to) != null
-        val service = if (onDevice) DEVICE else app.settings.value.translateService
-        val cached = withContext(Dispatchers.IO) { texts.map { cache.get(service, to, it) } }
-        val missing = texts.indices.filter { cached[it] == null }
-        if (missing.isEmpty()) return cached.map { it!! }
-        val (by, fresh) = translateNow(context, missing.map { texts[it] }, from, to, onDevice) ?: return null
-        val out = cached.toMutableList()
-        withContext(Dispatchers.IO) {
-            missing.forEachIndexed { j, i ->
-                out[i] = fresh[j]
-                // Text left as it was may be a failure (the phone keeps what it couldn't do): not kept.
-                if (fresh[j] != texts[i]) cache.put(by, to, texts[i], fresh[j])
+        val configured = app.settings.value.translateService
+        val cached = withContext(Dispatchers.IO) {
+            texts.map {
+                // What the phone failed at went to the service, and is kept under its name.
+                if (onDevice) cache.get(DEVICE, to, it) ?: cache.get(configured, to, it) else cache.get(configured, to, it)
             }
         }
+        val missing = texts.indices.filter { cached[it] == null }
+        if (missing.isEmpty()) return cached.map { it!! }
+        val fresh = translateNow(context, missing.map { texts[it] }, from, to, onDevice) ?: return null
+        val out = cached.toMutableList()
+        missing.forEachIndexed { j, i -> out[i] = fresh[j] }
         return out.map { it!! }
     }
 
-    /** [texts] translated, with who did it: the phone, else the translation service. */
-    private suspend fun translateNow(context: Context, texts: List<String>, from: String, to: String, onDevice: Boolean): Pair<String, List<String>>? {
+    /** [texts] translated by the phone, else the translation service; kept in the cache under who did it. */
+    private suspend fun translateNow(context: Context, texts: List<String>, from: String, to: String, onDevice: Boolean): List<String>? {
         if (onDevice) {
             // Gives up after a minute: a service that can't run its model (the emulator's) never answers.
-            withTimeoutOrNull(60_000) { onPhone(context, texts, from, to) }?.let { return DEVICE to it }
+            withTimeoutOrNull(60_000) { onPhone(context, texts, from, to) }?.let {
+                keep(DEVICE, to, texts, it)
+                return it
+            }
         }
         if (!fallbackReady()) return null
         val s = app.settings.value
-        return s.translateService to when (s.translateService) {
+        return when (s.translateService) {
             "azure" -> azure(texts, from, to, app.secureStore.azureTranslatorKey()!!, s.azureRegion)
             "deepl" -> deepl(texts, to, app.secureStore.deeplKey()!!)
             else -> {
                 val base = if (s.aiUseCustomUrl) s.aiBaseUrl else "https://api.openai.com"
-                AiService.translate(base, app.secureStore.openaiKey()!!, s.aiModel, texts, englishName(to))
+                AiService.translate(base, app.secureStore.openaiKey()!!, s.aiModel, texts, englishName(to)) { batch, done ->
+                    keep(s.translateService, to, batch, done)
+                }
             }
+        }
+    }
+
+    /**
+     * Keeps [translated] (of [texts], made by [service]) in the cache. Each batch as it
+     * comes, so a later one failing loses nothing: trying again sends only what's missing.
+     */
+    private suspend fun keep(service: String, to: String, texts: List<String>, translated: List<String>) = withContext(Dispatchers.IO) {
+        texts.forEachIndexed { i, text ->
+            // Text left as it was may be a failure (the phone keeps what it couldn't do): not kept.
+            if (translated[i] != text) cache.put(service, to, text, translated[i])
         }
     }
 
@@ -271,7 +286,9 @@ object Translate {
                 Analytics.aiError(AZURE_URL, code, "translate")
                 throw Exception("Azure Translator refused it ($code): ${json["error"]["message"].str() ?: text}")
             }
-            batch.indices.mapTo(out) { i -> json[i]["translations"][0]["text"].str() ?: batch[i] }
+            val done = batch.indices.map { i -> json[i]["translations"][0]["text"].str() ?: batch[i] }
+            keep("azure", to, batch, done)
+            out += done
         }
         return out
     }
@@ -317,7 +334,9 @@ object Translate {
                     },
                 )
             }
-            batch.indices.mapTo(out) { i -> json["translations"][i]["text"].str() ?: batch[i] }
+            val done = batch.indices.map { i -> json["translations"][i]["text"].str() ?: batch[i] }
+            keep("deepl", to, batch, done)
+            out += done
         }
         return out
     }

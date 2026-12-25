@@ -382,35 +382,55 @@ fun PostDetailScreen(subreddit: String, postId: String, focusCommentId: String?)
     var matchIds by remember { mutableStateOf<List<String>>(emptyList()) }
     var matchPos by remember { mutableIntStateOf(0) }
     var currentMatchId by remember { mutableStateOf<String?>(null) }
+    // A comment to go to and highlight once its row is in the list (the effect is further down).
+    var revealId by remember { mutableStateOf<String?>(null) }
 
     fun isNew(c: Comment) = since != null && !c.isMore && c.author != username && c.createdUtc > since
 
-    fun scrollToMatch() {
+    /** [expand]: stepping to a match opens its collapsed thread; typing doesn't (each letter would open another). */
+    fun scrollToMatch(expand: Boolean) {
         if (matchIds.isEmpty()) return
         currentMatchId = matchIds[matchPos]
-        // Resolve against the list as it is now; a match hidden inside a
-        // collapsed thread has no row to scroll to.
         val ci = flat.indexOfFirst { it.fullname == currentMatchId }
-        if (ci < 0) return
+        if (ci < 0) {
+            if (!expand) return
+            // Inside a collapsed thread: opened, and gone to once its row is in the list.
+            vm.expandTo(matchIds[matchPos])
+            revealId = matchIds[matchPos]
+            return
+        }
         scope.launch {
             val h = listState.layoutInfo.viewportSize.height
             listState.animateScrollToItem(ci + 1, -(h * 0.12f).toInt())
         }
     }
 
-    fun runSearch(raw: String) {
+    // Every comment as shown, collapsed threads' too (search, Summarize and Ask go through
+    // them all); not hidden users'.
+    fun allComments(): List<Comment> = translated
+        ?.let { it.copy(collapsed = emptySet(), flat = CommentTree.flatten(it.comments, emptySet())).withoutHiddenUsers(filters).first.flat }
+        ?: emptyList()
+
+    /** [keepPlace]: the thread changed under a search: the match you're on stays, and nothing scrolls. */
+    fun runSearch(raw: String, keepPlace: Boolean = false) {
         val q = raw.trim().lowercase()
-        val m = if (q.isEmpty()) emptyList() else flat.filter { !it.isMore && it.body.lowercase().contains(q) }.map { it.fullname }
+        val m = if (q.isEmpty()) emptyList() else allComments().filter { !it.isMore && it.body.lowercase().contains(q) }.map { it.fullname }
         matchIds = m
+        if (keepPlace) {
+            matchPos = m.indexOf(currentMatchId).coerceAtLeast(0)
+            if (currentMatchId !in m) currentMatchId = m.firstOrNull()
+            return
+        }
         matchPos = 0
         currentMatchId = m.firstOrNull()
-        if (m.isNotEmpty()) scrollToMatch()
+        if (m.isNotEmpty()) scrollToMatch(expand = false)
     }
 
     fun stepMatch(delta: Int) {
         if (matchIds.isEmpty()) return
-        matchPos = (matchPos + delta + matchIds.size) % matchIds.size
-        scrollToMatch()
+        // The match typing stopped on is inside a collapsed thread, never shown: this step opens it.
+        if (flat.any { it.fullname == matchIds[matchPos] }) matchPos = (matchPos + delta + matchIds.size) % matchIds.size
+        scrollToMatch(expand = true)
     }
 
     // The bar holds on to these: through the latest, as the thread (`flat`) loads and changes.
@@ -434,6 +454,10 @@ fun PostDetailScreen(subreddit: String, postId: String, focusCommentId: String?)
     }
     // Typing searches; closing the field empties it, which clears the highlights.
     LaunchedEffect(barSearch) { snapshotFlow { queryState.value }.drop(1).collect { search(it) } }
+    // More comments came in (or one was edited, or hidden) under a search: its matches again.
+    LaunchedEffect(translated?.comments, filters.users, filters.blocked) {
+        if (queryState.value.isNotBlank()) runSearch(queryState.value, keepPlace = true)
+    }
 
     /**
      * Scrolls to the next comment below the current top that passes [match],
@@ -481,7 +505,6 @@ fun PostDetailScreen(subreddit: String, postId: String, focusCommentId: String?)
 
     // A reply just posted: once it's in the list, scroll to it and highlight
     // it for a moment (the search highlight).
-    var revealId by remember { mutableStateOf<String?>(null) }
     actions.reveal = { revealId = it }
     val latestFlat by rememberUpdatedState(flat)
     LaunchedEffect(revealId) {
@@ -595,8 +618,11 @@ fun PostDetailScreen(subreddit: String, postId: String, focusCommentId: String?)
                     position = settings.threadFabPosition,
                     onComment = { actions.replyToPost() },
                     onTop = { scope.launch { listState.animateScrollToItem(0) } },
-                    onSummarize = if (thread != null && !aiKey.isNullOrEmpty()) ({ showSummarySheet(thread.post, flat) }) else null,
-                    onAsk = if (thread != null && !aiKey.isNullOrEmpty()) ({ showAskSheet(thread.post, flat) { id -> revealId = id } }) else null,
+                    onSummarize = if (thread != null && !aiKey.isNullOrEmpty()) ({ showSummarySheet(thread.post, allComments()) }) else null,
+                    onAsk = if (thread != null && !aiKey.isNullOrEmpty()) ({ showAskSheet(thread.post, allComments()) { id ->
+                        vm.expandTo(id) // a cited comment may be inside a collapsed thread
+                        revealId = id
+                    } }) else null,
                     onNext = { jumpNext { it.depth == 0 } },
                     onPrev = {
                         haptic.performHapticFeedback(HapticFeedbackType.SegmentTick)
@@ -876,7 +902,8 @@ private class ThreadActions(val vm: CommentsViewModel?, val nav: AppNavigator, v
     }
 
     fun edit(c: Comment) {
-        scope.launch { showEditSheet(c.fullname, c.body)?.let { vm?.applyEdit(c.fullname, it) } }
+        // The comment's own text: [c] may be showing a translation, which Save would post over it.
+        scope.launch { showEditSheet(c.fullname, vm?.originalText(c.fullname) ?: c.body)?.let { vm?.applyEdit(c.fullname, it) } }
     }
 
     fun delete(c: Comment) {
@@ -885,6 +912,7 @@ private class ThreadActions(val vm: CommentsViewModel?, val nav: AppNavigator, v
             try {
                 app.repository.deleteThing(c.fullname)
                 vm?.removeComment(c.fullname)
+                post?.let { app.postOverrides.bumpComments(it, -1) }
             } catch (e: Exception) {
                 nav.showActionError("delete", e)
             }
@@ -957,11 +985,14 @@ private class ThreadActions(val vm: CommentsViewModel?, val nav: AppNavigator, v
 
     fun hideUser(c: Comment) {
         app.contentFilters.add("user", c.author)
-        nav.showSnackbar("Comments from ${userName(c.author)} hidden")
+        nav.showSnackbar("Comments from ${userName(c.author)} hidden", actionLabel = "Undo") {
+            app.contentFilters.remove("user", c.author.trim().lowercase())
+        }
     }
 
     fun report(c: Comment) {
-        scope.launch { showReportDialog(c.fullname, c.subreddit) }
+        // The post's community: a comment read through GraphQL doesn't carry its own.
+        scope.launch { showReportDialog(c.fullname, post?.subreddit ?: c.subreddit) }
     }
 
     fun mod(c: Comment, doneMsg: String, action: suspend (com.bennybar.luli_for_reddit.data.RedditRepository) -> Unit) {
@@ -1208,7 +1239,8 @@ private fun OwnPostMenu(post: Post, vm: CommentsViewModel, nav: AppNavigator, bu
             if (post.isSelf || post.selftext.isNotBlank()) {
                 DropdownMenuItem(text = { Text("Edit") }, leadingIcon = { Icon(Icons.Rounded.Edit, null) }, onClick = {
                     open = false
-                    scope.launch { showEditSheet(post.fullname, post.selftext)?.let { vm.applyEdit(post.fullname, it) } }
+                    // The post's own text: [post] may be showing a translation, which Save would post over it.
+                    scope.launch { showEditSheet(post.fullname, vm.originalText(post.fullname) ?: post.selftext)?.let { vm.applyEdit(post.fullname, it) } }
                 })
             }
             if (flairs.isNotEmpty()) {
@@ -1583,7 +1615,8 @@ private fun CalmPostHeader(
     }
     // The card's icon, already loaded, so it shows at once rather than reloading (#424).
     val iconUrl = p.subredditIcon ?: SubredditIcons.icon(p.subreddit) ?: about?.iconUrl
-    var joinedOverride by remember(p.subreddit) { mutableStateOf<Boolean?>(null) }
+    // Saveable: the header is a list item, and a plain remember forgot it once scrolled away.
+    var joinedOverride by rememberSaveable(p.subreddit) { mutableStateOf<Boolean?>(null) }
     // Until the about answers, the subscriptions already loaded say it: Join showed only
     // with the comments, popping in beside the name (#424).
     val known = remember(p.subreddit) {
@@ -1670,12 +1703,14 @@ private fun CalmPostHeader(
                         app.scope.launch {
                             try {
                                 app.repository.setSubscribed(p.subreddit, next)
+                                com.bennybar.luli_for_reddit.feature.home.SubscriptionsViewModel.changed.value++
                                 // One tap leaves, so leaving can be undone (#383).
                                 if (!next) nav.showSnackbar("Left $label", actionLabel = "Undo") {
                                     joinedOverride = true
                                     app.scope.launch {
                                         try {
                                             app.repository.setSubscribed(p.subreddit, true)
+                                            com.bennybar.luli_for_reddit.feature.home.SubscriptionsViewModel.changed.value++
                                         } catch (e: Exception) {
                                             joinedOverride = false
                                             nav.showActionError("join", e)
@@ -1932,7 +1967,7 @@ private fun MoreRow(c: Comment, loading: Boolean, onClick: () -> Unit, start: Dp
                 Icon(Icons.Rounded.AddCircleOutline, null, Modifier.size(18.dp), tint = cs.primary)
             }
             Spacer(Modifier.width(8.dp))
-            Text(if (c.moreChildren.isEmpty()) "Continue thread →" else "${c.moreCount} more replies")
+            Text(if (c.moreChildren.isEmpty()) "Continue thread →" else if (c.moreCount > 0) "${c.moreCount} more replies" else "More replies")
         }
     }
 }
@@ -1976,7 +2011,7 @@ private fun CommentTile(
     // Comment buttons only on tap (#239): a tap shows or hides them (a long-press when
     // a tap collapses), so long-press still collapses for everyone else.
     val buttonsOnTap = settings.commentButtonsOnTap
-    var buttonsShown by remember(comment.id) { mutableStateOf(false) }
+    var buttonsShown by rememberSaveable(comment.id) { mutableStateOf(false) }
     val showButtons = !buttonsOnTap || buttonsShown
     val reveal = { buttonsShown = !buttonsShown }
     val revealOnLongPress = buttonsOnTap && tapToCollapse
@@ -2587,7 +2622,7 @@ private fun CalmCommentRow(
     // Comment buttons only on tap (#239): a tap shows or hides them (a long-press when
     // a tap collapses), so long-press still collapses for everyone else.
     val buttonsOnTap = settings.commentButtonsOnTap
-    var buttonsShown by remember(comment.id) { mutableStateOf(false) }
+    var buttonsShown by rememberSaveable(comment.id) { mutableStateOf(false) }
     val showButtons = !buttonsOnTap || buttonsShown
     val reveal = { buttonsShown = !buttonsShown }
     val revealOnLongPress = buttonsOnTap && tapToCollapse

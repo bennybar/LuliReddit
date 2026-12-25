@@ -36,6 +36,7 @@ suspend fun joinIlaySubreddit() {
     }
     try {
         app.repository.setSubscribed(ILAY_SUBREDDIT, true)
+        SubscriptionsViewModel.changed.value++
         nav.showSnackbar("Joined r/$ILAY_SUBREDDIT", actionLabel = "Open") { nav.push(Route.Subreddit(ILAY_SUBREDDIT)) }
     } catch (e: Exception) {
         nav.showActionError("join r/$ILAY_SUBREDDIT", e)

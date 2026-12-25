@@ -1,11 +1,11 @@
 package com.bennybar.luli_for_reddit.core
 
+import com.bennybar.luli_for_reddit.auth.SessionManager
 import com.bennybar.luli_for_reddit.core.storage.Prefs
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
-import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
@@ -17,8 +17,10 @@ import kotlinx.serialization.json.put
  * secure storage and are intentionally NOT included.
  */
 object Backup {
-    // The backup folder (#116) is a permission on this device only.
-    private fun skip(key: String) = key.startsWith("draft_") || key.startsWith("__") || key == "backupFolderUri"
+    // The backup folder (#116) is a permission on this device only, and has_account
+    // says an account is signed in on it.
+    private fun skip(key: String) =
+        key.startsWith("draft_") || key.startsWith("__") || key == "backupFolderUri" || key == SessionManager.HAS_ACCOUNT
 
     fun export(p: Prefs): String {
         val data = buildJsonObject {
@@ -50,14 +52,17 @@ object Backup {
             ?: throw IllegalArgumentException("Not a valid Ilay backup file.")
         var n = 0
         for ((key, m) in data) {
+            if (key == SessionManager.HAS_ACCOUNT) continue // older backups have it
             val o = m as? kotlinx.serialization.json.JsonObject ?: continue
             val v = o["v"] ?: continue
-            when (o["t"]?.jsonPrimitive?.content) {
+            // A malformed entry is skipped, never thrown on: that left the restore half-written.
+            when ((o["t"] as? JsonPrimitive)?.content) {
                 "b" -> v.bool()?.let { p.setBool(key, it); n++ }
                 "i" -> v.long()?.let { p.setLong(key, it); n++ }
                 "d" -> v.double()?.let { p.setDouble(key, it); n++ }
                 "s" -> v.str()?.let { p.setString(key, it); n++ }
-                "l" -> { p.setStringList(key, v.jsonArray.map { it.jsonPrimitive.content }); n++ }
+                "l" -> (v as? JsonArray)?.takeIf { list -> list.all { it is JsonPrimitive } }
+                    ?.let { list -> p.setStringList(key, list.map { it.jsonPrimitive.content }); n++ }
             }
         }
         return n

@@ -44,6 +44,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
@@ -238,7 +240,11 @@ class IlayActivity : ComponentActivity() {
         // "Open in Ilay" in another app's share sheet: the link is in the text.
         val shared = intent.action == Intent.ACTION_SEND
         val uri = (if (shared) redditUrlInText(intent.getStringExtra(Intent.EXTRA_TEXT))?.let(Uri::parse) else intent.data)
-            ?: return
+        if (uri == null) {
+            // Posted: at a cold start the navigator only exists once the first frame is composed.
+            if (shared) window.decorView.post { app.navigatorOrNull?.showSnackbar("No Reddit link in what you shared") }
+            return
+        }
         if (!shared && intent.action != Intent.ACTION_VIEW || !isRedditHost(uri.host)) return
         // Dedupe: the same link can arrive twice in a row (cold start +
         // resume) — but tapping it again later must still open it.
@@ -293,6 +299,9 @@ private fun AppRoot(pendingLink: MutableStateFlow<Uri?>) {
         app.navigatorOrNull = navigator
         onDispose { if (app.navigatorOrNull === navigator) app.navigatorOrNull = null }
     }
+    // Another IlayActivity (Summarize, or a link opened in another app's task) took the
+    // navigator's place and cleared it when it closed: this one is in front again.
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { app.navigatorOrNull = navigator }
     val session by app.session.state.collectAsStateWithLifecycle()
     val link by pendingLink.collectAsStateWithLifecycle()
 

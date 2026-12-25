@@ -39,8 +39,9 @@ import java.util.concurrent.TimeUnit
 /**
  * The Digest's daily notification (Settings › Digest › Daily notification): at
  * `digestTime` a background job builds today's digest and posts one notification;
- * tapping it opens the Digest. One job at a time, each scheduling the next, so the
- * time stays exact (a 24-hour periodic job drifts).
+ * tapping it opens the Digest. One job at a time, each scheduling the next, so it
+ * stays around the time you set (a 24-hour periodic job drifts). Around, not at: a
+ * delayed job runs when Android lets it, later still in Doze or without a connection.
  */
 object DigestNotifications {
     const val TARGET = "digest" // InboxNotifications.EXTRA_TARGET value
@@ -49,7 +50,7 @@ object DigestNotifications {
     private const val NOTIFICATION_ID = 0x0d16e57
 
     /**
-     * Schedules the next run at `digestTime`, or cancels when the notification is off.
+     * Schedules the next run for around `digestTime`, or cancels when the notification is off.
      * [keep]: at launch, only if none is scheduled (a run Android stopped would otherwise
      * have ended the chain).
      */
@@ -106,7 +107,7 @@ object DigestNotifications {
             if (m.getNotificationChannel(CHANNEL_ID) == null) {
                 m.createNotificationChannel(
                     NotificationChannel(CHANNEL_ID, "Digest", NotificationManager.IMPORTANCE_DEFAULT).apply {
-                        description = "Your daily digest, at the time you set."
+                        description = "Your daily digest, around the time you set."
                     },
                 )
             }

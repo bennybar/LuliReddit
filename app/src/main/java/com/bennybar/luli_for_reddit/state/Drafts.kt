@@ -2,6 +2,8 @@ package com.bennybar.luli_for_reddit.state
 
 import androidx.compose.runtime.Immutable
 import com.bennybar.luli_for_reddit.core.AppJson
+import com.bennybar.luli_for_reddit.core.get
+import com.bennybar.luli_for_reddit.core.str
 import com.bennybar.luli_for_reddit.core.storage.Prefs
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -29,8 +31,19 @@ data class Draft(val key: String, val text: String, val info: JsonElement?, val 
  * subreddit, recipient) so You → Drafts can list and reopen it.
  */
 class Drafts(private val prefs: Prefs, private val username: () -> String) {
-    private fun k(key: String) = userScopedKey(prefs, username(), "draft_$key")
-    private fun infoKey(key: String) = userScopedKey(prefs, username(), "draftinfo_$key")
+    private fun k(key: String, user: String = username()) = userScopedKey(prefs, user, "draft_$key")
+    private fun infoKey(key: String, user: String = username()) = userScopedKey(prefs, user, "draftinfo_$key")
+
+    // Drafts on their way to Reddit, by stored key (in memory): one stays until its send
+    // ends, and a composer opened meanwhile must not bring it back to be sent twice.
+    private val sending = mutableSetOf<String>()
+
+    fun isSending(key: String) = k(key) in sending
+
+    /** [user]: the account that started the send (another may be signed in when it ends). */
+    fun setSending(key: String, user: String, on: Boolean) {
+        if (on) sending += k(key, user) else sending -= k(key, user)
+    }
 
     /** Bumped on every save / clear, so the Drafts list refreshes. */
     private val _changes = MutableStateFlow(0)
@@ -44,14 +57,18 @@ class Drafts(private val prefs: Prefs, private val username: () -> String) {
         val stamped = buildJsonObject {
             info?.forEach { (name, v) -> put(name, v) }
             put("at", System.currentTimeMillis())
+            // Whose it is: the key's ending alone can't tell bob's from big_bob's ([list]).
+            // (Not while nobody is signed in: an empty owner would hide it from everyone.)
+            username().lowercase().takeIf { it.isNotEmpty() }?.let { put("user", it) }
         }
         prefs.setString(infoKey(key), stamped.toString())
         _changes.value++
     }
 
-    fun clear(key: String) {
-        prefs.remove(k(key))
-        prefs.remove(infoKey(key))
+    /** [user]: whose draft, when a send that began as one account ends as another. */
+    fun clear(key: String, user: String = username()) {
+        prefs.remove(k(key, user))
+        prefs.remove(infoKey(key, user))
         _changes.value++
     }
 
@@ -66,6 +83,9 @@ class Drafts(private val prefs: Prefs, private val username: () -> String) {
                 if (key.isEmpty()) return@mapNotNull null
                 val text = prefs.getString(full)?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
                 val info = prefs.getString("draftinfo_$key$suffix")?.let { runCatching { AppJson.parseToJsonElement(it) }.getOrNull() }
+                // big_bob's keys end in "_bob" too: a draft that names its owner shows only
+                // for them (one saved before owners were kept has none, and shows as before).
+                info["user"].str()?.takeIf { it.isNotEmpty() }?.let { owner -> if (owner != user.lowercase()) return@mapNotNull null }
                 val at = (info as? JsonObject)?.get("at")?.toString()?.toLongOrNull() ?: 0L
                 Draft(key, text, info, at)
             }

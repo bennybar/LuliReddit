@@ -112,6 +112,7 @@ private fun FollowButton(user: RedditUser, enabled: Boolean, onFollowed: (Boolea
             scope.launch {
                 try {
                     app.repository.setSubscribed("u_${user.name}", next)
+                    com.bennybar.luli_for_reddit.feature.home.SubscriptionsViewModel.changed.value++
                     onFollowed(next)
                 } catch (e: CancellationException) {
                     throw e

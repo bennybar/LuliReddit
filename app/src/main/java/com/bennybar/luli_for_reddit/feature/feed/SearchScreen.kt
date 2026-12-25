@@ -157,6 +157,7 @@ data class SearchState(
     val usersError: Throwable? = null,
     val postsAfter: String? = null, // next page of post results
     val loadingMore: Boolean = false,
+    val moreFailed: Boolean = false, // the last "more results" request failed: the footer offers Retry
 )
 
 class SearchViewModel(private val subreddit: String?) : ViewModel() {
@@ -171,6 +172,9 @@ class SearchViewModel(private val subreddit: String?) : ViewModel() {
     private var request = 0
     private var job: Job? = null
     private var moreJob: Job? = null
+
+    /** The search the page was opened with has run: back here after clearing it, it doesn't run again. */
+    var started = false
 
     // Per account, like the rest of the on-device history.
     private val recentKey: String = run {
@@ -259,7 +263,7 @@ class SearchViewModel(private val subreddit: String?) : ViewModel() {
         // otherwise blocked paging for good.
         job?.cancel()
         moreJob?.cancel()
-        _state.update { it.copy(loading = !refresh, loadingMore = false, postsAfter = null, error = null, subsError = null, usersError = null, query = q) }
+        _state.update { it.copy(loading = !refresh, loadingMore = false, moreFailed = false, postsAfter = null, error = null, subsError = null, usersError = null, query = q) }
         val s = _state.value
         val repo = app.repository
         job = viewModelScope.launch {
@@ -303,7 +307,7 @@ class SearchViewModel(private val subreddit: String?) : ViewModel() {
         val after = s.postsAfter
         if (after.isNullOrEmpty() || s.loadingMore || s.loading) return
         val req = request
-        _state.update { it.copy(loadingMore = true) }
+        _state.update { it.copy(loadingMore = true, moreFailed = false) }
         moreJob = viewModelScope.launch {
             try {
                 val page = app.repository.searchPosts(s.query, subreddit = subreddit, sort = s.sort, time = s.time, after = after)
@@ -315,7 +319,8 @@ class SearchViewModel(private val subreddit: String?) : ViewModel() {
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
-                // Keep the cursor: scrolling to the end again retries.
+                // Keep the cursor: the footer's Retry, or scrolling to the end again, retries.
+                if (req == request) _state.update { it.copy(moreFailed = true) }
             } finally {
                 if (req == request) _state.update { it.copy(loadingMore = false) }
             }
@@ -366,8 +371,16 @@ fun SearchScreen(subreddit: String?, query: String?, sort: String? = null, time:
     LaunchedEffect(Unit) {
         app.savedSearches.refresh()
         if (state.query.isEmpty()) {
-            if (sort != null || time != null) vm.setFilters(sort ?: state.sort, time ?: state.time)
-            if (initial.isNotEmpty()) doSearch(initial) else focus.requestFocus()
+            // The opening query runs once: back here after clearing it, the field stays empty.
+            if (!vm.started) {
+                vm.started = true
+                if (sort != null || time != null) vm.setFilters(sort ?: state.sort, time ?: state.time)
+                if (initial.isNotEmpty()) {
+                    doSearch(initial)
+                    return@LaunchedEffect
+                }
+            }
+            focus.requestFocus()
         }
     }
     val saved by app.savedSearches.items.collectAsStateWithLifecycle()
@@ -703,7 +716,7 @@ private fun EmptySearch(
                     modifier = Modifier.inGroup(i, recent.size, cs.surfaceContainerLow),
                     leading = { Icon(Icons.Rounded.History, null) },
                     trailing = {
-                        IconButton(onClick = { onRerun(r.name) }) { Icon(Icons.Rounded.NorthWest, null, Modifier.size(18.dp)) }
+                        IconButton(onClick = { onRerun(r.name) }) { Icon(Icons.Rounded.NorthWest, "Search again", Modifier.size(18.dp)) }
                     },
                     onClick = { onPick(r.name) },
                     onLongClick = { onRemove(e) },
@@ -827,9 +840,11 @@ private fun PostsTab(state: SearchState, vm: SearchViewModel) {
                     }
                 } else {
                     items(posts, key = { it.id }, contentType = { "post_${it.type}" }) { PostCard(it) }
-                    if (state.loadingMore) {
+                    if (state.loadingMore || state.moreFailed) {
                         item(key = "__more") {
-                            Box(Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) { Loading() }
+                            Box(Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) {
+                                if (state.loadingMore) Loading() else LoadMoreFailed(vm::loadMorePosts)
+                            }
                         }
                     }
                 }

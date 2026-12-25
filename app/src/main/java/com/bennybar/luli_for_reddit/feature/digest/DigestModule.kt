@@ -38,6 +38,7 @@ class DigestModule(private val c: AppContainer) : UserScoped {
     val onPosts = MutableStateFlow(false)
 
     private var job: Deferred<Outcome>? = null
+    private var rebuilding = false // [job] is a rebuild
     private var user = ""
     private val _chosen = MutableStateFlow<List<String>?>(null)
 
@@ -88,12 +89,19 @@ class DigestModule(private val c: AppContainer) : UserScoped {
      * Builds today's digest, or refreshes it: only posts not judged yet are judged
      * ([mergeDigest]). [manual]: the user asked (pull to refresh), so one within
      * [UP_TO_DATE_MS] of the last just shows what's there. [rebuild]: forget today's
-     * and start over. One at a time: a second call while one runs gets its result.
+     * and start over. One at a time: a second call while one runs gets its result,
+     * except a rebuild asked for during a plain build, which runs once that one is done
+     * (it got the plain build's result, and the screen said "Rebuilt" without a rebuild).
      */
     suspend fun refresh(manual: Boolean, rebuild: Boolean = false): Outcome {
-        job?.takeIf { it.isActive }?.let { return it.await() }
+        while (true) {
+            val running = job?.takeIf { it.isActive } ?: break
+            val out = running.await()
+            if (!rebuild || rebuilding) return out
+        }
         val j = c.scope.async { build(manual, rebuild) }
         job = j
+        rebuilding = rebuild
         return j.await()
     }
 

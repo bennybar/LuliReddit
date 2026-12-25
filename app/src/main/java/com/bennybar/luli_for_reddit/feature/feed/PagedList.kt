@@ -78,6 +78,8 @@ class PagedSource<T>(private val fetch: suspend (String?) -> Listing<T>) : ViewM
 
     /** Set by Browse media on close (the post it ended on, #465): the list scrolls to it. */
     val browsedTo = MutableStateFlow<String?>(null)
+    /** A refresh that failed with rows on screen: they stay, and the list says why, once (a snackbar). */
+    var refreshError: Throwable? = null
     private var lastLoaded = 0L
     private var loadJob: Job? = null
     private var moreJob: Job? = null
@@ -98,6 +100,7 @@ class PagedSource<T>(private val fetch: suspend (String?) -> Listing<T>) : ViewM
         moreJob = null
         _state.update { it.copy(loadingMore = false) }
         if (!silent) _state.update { it.copy(loading = true, error = null) }
+        refreshError = null
         return viewModelScope.launch {
             try {
                 val listing = fetch(null)
@@ -106,8 +109,12 @@ class PagedSource<T>(private val fetch: suspend (String?) -> Listing<T>) : ViewM
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                // A silent (stale) refresh failing shouldn't blow away the list.
-                if (!silent) _state.update { it.copy(error = e, loading = false) }
+                // A silent (stale) refresh failing shouldn't blow away the list. Neither should a
+                // pull to refresh: the error view is for a list with nothing to show.
+                if (!silent) {
+                    if (_state.value.items.isNotEmpty()) refreshError = e
+                    _state.update { if (it.items.isEmpty()) it.copy(error = e, loading = false) else it.copy(loading = false) }
+                }
             }
         }.also { loadJob = it }
     }
@@ -191,6 +198,10 @@ fun <T> PagedList(
             refreshing = true
             try {
                 source.load().join()
+                source.refreshError?.let {
+                    source.refreshError = null
+                    nav.showSnackbar(friendlyError(it))
+                }
             } finally {
                 refreshing = false
             }

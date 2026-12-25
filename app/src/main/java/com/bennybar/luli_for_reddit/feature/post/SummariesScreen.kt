@@ -204,7 +204,8 @@ private fun SummaryCard(s: SavedSummary, selected: Boolean?, onToggle: () -> Uni
             }
             Text(
                 s.title,
-                Modifier.padding(end = 8.dp, top = 2.dp).clickable(onClick = ::open),
+                // While selecting, a tap anywhere on the card selects it, as on iOS.
+                Modifier.padding(end = 8.dp, top = 2.dp).clickable { if (selected != null) onToggle() else open() },
                 fontSize = 17.sp,
                 fontWeight = FontWeight.SemiBold,
                 maxLines = 3,
@@ -212,12 +213,12 @@ private fun SummaryCard(s: SavedSummary, selected: Boolean?, onToggle: () -> Uni
             )
             RedditMarkdown(
                 s.text,
-                Modifier.padding(top = 8.dp, end = 8.dp).clickable { expanded = !expanded },
+                Modifier.padding(top = 8.dp, end = 8.dp).clickable { if (selected != null) onToggle() else expanded = !expanded },
                 fontSize = 14.sp,
                 maxLines = if (expanded) Int.MAX_VALUE else 6,
                 selectable = expanded,
             )
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            if (selected == null) Row(verticalAlignment = Alignment.CenterVertically) {
                 TextButton(onClick = { expanded = !expanded }) { Text(if (expanded) "Show less" else "Full summary") }
                 Spacer(Modifier.weight(1f))
                 TextButton(onClick = ::open) {

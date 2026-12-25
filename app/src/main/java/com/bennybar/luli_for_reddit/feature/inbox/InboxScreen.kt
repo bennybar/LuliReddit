@@ -73,6 +73,7 @@ import androidx.compose.material.icons.outlined.MarkEmailUnread
 import androidx.compose.material.icons.rounded.AlternateEmail
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.TravelExplore
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -119,6 +120,7 @@ import com.bennybar.luli_for_reddit.feature.home.TabSearchBar
 import com.bennybar.luli_for_reddit.feature.feed.CollapsingTitleBar
 import com.bennybar.luli_for_reddit.feature.feed.rememberCollapsingTitle
 import com.bennybar.luli_for_reddit.settings.TopBarMode
+import com.bennybar.luli_for_reddit.ui.Overlays
 import com.bennybar.luli_for_reddit.ui.friendlyError
 import com.bennybar.luli_for_reddit.feature.post.confirmDelete
 import kotlinx.coroutines.launch
@@ -236,6 +238,16 @@ fun InboxScreen(
         // Reddit's notifications are read-only here: nothing to mark.
         if (pages[pager.currentPage].where != REDDIT_TAB) IconButton(onClick = {
             scope.launch {
+                // Asked first: it's every tab's items, messages too, and one tap by the title.
+                val ok = Overlays.show<Boolean> { done ->
+                    AlertDialog(
+                        onDismissRequest = { done(false) },
+                        title = { Text("Mark everything in your inbox as read?") },
+                        confirmButton = { Button(onClick = { done(true) }) { Text("Mark all read") } },
+                        dismissButton = { TextButton(onClick = { done(false) }) { Text("Cancel") } },
+                    )
+                }
+                if (ok != true) return@launch
                 try {
                     app.inbox.markAllRead(pages[pager.currentPage].where)
                 } catch (e: Exception) {
@@ -451,6 +463,16 @@ private fun InboxList(page: InboxPage, listState: LazyListState, top: Dp) {
                             Modifier.fillMaxWidth().padding(32.dp),
                             textAlign = TextAlign.Center,
                         )
+                        // A button too, as on iOS: the pull isn't an obvious way out of an error.
+                        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                            Button(onClick = {
+                                scope.launch {
+                                    refreshing = true
+                                    app.inbox.refreshAndWait(where)
+                                    refreshing = false
+                                }
+                            }) { Text("Retry") }
+                        }
                     }
                 }
                 items.isEmpty() -> LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(top = top)) {

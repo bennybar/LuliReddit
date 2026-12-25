@@ -143,6 +143,12 @@ class InlineVideoPool(private val context: Context) {
 
     /** The active clip is prepared (the mute toggle shows from here). */
     val ready: StateFlow<Boolean> = _ready
+    private val _failed = MutableStateFlow(false)
+
+    /** The active clip can't be played here: its card goes back to the poster, with a play button. */
+    val failed: StateFlow<Boolean> = _failed
+    // The clip whose RedGifs address was asked for again after it failed: once each time it gets the player.
+    private var reresolved: String? = null
 
     init {
         // Pause with the app; resume the active clip on return.
@@ -186,7 +192,27 @@ class InlineVideoPool(private val context: Context) {
                 Analytics.mediaError(p.currentMediaItem?.localConfiguration?.uri?.host, "video")
                 // Reddit refused this address (#371): its next one for the same video.
                 val url = activeUrl ?: return
-                VideoFallbacks.next(url, activeSrc ?: url)?.let { start(p, it, url) }
+                VideoFallbacks.next(url, activeSrc ?: url)?.let {
+                    start(p, it, url)
+                    return
+                }
+                val key = _active.value
+                val page = key?.let { candidates[it]?.page }
+                if (page != null && activeSrc != url && reresolved != url && Redgifs.id(page) != null) {
+                    // RedGifs' addresses stop working after a while, or on another network:
+                    // ask for them again, once; Reddit's copy if that fails too.
+                    reresolved = url
+                    Redgifs.forget(page)
+                    scope.launch {
+                        val src = Redgifs.resolve(page, hd = false) ?: url
+                        if (activeUrl == url && _active.value == key) start(p, src, url)
+                    }
+                    return
+                }
+                // Nothing left to try: the poster again, rather than a spinner for good.
+                _firstFrame.value = false
+                _ready.value = false
+                _failed.value = true
             }
         })
         player = p
@@ -250,6 +276,7 @@ class InlineVideoPool(private val context: Context) {
             activeUrl = null
             _ready.value = false
             _firstFrame.value = false
+            _failed.value = false
             // Nothing on screen: free the decoder, keep the player for the next card.
             p?.stop()
             p?.clearMediaItems()
@@ -259,6 +286,8 @@ class InlineVideoPool(private val context: Context) {
         val pl = player()
         _ready.value = false
         _firstFrame.value = false
+        _failed.value = false
+        reresolved = null
         _videoSize.value = VideoSize.UNKNOWN
         activeUrl = c.url
         _active.value = bestKey
@@ -268,6 +297,10 @@ class InlineVideoPool(private val context: Context) {
             // A RedGifs clip (#310): Reddit's copy ([Candidate.url]) is silent, so play
             // RedGifs' own mobile file, which has the sound; Reddit's copy if that fails.
             val url = c.url
+            // The card before it stops here: it went on playing (and sounding) in this card
+            // until the lookup came back.
+            pl.stop()
+            pl.clearMediaItems()
             scope.launch {
                 val src = Redgifs.resolve(page, hd = false) ?: url
                 if (activeUrl == url && _active.value == bestKey) start(pl, src, url)
@@ -303,6 +336,9 @@ internal fun InlineVideoImpl(url: String, height: Dp, onTap: () -> Unit, modifie
     val currentUrl by rememberUpdatedState(url)
     val active by pool.active.collectAsStateWithLifecycle()
     val isActive = active === key
+    val poolFailed by pool.failed.collectAsStateWithLifecycle()
+    // It can't be played here: the poster and a play button, as with autoplay off (a tap opens the viewer).
+    val failed = isActive && poolFailed
 
     DisposableEffect(pool, key) { onDispose { pool.remove(key) } }
     LaunchedEffect(canPlay) { if (!canPlay) pool.remove(key) }
@@ -330,7 +366,7 @@ internal fun InlineVideoImpl(url: String, height: Dp, onTap: () -> Unit, modifie
         } else {
             Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.07f)))
         }
-        if (!canPlay) {
+        if (!canPlay || failed) {
             Box(
                 Modifier.align(Alignment.Center).size(56.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.5f)),
                 contentAlignment = Alignment.Center,
@@ -348,7 +384,7 @@ internal fun InlineVideoImpl(url: String, height: Dp, onTap: () -> Unit, modifie
                     .coverLayout(size)
                     .graphicsLayer { this.alpha = alpha },
             )
-            if (!firstFrame) {
+            if (!firstFrame && !failed) {
                 // White, as in the full-screen player (#272).
                 Loading(Modifier.align(Alignment.Center).size(40.dp), color = Color.White)
             }

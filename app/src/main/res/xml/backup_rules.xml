@@ -1,8 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Android 11 and below. The encrypted login store can't be decrypted on
      another device (its Keystore key isn't backed up), so restoring it only
-     leaves an unreadable login behind. Keep it out of backups. -->
+     leaves an unreadable login behind. Keep it out of backups. So are the
+     anonymous analytics id and its unsent requests (another device is another
+     install), and the web view's data, which holds the Reddit session cookie. -->
 <full-backup-content>
     <exclude domain="sharedpref" path="FlutterSecureStorage.xml" />
     <exclude domain="sharedpref" path="FlutterSecureKeyStorage.xml" />
+    <exclude domain="sharedpref" path="ilay_analytics.xml" />
+    <exclude domain="file" path="countly_queue.jsonl" />
+    <exclude domain="root" path="app_webview" />
 </full-backup-content>

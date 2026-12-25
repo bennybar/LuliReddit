@@ -45,6 +45,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.bennybar.luli_for_reddit.app
+import com.bennybar.luli_for_reddit.feature.foryou.subLifts
 import com.bennybar.luli_for_reddit.nav.LocalNavigator
 import com.bennybar.luli_for_reddit.ui.Overlays
 import kotlinx.coroutines.launch
@@ -67,6 +68,7 @@ fun ManageForYouScreen() {
     val mutedSet by m.muted.state.collectAsStateWithLifecycle()
     val weights by m.interest.state.collectAsStateWithLifecycle()
     val keywords by m.keywords.state.collectAsStateWithLifecycle()
+    val subStats by m.subStats.state.collectAsStateWithLifecycle()
     @Suppress("UNUSED_VARIABLE")
     val docFreq by m.docFreq.state.collectAsStateWithLifecycle() // re-rank topics as rarity changes
     val df = m.docFreq
@@ -76,8 +78,11 @@ fun ManageForYouScreen() {
     val topics = keywords.entries.filter { abs(it.value) >= 1 }
         .sortedByDescending { abs(it.value) * df.idf(it.key) }
         .take(20)
-    val less = weights.entries.filter { it.value < 0 }.sortedBy { it.value }
     val more = weights.entries.filter { it.value >= 3 }.sortedByDescending { it.value }
+    // Also the communities you open under half as often as the rest (a lift of −0.7 or
+    // less): that demotes them as much as downvotes do, and nothing here showed or undid it.
+    val less = weights.entries.filter { it.value < 0 }.sortedBy { it.value }.map { it.key } +
+        subLifts(subStats).filter { (sub, lift) -> lift <= -0.7 && (weights[sub] ?: 0.0) in 0.0..<3.0 }.keys
     val empty = explicit.isEmpty && muted.isEmpty() && topics.isEmpty() && less.isEmpty() && more.isEmpty()
 
     @Composable
@@ -151,7 +156,7 @@ fun ManageForYouScreen() {
                                     TextButton(onClick = {
                                         m.keywords.reset(e.key)
                                         m.explicit.setTopic(e.key, -1)
-                                    }) { Text("Block") }
+                                    }) { Text("Less") } // it demotes, as "Less about this" (it said Block)
                                 }
                             },
                         )
@@ -160,11 +165,16 @@ fun ManageForYouScreen() {
             }
             if (less.isNotEmpty()) {
                 item("h:less") { SectionHeader("Showing less", "Learned from what you skip or downvote") }
-                for (e in less) {
-                    item("less:${e.key}") {
+                for (sub in less) {
+                    item("less:$sub") {
                         SettingTile(
-                            subredditName(e.key), icon = Icons.Outlined.ThumbDown,
-                            trailing = { TextButton(onClick = { m.interest.reset(e.key) }) { Text("Reset") } },
+                            subredditName(sub), icon = Icons.Outlined.ThumbDown,
+                            trailing = {
+                                TextButton(onClick = {
+                                    m.interest.reset(sub)
+                                    m.subStats.reset(sub)
+                                }) { Text("Reset") }
+                            },
                         )
                     }
                 }
@@ -175,7 +185,12 @@ fun ManageForYouScreen() {
                     item("more:${e.key}") {
                         SettingTile(
                             subredditName(e.key), icon = Icons.Outlined.ThumbUp,
-                            trailing = { TextButton(onClick = { m.interest.reset(e.key) }) { Text("Reset") } },
+                            trailing = {
+                                TextButton(onClick = {
+                                    m.interest.reset(e.key)
+                                    m.subStats.reset(e.key)
+                                }) { Text("Reset") }
+                            },
                         )
                     }
                 }

@@ -87,10 +87,10 @@ suspend fun showAddToCustomFeed(subreddit: String) {
                     Async.Loading -> Box(Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) {
                         Loading()
                     }
-                    is Async.Error -> Text(
-                        "Couldn't load your custom feeds: ${friendlyError(m.error)}",
-                        Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
-                    )
+                    is Async.Error -> Column(Modifier.padding(horizontal = 20.dp, vertical = 8.dp)) {
+                        Text("Couldn't load your custom feeds: ${friendlyError(m.error)}")
+                        androidx.compose.material3.TextButton(onClick = { app.feed.loadMultireddits(force = true) }) { Text("Retry") }
+                    }
                     is Async.Data -> for (multi in m.value) {
                         val inIt = contains(multi)
                         Tile(

@@ -331,14 +331,23 @@ class RedditHomeLoader(private val context: Context) {
         }
     }
 
+    // pauseTimers() stops the JavaScript timers of every WebView in the app (sign-in, the
+    // web screen), not only this one. So whenever the page goes away while they're paused
+    // (its renderer killed in the background, the feed closed), they're resumed first:
+    // resume() then had no view to do it with, and they stayed paused.
+    private var timersPaused = false
+
     /** The app went to the background: stop the hidden page's timers and work. */
     fun pause() {
-        view?.onPause()
-        view?.pauseTimers()
+        val v = view ?: return
+        v.onPause()
+        v.pauseTimers()
+        timersPaused = true
     }
 
     fun resume() {
         view?.resumeTimers()
+        if (view != null) timersPaused = false
         view?.onResume()
     }
 
@@ -388,6 +397,10 @@ class RedditHomeLoader(private val context: Context) {
                 if (this@RedditHomeLoader.view === view) {
                     this@RedditHomeLoader.view = null
                     cookies = null
+                    if (timersPaused) {
+                        view.resumeTimers()
+                        timersPaused = false
+                    }
                 }
                 view.destroy()
                 return true
@@ -460,6 +473,10 @@ class RedditHomeLoader(private val context: Context) {
         cookies = null
         showFewerIds = emptySet()
         v?.stopLoading()
+        if (v != null && timersPaused) {
+            v.resumeTimers()
+            timersPaused = false
+        }
         v?.destroy()
     }
 
@@ -903,8 +920,9 @@ class RedditHomeEngine internal constructor(private val c: AppContainer, private
             _showFewer.value = l.showFewerIds
             val full = c.repository.getPostsByIds(page.map { it.id })
             if (gen != blendGen || c.session.username != user) return BlendResult.Failed
-            val reasons = page.associate { it.id.removePrefix("t3_") to it.reason }
-            BlendResult.Posts(full.map { p -> reasons[p.id]?.let { p.copy(feedReason = it) } ?: p })
+            // Each keeps what its page card had (as Home's cards do): Reddit's reason, and the photo.
+            val cards = page.associateBy { it.id.removePrefix("t3_") }
+            BlendResult.Posts(full.map { p -> cards[p.id]?.let { withCard(p, it) } ?: p })
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
         } catch (_: HomeSignedOutException) {

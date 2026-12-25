@@ -45,9 +45,15 @@ object SuspendedNotice {
 
     suspend fun check(username: String) {
         if (checkedFor == username) return
-        checkedFor = username
         current.value = null
-        current.value = runCatching { app.repository.getSuspension() }.getOrNull()
+        // A failed check isn't marked done: the next time Posts asks, it tries again.
+        try {
+            current.value = app.repository.getSuspension()
+            checkedFor = username
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (_: Exception) {
+        }
     }
 
     fun text(endsAtSeconds: Double?, nowMs: Long): String {

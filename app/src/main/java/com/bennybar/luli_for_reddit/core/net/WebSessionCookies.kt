@@ -40,3 +40,17 @@ suspend fun loadWebSessionCookies(cookieHeader: String) = withContext(Dispatcher
     }
     jar.flush()
 }
+
+/**
+ * Signing out: empties the WebView cookie jar. Left there, the sign-in page finds
+ * the old `reddit_session` and signs the same account straight back in.
+ */
+suspend fun clearWebSessionCookies() = withContext(Dispatchers.Main) {
+    // No WebView on the device (it's being updated): nothing to clear, and signing out goes on.
+    runCatching {
+        val jar = CookieManager.getInstance()
+        suspendCancellableCoroutine { cont -> jar.removeAllCookies { if (cont.isActive) cont.resume(Unit) } }
+        jar.flush()
+    }
+    Unit
+}

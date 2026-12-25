@@ -22,8 +22,21 @@ object Redgifs {
     }
     @Volatile private var token: String? = null
 
-    /** Resolved clips by id: (HD, SD), so a feed scrolled back and forth asks once. */
-    private val resolved = java.util.concurrent.ConcurrentHashMap<String, Pair<String?, String?>>()
+    /**
+     * Resolved clips by id: (HD, SD) and when, so a feed scrolled back and forth asks once.
+     * Not for good: the addresses are signed for the token's network and stop working.
+     */
+    private val resolved = java.util.concurrent.ConcurrentHashMap<String, Pair<Pair<String?, String?>, Long>>()
+    private const val KEEP_MS = 2 * 60 * 60_000L
+
+    /**
+     * Drops [url]'s resolved addresses (they stopped playing), so the next [resolve] asks
+     * again, with a new token: the old one may be for another network.
+     */
+    fun forget(url: String) {
+        id(url)?.let { resolved.remove(it) }
+        token = null
+    }
 
     /** The clip id in a RedGifs URL (`/watch/<id>`, `/ifr/<id>`, `i.redgifs.com/i/<id>.jpg`). */
     fun id(url: String): String? {
@@ -41,7 +54,7 @@ object Redgifs {
      */
     suspend fun resolve(url: String, hd: Boolean = true): String? {
         val id = id(url) ?: return null
-        val (h, s) = resolved[id] ?: lookups.computeIfAbsent(id) { key ->
+        val (h, s) = resolved[id]?.takeIf { System.currentTimeMillis() - it.second < KEEP_MS }?.first ?: lookups.computeIfAbsent(id) { key ->
             // The feed card and the full-screen viewer often ask for the same clip at
             // once: one lookup (and one token) for both.
             scope.async { lookup(key).also { lookups.remove(key) } }
@@ -79,7 +92,7 @@ object Redgifs {
                             val h = urls["hd"].str()
                             val s = urls["sd"].str()
                             if (h == null && s == null) return null
-                            return (h to s).also { resolved[id] = it }
+                            return (h to s).also { resolved[id] = it to System.currentTimeMillis() }
                         }
                     }
                 }

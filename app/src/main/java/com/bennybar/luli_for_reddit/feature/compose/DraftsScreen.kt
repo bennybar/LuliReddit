@@ -71,11 +71,13 @@ private fun rowOf(d: Draft): DraftRow {
             d.text,
             Route.MessageThread(d.key.removePrefix("msgreply_")),
         )
-        d.key == "compose_msg" -> DraftRow(
+        // "compose_msg": the message with no recipient given; "compose_msg_<name>": one opened for them.
+        d.key == "compose_msg" || d.key.startsWith("compose_msg_") -> DraftRow(
             Icons.Rounded.MailOutline,
             json["to"].str()?.takeIf { it.isNotBlank() }?.let { "Message to u/$it" } ?: "New message",
             listOfNotNull(json["subject"].str()?.takeIf { it.isNotBlank() }, json["body"].str()?.takeIf { it.isNotBlank() }).joinToString(" — "),
-            Route.ComposeMessage(json["to"].str()?.takeIf { it.isNotBlank() }),
+            // By its key, not its To field: the composer finds the draft under the name it's opened for.
+            Route.ComposeMessage(d.key.removePrefix("compose_msg").removePrefix("_").takeIf { it.isNotEmpty() }),
         )
         d.key.startsWith("compose_post") -> DraftRow(
             Icons.Rounded.EditNote,

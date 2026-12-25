@@ -99,4 +99,23 @@ class ForYouReviewTest {
         val result = rankForYou(listOf(Candidate(p,"best")), RankInputs(subscribed=setOf("space"), previousTitles=listOf(title,title), now=3600000))
         assertTrue("Two previous copies should exclude a third", result.ranked.isEmpty())
     }
+
+    @Test fun communitiesAskedForAreFetchedEveryRefreshAndOnlyTheVisitedOnesRotate() {
+        val asked = (1..7).map { "a$it" } // oldest first
+        val visited = listOf("v1", "v2", "a7", "v3", "v4", "v5", "v6", "v7")
+        fun pick(turn: Int) = pickCandidateCommunities(asked, visited, subscribed = setOf("v2", "a6"), skip = listOf("v1"), turn = turn)
+        // The five asked for last (but one you've joined since), then three visited in turn.
+        assertEquals(listOf("a2", "a3", "a4", "a5", "a7", "v3", "v4", "v5"), pick(0))
+        assertEquals(listOf("a2", "a3", "a4", "a5", "a7", "v6", "v7", "v3"), pick(1))
+        assertEquals(listOf("a"), pickCandidateCommunities(listOf("a"), emptyList(), emptySet(), emptyList(), 4))
+        assertEquals(listOf("v"), pickCandidateCommunities(emptyList(), listOf("v"), emptySet(), emptyList(), 4))
+        assertEquals(emptyList<String>(), pickCandidateCommunities(emptyList(), emptyList(), emptySet(), emptyList(), 0))
+    }
+
+    @Test fun aCommunitysOpenRateLiftIsWhatTheRankerCounts() {
+        val lifts = subLifts(mapOf("ignored" to (20.0 to 0.0), "liked" to (20.0 to 10.0), "new" to (2.0 to 0.0)))
+        assertEquals(-1.5, lifts["ignored"]!!, 0.0) // ln(0.168), held at the ranker's floor
+        assertEquals(0.613, lifts["liked"]!!, 0.001)
+        assertNull("under three posts seen: no lift yet", lifts["new"])
+    }
 }

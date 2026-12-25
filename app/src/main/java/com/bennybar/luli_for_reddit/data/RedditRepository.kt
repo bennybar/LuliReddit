@@ -559,7 +559,11 @@ class RedditRepository(val client: RedditClient) {
         subsCache = null
         subsLoading = null // one in flight was for before
         subsCacheAt = 0
+        subsGeneration++
     }
+
+    // Bumped by clearSubsCache: a load that started before it is the account before's.
+    @Volatile private var subsGeneration = 0
 
     /** The subscriptions loaded last (Explore loads them), without asking Reddit; null before. */
     val loadedSubscriptions: List<Subreddit>? get() = subsCache
@@ -581,6 +585,7 @@ class RedditRepository(val client: RedditClient) {
     private var subsLoading: kotlinx.coroutines.Deferred<List<Subreddit>>? = null
 
     private suspend fun loadSubscriptions(): List<Subreddit> {
+        val generation = subsGeneration
         val result = mutableListOf<Subreddit>()
         var after: String? = null
         // Reddit caps at 100/page; loop a few pages for heavy subscribers.
@@ -595,8 +600,10 @@ class RedditRepository(val client: RedditClient) {
         val web = client.isWebMode()
         for (s in result) SubredditIcons.remember(s.name, if (web) s.iconUrl?.substringBefore("?") else s.iconUrl, overwrite = false)
         result.sortWith(compareBy<Subreddit> { !it.userHasFavorited }.thenBy { it.name.lowercase() })
-        subsCache = result
-        subsCacheAt = System.currentTimeMillis()
+        if (generation == subsGeneration) {
+            subsCache = result
+            subsCacheAt = System.currentTimeMillis()
+        }
         return result
     }
 

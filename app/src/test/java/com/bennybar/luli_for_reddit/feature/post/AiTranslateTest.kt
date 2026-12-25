@@ -3,6 +3,7 @@ package com.bennybar.luli_for_reddit.feature.post
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /** Translation through an AI service: replies that small models send (#308). */
@@ -41,6 +42,30 @@ class AiTranslateTest {
         }
         assertEquals(listOf("t1", "t2", "3", "t4"), out)
         assertEquals(listOf(4, 2, 2, 1, 1), asked)
+    }
+
+    @Test
+    fun eachBatchIsHandedOverBeforeTheNextIsAsked() = runTest {
+        val texts = List(61) { "$it" } // 60 a batch: two batches, the second fails
+        val kept = mutableListOf<String>()
+        val result = runCatching {
+            AiService.translateBatches(texts, onBatch = { _, done -> kept += done }) { batch ->
+                if (batch.size == 1) throw Exception("busy")
+                batch.joinToString(prefix = "[", postfix = "]") { "\"t$it\"" }
+            }
+        }
+        assertTrue(result.isFailure)
+        assertEquals(texts.take(60).map { "t$it" }, kept)
+    }
+
+    @Test
+    fun onlyAStringIsAnAnswer() {
+        fun reply(content: String) = com.bennybar.luli_for_reddit.core.AppJson.parseToJsonElement("""{"choices": [{"message": {"content": $content}}]}""")
+        assertEquals("Hi", AiService.replyText(reply("\" Hi \"")))
+        // A refusal or a tool call: no text, not a summary reading "null".
+        assertEquals("", AiService.replyText(reply("null")))
+        assertEquals("", AiService.replyText(reply("""[{"type": "text"}]""")))
+        assertEquals("", AiService.replyText(null))
     }
 
     @Test

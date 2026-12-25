@@ -55,6 +55,23 @@ class Release(val version: String, val date: String, val highlights: List<String
  */
 val CHANGELOG = listOf(
     Release(
+        "2.0.202", "Dec 25, 2026",
+        listOf(
+            "A big round of fixes from a full review of the app",
+            "New post: picking a community no longer overwrites that community's saved draft; it asks which to keep. A post still uploading when you leave keeps going, and never goes out as another account",
+            "Signing out also signs you out of Reddit's website inside Ilay, so the next sign-in starts clean",
+            "Feeds: a failed refresh keeps the list and says why, the loading spinner at the end no longer sticks, and votes or saves made on Reddit elsewhere show up",
+            "Saved, search and community pages show a Retry instead of loading forever when Reddit fails",
+            "Posts open faster with the website sign-in (the thread was being fetched twice)",
+            "Download saves every picture of a gallery, with the original image where there is one",
+            "The video viewer closes with a swipe down, and a clip that fails shows Retry",
+            "Editing a comment while it's translated edits your own text, not the translation",
+            "Comment search opens collapsed threads when you step to a match",
+            "Reddit links to a search open Ilay's search; wiki and submit links open in the browser",
+            "\"Clear all data\" is now \"Sign out and delete keys\", which is what it does",
+        ),
+    ),
+    Release(
         "2.0.201", "Dec 25, 2026",
         listOf(
             "A link to a comment opens on that comment, highlighted for a moment, instead of at the top of the post (#520)",

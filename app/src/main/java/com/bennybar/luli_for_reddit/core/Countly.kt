@@ -128,6 +128,8 @@ object Countly {
             out += when {
                 prev == "{id}" && segs.getOrNull(i - 2) == "comments" -> "{slug}"
                 prev != null && prev in named -> named.getValue(prev)
+                // /api/v1/<community>/post_requirements: the name comes before, not after.
+                segs.getOrNull(i + 1)?.startsWith("post_requirements") == true -> "{sub}"
                 looksLikeId(s) -> "{id}"
                 s.length > 40 -> "{x}"
                 else -> s.lowercase()

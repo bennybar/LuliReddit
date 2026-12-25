@@ -75,6 +75,7 @@ import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
 import coil3.compose.SubcomposeAsyncImage
 import com.bennybar.luli_for_reddit.app
+import com.bennybar.luli_for_reddit.core.isImageUrl
 import com.bennybar.luli_for_reddit.core.isVideoUrl
 import com.bennybar.luli_for_reddit.core.net.Redgifs
 import com.bennybar.luli_for_reddit.core.resolveVideoUrl
@@ -144,7 +145,13 @@ suspend fun openPostVideo(nav: AppNavigator, post: Post, thumb: String? = null) 
     var download = post.fallbackVideoUrl ?: src
     // RedGifs' own file whatever else Reddit sends with the post, as the feed plays it (#469).
     if (Redgifs.id(post.url) != null) {
-        val hd = Redgifs.resolve(post.url)
+        // The lookup takes a moment: another tap meanwhile would open a second viewer over the first.
+        if (!resolvingVideos.add(post.id)) return
+        val hd = try {
+            Redgifs.resolve(post.url)
+        } finally {
+            resolvingVideos.remove(post.id)
+        }
         if (hd != null) {
             src = hd
             download = hd
@@ -160,20 +167,28 @@ suspend fun openPostVideo(nav: AppNavigator, post: Post, thumb: String? = null) 
     )
 }
 
+/** The RedGifs posts [openPostVideo] is looking up now, by id. Main thread only. */
+private val resolvingVideos = HashSet<String>()
+
 /**
  * Saves a post's media from its ⋯ menu (r/IlayFR): the files its viewer's Download
- * saves, so a post in the feed or Browse media needn't be opened first. The image, each
- * of a gallery's images in turn, the GIF's mp4, or the video (RedGifs in HD, with sound).
+ * saves, so a post in the feed or Browse media needn't be opened first. The image (the
+ * original when the post links to it, as Share as media sends), a gallery's images under one
+ * dialog, the GIF's mp4, or the video (RedGifs in HD, with sound).
  */
 suspend fun downloadPostMedia(post: Post) {
     when (post.type) {
-        PostType.IMAGE -> saveMediaToGallery(post.previewUrl ?: post.url, isVideo = false, title = post.title)
+        PostType.IMAGE -> saveMediaToGallery(
+            if (isImageUrl(Uri.parse(post.url))) post.url else post.previewUrl ?: post.url, isVideo = false, title = post.title,
+        )
         PostType.GIF -> if (post.gifMp4Url != null) saveMediaToGallery(post.gifMp4Url, isVideo = true, title = post.title)
             else saveMediaToGallery(post.url, isVideo = false, title = post.title)
-        PostType.GALLERY -> for (g in post.gallery) saveMediaToGallery(g.url, isVideo = false, title = post.title)
+        // One dialog and one message for them all, and Cancel stops the rest (#416).
+        PostType.GALLERY -> saveAllMedia(post.gallery.map { it.url }, post.title)
         PostType.VIDEO -> {
             var download = post.fallbackVideoUrl ?: postVideoUrl(post)
-            if (post.hlsUrl == null && post.fallbackVideoUrl == null && Redgifs.id(post.url) != null) {
+            // RedGifs' own file whatever else Reddit sends with the post, as the viewer opens it (#469).
+            if (Redgifs.id(post.url) != null) {
                 Redgifs.resolve(post.url)?.let { download = it }
             }
             // As the viewer's Download: an HLS playlist only when it's Reddit's own (#261).

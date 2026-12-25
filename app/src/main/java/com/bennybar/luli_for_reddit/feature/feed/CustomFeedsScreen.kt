@@ -52,6 +52,7 @@ import com.bennybar.luli_for_reddit.nav.LocalNavigator
 import com.bennybar.luli_for_reddit.nav.Route
 import com.bennybar.luli_for_reddit.ui.Overlays
 import com.bennybar.luli_for_reddit.ui.friendlyError
+import com.bennybar.luli_for_reddit.ui.ErrorView
 import kotlinx.coroutines.launch
 
 /** Who owns a feed path (/user/<name>/m/<feed>), else the signed-in user. */
@@ -80,7 +81,7 @@ fun CustomFeedsScreen() {
         Box(Modifier.fillMaxSize().padding(top = padding.calculateTopPadding())) {
             when (val m = multis) {
                 Async.Loading -> Loading(Modifier.align(Alignment.Center))
-                is Async.Error -> Text("Couldn't load your custom feeds: ${friendlyError(m.error)}", Modifier.align(Alignment.Center).padding(32.dp))
+                is Async.Error -> ErrorView("Couldn't load your custom feeds: ${friendlyError(m.error)}", onRetry = { app.feed.loadMultireddits(force = true) })
                 is Async.Data -> if (m.value.isEmpty()) {
                     Column(Modifier.align(Alignment.Center).padding(32.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                         Text("No custom feeds yet. A custom feed mixes the communities you pick into one feed.")

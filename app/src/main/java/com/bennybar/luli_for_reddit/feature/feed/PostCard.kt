@@ -184,6 +184,9 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import com.bennybar.luli_for_reddit.ui.userName
 
+/** The vote each post is waiting to send to Reddit, by post id (main thread only; see [PostActions.vote]). */
+private val votesToSend = HashMap<String, Int>()
+
 /**
  * The actions behind a card. Network calls run on the app scope, so a vote
  * still completes (or rolls back) if the card scrolls away mid-request.
@@ -202,13 +205,35 @@ internal class PostActions(val post: Post, val nav: AppNavigator) {
         overrides.setVote(post, target)
         val learner = app.forYou.learner
         learner.vote(post, current, target)
+        // One request per post at a time, the latest vote last: two quick votes were two
+        // requests with no order between them, and the first one failing undid the second.
+        if (votesToSend.put(post.id, target) != null) return // the one in flight sends it after
         app.scope.launch {
-            try {
-                app.repository.vote(post.fullname, target)
-            } catch (e: Exception) {
-                overrides.setVote(post, current) // revert
-                learner.vote(post, target, current)
-                nav.showActionError("vote", e)
+            var sent = current // what Reddit has
+            var unsure = false // a request failed here: Reddit may have applied it all the same
+            while (true) {
+                val want = votesToSend[post.id] ?: break
+                if (want == sent && !unsure) {
+                    votesToSend.remove(post.id)
+                    break
+                }
+                try {
+                    app.repository.vote(post.fullname, want)
+                    sent = want
+                    unsure = false
+                } catch (e: Exception) {
+                    // A newer vote was made meanwhile: that one is sent, nothing to undo. Always:
+                    // a request that timed out may have reached Reddit, so `sent` can't be trusted.
+                    if (votesToSend[post.id] != want) {
+                        unsure = true
+                        continue
+                    }
+                    votesToSend.remove(post.id)
+                    overrides.setVote(post, sent) // revert
+                    learner.vote(post, want, sent)
+                    nav.showActionError("vote", e)
+                    break
+                }
             }
         }
     }
@@ -691,7 +716,7 @@ private fun BannerMedia(p: Post, a: PostActions, s: Settings, height: Dp) {
                 .mediaSource(p.id, RoundedCornerShape(corner(16.dp)))
                 .clip(RoundedCornerShape(corner(16.dp)))
                 .background(cs.surfaceContainerHighest)
-                .clickable(onClick = a::openMedia),
+                .clickable(onClickLabel = "Open media", onClick = a::openMedia),
         ) {
             if (url != null) FeedImage(url, Modifier.fillMaxSize(), standIn = p.previewMedUrl)
             if (p.type == PostType.VIDEO || p.type == PostType.GIF) PlayBadge(Modifier.align(Alignment.Center))
@@ -763,7 +788,7 @@ private fun Header(p: Post, a: PostActions, s: Settings) = ExactTaps {
                     content = cs.onSecondaryContainer,
                     fontSize = 13.sp,
                     // Pressed as the circle it is, not a square (#463).
-                    modifier = Modifier.clip(CircleShape).clickable(onClick = a::openSubreddit),
+                    modifier = Modifier.clip(CircleShape).clickable(onClickLabel = "open r/${p.subreddit}", onClick = a::openSubreddit),
                 )
                 if (s.postAvatars) PosterBadge(p, 13.dp, cs.surfaceContainerLow, Modifier.align(Alignment.BottomEnd).offset(3.dp, 3.dp))
             }
@@ -1033,7 +1058,7 @@ private fun MediaPreview(p: Post, a: PostActions, s: Settings, radius: Dp = 16.d
             .mediaSource(p.id, RoundedCornerShape(corner(radius)))
             .clip(RoundedCornerShape(corner(radius)))
             .background(cs.surfaceContainerHighest)
-            .clickable(onClick = a::openMedia),
+            .clickable(onClickLabel = "Open media", onClick = a::openMedia),
     ) {
         if (url != null) FeedImage(url, Modifier.fillMaxSize(), brokenIcon = true, standIn = p.previewMedUrl)
         if (p.type == PostType.VIDEO) PlayBadge(Modifier.align(Alignment.Center))
@@ -1087,7 +1112,7 @@ private fun LinkPreview(p: Post, a: PostActions) {
             .fillMaxWidth()
             .clip(RoundedCornerShape(corner(16.dp)))
             .background(cs.surfaceContainerHighest)
-            .clickable(onClick = a::openMedia),
+            .clickable(onClickLabel = "Open media", onClick = a::openMedia),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (p.thumbnailUrl != null) {
@@ -1126,7 +1151,7 @@ private fun ActionsRow(p: Post, a: PostActions) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         VotePill(score, likes, onUp = { a.vote(1) }, onDown = { a.vote(-1) })
         Spacer(Modifier.width(8.dp))
-        CountChip(Icons.Outlined.Chat, compactNumber(numComments), onClick = a::openDetail)
+        CountChip(Icons.Outlined.Chat, compactNumber(numComments), onClick = a::openDetail, description = "Comments")
         Spacer(Modifier.weight(1f))
         ReadToggle(p, a)
         IconButton(onClick = a::toggleSave) {
@@ -1149,7 +1174,7 @@ private fun SlimActionsRow(p: Post, a: PostActions) {
     Row(Modifier.padding(top = 6.dp, bottom = 2.dp), verticalAlignment = Alignment.CenterVertically) {
         VotePill(live.score, live.likes, onUp = { a.vote(1) }, onDown = { a.vote(-1) }, slim = true)
         Spacer(Modifier.width(6.dp))
-        CountChip(Icons.Outlined.Chat, compactNumber(live.numComments), onClick = a::openDetail, slim = true)
+        CountChip(Icons.Outlined.Chat, compactNumber(live.numComments), onClick = a::openDetail, slim = true, description = "Comments")
         Spacer(Modifier.weight(1f))
         CalmGhost(
             if (seen) Icons.Rounded.CheckCircle else Icons.Rounded.CheckCircleOutline,
@@ -1249,7 +1274,7 @@ private fun MiniButton(icon: ImageVector, tint: Color, label: String, onClick: (
 }
 
 @Composable
-private fun CountChip(icon: ImageVector, label: String, onClick: () -> Unit, slim: Boolean = false) {
+private fun CountChip(icon: ImageVector, label: String, onClick: () -> Unit, slim: Boolean = false, description: String? = null) {
     val cs = MaterialTheme.colorScheme
     val press = remember { MutableInteractionSource() }
     Row(
@@ -1261,7 +1286,8 @@ private fun CountChip(icon: ImageVector, label: String, onClick: () -> Unit, sli
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(if (slim) 5.dp else 6.dp),
     ) {
-        Icon(icon, null, Modifier.size(if (slim) 16.dp else 18.dp), tint = cs.onSurfaceVariant)
+        // (TalkBack read the number alone.)
+        Icon(icon, description, Modifier.size(if (slim) 16.dp else 18.dp), tint = cs.onSurfaceVariant)
         Text(label, color = cs.onSurfaceVariant, fontSize = if (slim) 13.sp else TextUnit.Unspecified)
     }
 }
@@ -1611,7 +1637,7 @@ private fun CalmHeader(p: Post, a: PostActions, s: Settings) {
                     container = bg,
                     content = fg,
                     // Pressed as the circle it is, not a square (#463).
-                    modifier = Modifier.clip(CircleShape).clickable(onClick = a::openSubreddit),
+                    modifier = Modifier.clip(CircleShape).clickable(onClickLabel = "open r/${p.subreddit}", onClick = a::openSubreddit),
                 )
                 if (s.postAvatars) {
                     val ring = if (LocalCalmOnCard.current) calmCardColor() else cs.surface
@@ -1710,7 +1736,7 @@ private fun CalmMedia(p: Post, a: PostActions, s: Settings, shape: androidx.comp
     if (p.type == PostType.LINK) {
         val img = cardImg(p, s) ?: p.thumbnailUrl
         val inApp = remember(p.url) { redditLinkLabel(p) }
-        Column(top.fillMaxWidth().clip(shape).background(calmControlColor()).clickable(onClick = a::openMedia)) {
+        Column(top.fillMaxWidth().clip(shape).background(calmControlColor()).clickable(onClickLabel = "Open media", onClick = a::openMedia)) {
             if (img != null) {
                 NsfwBlur(blur, blurredImageUrl = p.blurredPreviewUrl, revealKey = p.id, label = blurLabel(p, s), shape = RectangleShape) {
                     Box(Modifier.fillMaxWidth().aspectRatio(2f).background(cs.surfaceContainerHighest)) {
@@ -1761,7 +1787,7 @@ private fun CalmMedia(p: Post, a: PostActions, s: Settings, shape: androidx.comp
                     .mediaSource(p.id, shape)
                     .clip(shape)
                     .background(cs.surfaceContainerHighest)
-                    .clickable(onClick = a::openMedia),
+                    .clickable(onClickLabel = "Open media", onClick = a::openMedia),
             ) {
                 if (url != null) FeedImage(url, Modifier.fillMaxSize(), brokenIcon = true, standIn = p.previewMedUrl)
                 if (p.type == PostType.VIDEO || p.type == PostType.GIF) PlayBadge(Modifier.align(Alignment.Center))
@@ -2195,7 +2221,7 @@ private fun CompactActions(p: Post, a: PostActions) {
     Row(Modifier.padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
         VotePill(live.score, live.likes, onUp = { a.vote(1) }, onDown = { a.vote(-1) })
         Spacer(Modifier.width(8.dp))
-        CountChip(Icons.Outlined.Chat, compactNumber(live.numComments), onClick = a::openDetail)
+        CountChip(Icons.Outlined.Chat, compactNumber(live.numComments), onClick = a::openDetail, description = "Comments")
         Spacer(Modifier.weight(1f))
         CalmGhost(
             if (live.saved) Icons.Rounded.Bookmark else Icons.Rounded.BookmarkBorder,

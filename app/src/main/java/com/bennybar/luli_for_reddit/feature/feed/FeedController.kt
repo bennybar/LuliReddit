@@ -100,8 +100,15 @@ class FeedController(val key: String) {
     // The load gave up on Reddit and shows the saved page: it tries again when Android reports
     // a network (#428), rather than waiting for the keep time or a pull.
     @Volatile private var onSavedCopy = false
+    // The network there was when a feed on its saved page began to watch: Android reports it at
+    // once, and with it up and Reddit failing, loading again only failed again (three more tries).
+    @Volatile private var networkAtWatch: android.net.Network? = null
     private val networkBack = object : android.net.ConnectivityManager.NetworkCallback() {
         override fun onAvailable(network: android.net.Network) {
+            if (network == networkAtWatch) {
+                networkAtWatch = null
+                return
+            }
             scope.launch(Dispatchers.Main) {
                 if (onSavedCopy && !isBuilding && current != null) {
                     log("the network is back: loading again")
@@ -118,6 +125,8 @@ class FeedController(val key: String) {
     // Bumped whenever the list is replaced (load, refresh, sort, "New posts"),
     // so a page that was in flight for the old list is dropped, not appended.
     private var generation = 0
+    // The generation the last next-page request was made in (see rebuild's failure).
+    private var moreGeneration = 0
     private var lastLoaded = 0L
     private var buildJob: Job? = null
 
@@ -216,7 +225,12 @@ class FeedController(val key: String) {
         watchingNetwork = on
         runCatching {
             val cm = app.context.getSystemService(android.net.ConnectivityManager::class.java)
-            if (on) cm.registerDefaultNetworkCallback(networkBack) else cm.unregisterNetworkCallback(networkBack)
+            if (on) {
+                networkAtWatch = cm.activeNetwork
+                cm.registerDefaultNetworkCallback(networkBack)
+            } else {
+                cm.unregisterNetworkCallback(networkBack)
+            }
         }
     }
 
@@ -233,7 +247,10 @@ class FeedController(val key: String) {
     val deckMode: Boolean get() = redditHome || forYou
 
     init {
-        if (isFrontpage) AppAway.watch()
+        // Every feed, not only the frontpage: with a favorite shown on Home (#311) there may
+        // be no frontpage feed, and "Refresh feed on open" first heard of the app leaving
+        // when it was asked, on the way back.
+        AppAway.watch()
         if (isFrontpage) runCatching { app.context.getSystemService(android.net.ConnectivityManager::class.java).registerDefaultNetworkCallback(networkBack) }
         // Reddit Home deals its cards straight from the page; the full posts
         // (media, video, NSFW…) arrive moments later and replace them in place.
@@ -384,6 +401,14 @@ class FeedController(val key: String) {
             looked += next.items.size
             page = dropRead(next)
         }
+        // A post you voted on, saved or opened keeps its own copy of the score, comment count
+        // and saved state (PostOverrides): Reddit's fresh one replaces it, or the card showed
+        // them as they were then. Not For You or Home: a page of theirs can carry a copy
+        // fetched with an earlier page, older than a vote made since.
+        if (!page.fromCache && !deckMode) {
+            val overridden = app.postOverrides.state.value
+            if (overridden.isNotEmpty()) for (p in page.items) if (p.id in overridden) app.postOverrides.syncFromServer(p)
+        }
         return page to looked
     }
 
@@ -499,8 +524,9 @@ class FeedController(val key: String) {
         showingCache = false
         lastLoaded = System.currentTimeMillis()
         // The cached page was being scrolled: the fresh one waits behind "New posts"
-        // (it replaced the list under the finger).
-        if (cached != null && scrolledOverCache) {
+        // (it replaced the list under the finger). With that button off in Settings there's
+        // nothing to wait behind: the fresh page shows.
+        if (cached != null && scrolledOverCache && app.settings.value.newPostsPill) {
             val shown = cached.items.mapTo(HashSet()) { it.id }
             val fresh = listing.items.any { it.id !in shown }
             if (fresh) {
@@ -528,7 +554,14 @@ class FeedController(val key: String) {
         // hidden browser now, not only when the feed itself goes away.
         if (isFrontpage && !redditHome && !blendOn) app.forYou.redditHome.dispose()
         val hadData = current != null
-        if (showLoading) _ui.value = FeedUi.Loading
+        if (showLoading) {
+            _ui.value = FeedUi.Loading
+            // The saved page that was painted is gone with the list (a sort or feed change, Retry):
+            // kept, a failed load showed the old sort's posts under the new one.
+            showingCache = false
+            paintedCache = null
+            scrolledOverCache = false
+        }
         val job = scope.launch {
             // Starting or coming back to the app ([retry]), the network may still be waking up (#393):
             // after a night away the first try failed and the old posts stayed until a pull.
@@ -554,6 +587,9 @@ class FeedController(val key: String) {
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
+                    // The list stays, and its next page was dropped when this load began: clear
+                    // its spinner, or it stayed for good and nothing paged again.
+                    current?.let { if (it.loadingMore && moreGeneration != generation) _ui.value = FeedUi.Data(it.copy(loadingMore = false)) }
                     if (waits.hasNext()) {
                         val wait = waits.next()
                         log("try failed (${e.message ?: e.javaClass.simpleName}): trying again in ${wait / 1000} s")
@@ -639,7 +675,8 @@ class FeedController(val key: String) {
      * Older than [maxAgeMillis], it loads anew; the old list stays up meanwhile.
      */
     fun reloadIfOld(maxAgeMillis: Long = 5 * 60_000L) {
-        if (isBuilding || current == null || current?.hasPending == true) return
+        // (A page staged behind "New posts" that long ago is old too: it goes with the list.)
+        if (isBuilding || current == null) return
         val age = System.currentTimeMillis() - lastLoaded
         if (age < maxAgeMillis) return
         log("opened again: loaded ${ago(age)} ago, loading new posts")
@@ -664,9 +701,10 @@ class FeedController(val key: String) {
     }
 
     fun refreshIfStale(maxAgeMillis: Long = 5 * 60_000L) {
-        if (isBuilding) return
-        val cur = current ?: return
-        if (cur.hasPending) return // already staged
+        if (isBuilding || current == null) return
+        // Settings › "New posts" button off (#292): nothing is staged, pull to refresh instead.
+        if (!app.settings.value.newPostsPill) return
+        // (A page already staged is checked again once it's old, and replaced.)
         val age = System.currentTimeMillis() - lastLoaded
         if (age < maxAgeMillis) {
             if (AppAway.justBack()) log("back: loaded ${ago(age)} ago, not checked for new posts")
@@ -732,6 +770,7 @@ class FeedController(val key: String) {
         // Paging off a cached page would be overwritten by the fresh one.
         if (showingCache) return
         val gen = generation
+        moreGeneration = gen
         _ui.value = FeedUi.Data(cur.copy(loadingMore = true, moreFailed = false))
         scope.launch {
             try {

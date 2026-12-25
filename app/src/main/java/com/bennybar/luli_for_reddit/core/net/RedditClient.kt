@@ -62,7 +62,10 @@ class RedditClient(
 
     // Auth-mode config, lazily loaded and refreshed on login / switch / resume.
     private val configLock = Mutex()
-    @Volatile private var configured = false
+    // Bumped by invalidateAuthConfig: a read that started before it is for the account
+    // before, and mustn't count as this one's.
+    private val generation = java.util.concurrent.atomic.AtomicInteger(0)
+    @Volatile private var loadedGeneration = -1
     @Volatile private var webMode = false
     @Volatile private var webCookie: String? = null
     @Volatile private var webModhash: String? = null
@@ -76,21 +79,22 @@ class RedditClient(
 
     /** Force a re-read of the auth mode on the next request (login / account switch). */
     fun invalidateAuthConfig() {
-        configured = false
+        generation.incrementAndGet()
         token = null
         tokenExpiry = null
     }
 
     private suspend fun ensureConfig() {
-        if (configured) return
+        if (loadedGeneration == generation.get()) return
         configLock.withLock {
-            if (configured) return
+            val gen = generation.get()
+            if (loadedGeneration == gen) return
             webMode = store.authMode() == "web"
             webCookie = if (webMode) store.webCookie() else null
             webModhash = if (webMode) store.webModhash() else null
             username = store.username() ?: ""
             cacheUser = username.lowercase()
-            configured = true
+            loadedGeneration = gen
         }
     }
 
@@ -152,7 +156,7 @@ class RedditClient(
             renewedAt = System.currentTimeMillis()
             if (fresh == null) return@withLock false
             // An account switch while renewing: the fresh cookie is the old account's.
-            if (!configured || username != user) return@withLock false
+            if (loadedGeneration != generation.get() || username != user) return@withLock false
             webCookie = fresh
             store.updateWebCookie(fresh, user)
             true

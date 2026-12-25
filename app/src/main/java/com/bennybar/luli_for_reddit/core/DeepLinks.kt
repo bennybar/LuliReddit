@@ -103,6 +103,15 @@ fun routeForRedditUrl(uri: Uri): Route? {
     // is a post, not the subreddit; /u/<name>/s/<code> a custom feed, not the user.
     if (segs.size >= 4 && (segs[0] == "r" || segs[0] == "u" || segs[0] == "user") && segs[2] == "s") return null
 
+    // Search: /search?q=… or /r/<sub>/search?q=…
+    if (segs.lastOrNull() == "search" && (segs.size == 1 || segs.size == 3 && segs[0] == "r")) {
+        val q = uri.getQueryParameter("q")
+        if (!q.isNullOrBlank()) return Route.Search(subreddit = segs.getOrNull(1), query = q)
+        if (segs.size == 1) return null
+    }
+    // A community's pages Ilay has no screen for: the caller opens them on the web.
+    if (segs.size >= 3 && segs[0] == "r" && segs[2] in setOf("wiki", "w", "about", "submit")) return null
+
     // Multireddit: /user/<name>/m/<multi>
     if (segs.size >= 4 && (segs[0] == "user" || segs[0] == "u") && segs[2] == "m") {
         return Route.Multireddit(segs[1], segs[3])

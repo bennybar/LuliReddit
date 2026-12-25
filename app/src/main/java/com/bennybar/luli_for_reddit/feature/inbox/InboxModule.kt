@@ -180,8 +180,11 @@ class InboxModule(private val c: AppContainer) : UserScoped {
     private fun isNew(fullname: String): Boolean? =
         tabs.values.firstNotNullOfOrNull { f -> f.value.items.firstOrNull { it.fullname == fullname }?.isNew }
 
-    /** Optimistically marks one item read locally, on the server and on Reddit's notification list. */
-    fun markRead(fullname: String) {
+    /**
+     * Optimistically marks one item read locally, on the server and on Reddit's notification list.
+     * [sent]: Reddit was told already (a notification's "Mark as read"), so only the rest is done.
+     */
+    fun markRead(fullname: String, sent: Boolean = false) {
         // Its notification goes even when the item reads as read already (#366).
         InboxNotifications.clear(c.context, listOf(fullname))
         // Already read: nothing to send (a repeated swipe used to fire again and
@@ -190,7 +193,7 @@ class InboxModule(private val c: AppContainer) : UserScoped {
         mapItem(fullname) { it.copy(isNew = false) }
         c.scope.launch {
             try {
-                c.repository.markRead(fullname)
+                if (!sent) c.repository.markRead(fullname)
                 refreshUnread()
             } catch (_: Exception) { /* keep optimistic state */ }
         }

@@ -52,6 +52,8 @@ import androidx.compose.material.icons.outlined.FilterAlt
 import androidx.compose.material.icons.outlined.Flag
 import androidx.compose.material.icons.outlined.GifBox
 import androidx.compose.material.icons.outlined.ReportGmailerrorred
+import androidx.compose.material.icons.outlined.Schedule
+import com.bennybar.luli_for_reddit.feature.reminders.PostReminders
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.outlined.VisibilityOff
 import com.bennybar.luli_for_reddit.feature.media.shareAsMedia
@@ -104,6 +106,7 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.bennybar.luli_for_reddit.app
 import com.bennybar.luli_for_reddit.feature.feed.filterOutSub
 import com.bennybar.luli_for_reddit.feature.feed.hideSubFromHome
@@ -531,7 +534,8 @@ private fun <T> ComposeSheet(
             val sendPress = rememberPressShape(20.dp)
             Button(
                 onClick = ::submit,
-                enabled = !busy && !attaching && redditLength(value.text.trim()) <= limit,
+                // Nothing to send yet: off, as submit would only return.
+                enabled = !busy && !attaching && (value.text.isNotBlank() || media != null) && redditLength(value.text.trim()) <= limit,
                 modifier = Modifier.fillMaxWidth(),
                 colors = sendingButtonColors(busy),
                 interactionSource = sendPress.source,
@@ -670,6 +674,13 @@ private fun PostActionsSheet(post: Post, onComment: (() -> Unit)?, onSort: (susp
                     act(if (saved) Icons.Rounded.Bookmark else Icons.Outlined.BookmarkBorder, if (saved) "Unsave" else "Save") {
                         com.bennybar.luli_for_reddit.feature.feed.PostActions(post, app.navigator).toggleSave()
                     }
+                    // A saved post's reminder, also after the "Saved · Remind me" snackbar has gone.
+                    if (saved) {
+                        val due = PostReminders.pending.value[post.id]
+                        act(Icons.Outlined.Schedule, if (due == null) "Remind me" else "Reminder", due?.let { PostReminders.whenLabel(app.context, it) }) {
+                            PostReminders.manage(post)
+                        }
+                    }
                 }
                 act(
                     if (savedOffline) Icons.Rounded.OfflinePin else Icons.Outlined.DownloadForOffline,
@@ -705,7 +716,10 @@ private fun PostActionsSheet(post: Post, onComment: (() -> Unit)?, onSort: (susp
             MenuGroup {
                 act(Icons.Outlined.Flag, "Report") { showReportDialog(post.fullname, post.subreddit) }
                 if (post.author != "[deleted]") act(Icons.Outlined.Palette, "Colour ${userName(post.author)}") { com.bennybar.luli_for_reddit.ui.pickUserColor(post.author) } // #407
-                act(Icons.Rounded.Block, "Block ${userName(post.author)}") { confirmBlockUser(post.author) }
+                // Not yourself, and not nobody.
+                if (post.author != "[deleted]" && !post.author.equals(app.session.username, ignoreCase = true)) {
+                    act(Icons.Rounded.Block, "Block ${userName(post.author)}") { confirmBlockUser(post.author) }
+                }
             }
             if (post.canModPost) {
                 MenuLabel("Moderate")
@@ -879,53 +893,60 @@ suspend fun showReportDialog(fullname: String, subreddit: String? = null, send: 
 }
 
 private suspend fun showCrosspostDialog(post: Post) {
-    val result = Overlays.show<Pair<String, String>> { done ->
-        var sr by remember { mutableStateOf("") }
-        var title by remember { mutableStateOf(post.title) }
-        AlertDialog(
-            onDismissRequest = { done(null) },
-            title = { Text("Crosspost") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    TextField(
-                        value = sr,
-                        onValueChange = { sr = it },
-                        label = { Text("Subreddit") },
-                        prefix = { Text("r/") },
-                        singleLine = true,
-                        keyboardOptions = KeyboardOptions(autoCorrectEnabled = false),
-                        shape = BloomFieldShape,
-                        colors = bloomFieldColors(),
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                    TextField(
-                        value = title,
-                        onValueChange = { title = it },
-                        label = { Text("Title") },
-                        minLines = 1,
-                        maxLines = 2,
-                        keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
-                        shape = BloomFieldShape,
-                        colors = bloomFieldColors(),
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                }
-            },
-            confirmButton = {
-                Button(onClick = {
+    // What was typed: the dialog comes back with it when the crosspost fails.
+    var typed = "" to post.title
+    // Why the last try failed, in the dialog: a snackbar sits behind its scrim.
+    var failed: String? = null
+    while (true) {
+        val result = Overlays.show<Pair<String, String>> { done ->
+            var sr by remember { mutableStateOf(typed.first) }
+            var title by remember { mutableStateOf(typed.second) }
+            AlertDialog(
+                onDismissRequest = { done(null) },
+                title = { Text("Crosspost") },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        TextField(
+                            value = sr,
+                            onValueChange = { sr = it },
+                            label = { Text("Subreddit") },
+                            prefix = { Text("r/") },
+                            singleLine = true,
+                            keyboardOptions = KeyboardOptions(autoCorrectEnabled = false),
+                            shape = BloomFieldShape,
+                            colors = bloomFieldColors(),
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                        TextField(
+                            value = title,
+                            onValueChange = { title = it },
+                            label = { Text("Title") },
+                            minLines = 1,
+                            maxLines = 2,
+                            keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
+                            shape = BloomFieldShape,
+                            colors = bloomFieldColors(),
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                        failed?.let { Text(it, color = MaterialTheme.colorScheme.error, fontSize = 13.sp) }
+                    }
+                },
+                confirmButton = {
                     val s = sr.trim().removePrefix("r/")
-                    if (s.isNotEmpty() && title.trim().isNotEmpty()) done(s to title.trim())
-                }) { Text("Post") }
-            },
-            dismissButton = { TextButton(onClick = { done(null) }) { Text("Cancel") } },
-        )
-    } ?: return
-    val (srName, title) = result
-    try {
-        val id = app.repository.submitCrosspost(srName, title, post.fullname)
-        app.navigator.push(Route.Post(srName, id))
-    } catch (e: Exception) {
-        snack("Crosspost failed: ${errorText(e)}")
+                    Button(onClick = { done(s to title.trim()) }, enabled = s.isNotEmpty() && title.isNotBlank()) { Text("Post") }
+                },
+                dismissButton = { TextButton(onClick = { done(null) }) { Text("Cancel") } },
+            )
+        } ?: return
+        typed = result
+        val (srName, title) = result
+        try {
+            val id = app.repository.submitCrosspost(srName, title, post.fullname)
+            app.navigator.push(Route.Post(srName, id))
+            return
+        } catch (e: Exception) {
+            failed = "Crosspost failed: ${errorText(e)}"
+        }
     }
 }
 

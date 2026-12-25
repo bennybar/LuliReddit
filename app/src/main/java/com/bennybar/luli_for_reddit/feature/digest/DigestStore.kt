@@ -93,8 +93,10 @@ class DigestStore(private val context: Context, private val raw: (String) -> Jso
     private fun fileFor(user: String) = File(context.filesDir, "digest_${user.lowercase()}.json")
 
 
+    // The repository's copy first, the file's when it has none: the file's came first, so
+    // after a restart the day showed the points and comments from when a post was first seen.
     private fun encode(days: List<DigestDay>): String = encodeDigestDays(days) { id ->
-        synchronized(rawCache) { rawCache[id] } ?: raw(id)?.also { r -> synchronized(rawCache) { rawCache[id] = r } }
+        raw(id)?.also { r -> synchronized(rawCache) { rawCache[id] = r } } ?: synchronized(rawCache) { rawCache[id] }
     }
 
     private fun decode(json: JsonElement): List<DigestDay> = decodeDigestDays(json) { id, r -> synchronized(rawCache) { rawCache[id] = r } }

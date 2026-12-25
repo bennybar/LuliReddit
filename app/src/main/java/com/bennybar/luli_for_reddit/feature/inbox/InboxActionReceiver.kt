@@ -42,6 +42,8 @@ class InboxActionReceiver : BroadcastReceiver() {
                     app.repository.sendReply(fullname, reply)
                 }
                 app.repository.markRead(fullname)
+                // Sent above, where a failure can be told: here only the app's row and badge follow.
+                app.scope.launch { app.inbox.markRead(fullname, sent = true) }
                 NotificationManagerCompat.from(context).cancel(id)
             } catch (e: Exception) {
                 failed(context, id, open, if (reply != null) "Couldn't send your reply" else "Couldn't mark it as read", e, reply)

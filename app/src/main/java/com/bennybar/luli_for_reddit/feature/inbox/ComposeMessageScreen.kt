@@ -36,10 +36,10 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -60,6 +60,7 @@ import com.bennybar.luli_for_reddit.feature.compose.LengthCounter
 import com.bennybar.luli_for_reddit.feature.compose.keyboardMediaReceiver
 import com.bennybar.luli_for_reddit.feature.compose.redditLength
 import com.bennybar.luli_for_reddit.nav.LocalNavigator
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
@@ -71,14 +72,12 @@ private const val DRAFT_KEY = "compose_msg"
 @Composable
 fun ComposeMessageScreen(to: String?) {
     val nav = LocalNavigator.current
-    val scope = rememberCoroutineScope()
-    // Restore the saved draft, unless it was to someone else than [to].
-    val draft = remember {
-        runCatching { app.drafts.get(DRAFT_KEY)?.let { AppJson.parseToJsonElement(it) } }.getOrNull()
-            ?.takeIf { d -> to.isNullOrEmpty() || d["to"].str().isNullOrEmpty() || d["to"].str().equals(to, ignoreCase = true) }
-    }
+    // A message opened for someone has a draft of its own, so writing to one person doesn't
+    // replace what was being written to another; with no recipient it's the one there always was.
+    val draftKey = remember { if (to.isNullOrEmpty()) DRAFT_KEY else "${DRAFT_KEY}_${to.lowercase()}" }
+    val draft = remember { runCatching { app.drafts.get(draftKey)?.let { AppJson.parseToJsonElement(it) } }.getOrNull() }
     var toField by remember {
-        mutableStateOf(TextFieldValue(if (to.isNullOrEmpty()) draft["to"].str() ?: "" else to))
+        mutableStateOf(TextFieldValue(draft["to"].str()?.takeIf { it.isNotEmpty() } ?: to.orEmpty()))
     }
     var subject by remember { mutableStateOf(TextFieldValue(draft["subject"].str() ?: "")) }
     var body by remember { mutableStateOf(TextFieldValue(draft["body"].str() ?: "")) }
@@ -88,15 +87,25 @@ fun ComposeMessageScreen(to: String?) {
     // A picked file still being read: sending now would go without it.
     var attaching by remember { mutableStateOf(false) }
 
-    fun saveDraft() = app.drafts.save(
-        DRAFT_KEY,
-        buildJsonObject {
-            put("to", toField.text)
-            put("subject", subject.text)
-            put("body", body.text)
-        }.toString(),
-        buildJsonObject { put("kind", "msg") },
-    )
+    // The screen is gone (Back while it was sending): the send still finishes, without navigating.
+    var left by remember { mutableStateOf(false) }
+    DisposableEffect(Unit) { onDispose { left = true } }
+
+    fun saveDraft() {
+        // Nothing written (the recipient it opened with isn't): no "(empty)" row in Drafts.
+        if (subject.text.isBlank() && body.text.isBlank() && (toField.text.isBlank() || toField.text.equals(to, ignoreCase = true))) {
+            return app.drafts.clear(draftKey)
+        }
+        app.drafts.save(
+            draftKey,
+            buildJsonObject {
+                put("to", toField.text)
+                put("subject", subject.text)
+                put("body", body.text)
+            }.toString(),
+            buildJsonObject { put("kind", "msg") },
+        )
+    }
 
     fun send() {
         val recipient = toField.text.trim().removePrefix("/").removePrefix("u/")
@@ -109,20 +118,28 @@ fun ComposeMessageScreen(to: String?) {
         }
         busy = true
         error = null
-        scope.launch {
+        val user = app.session.username
+        // On the app scope: leaving the screen mustn't cancel a message on its way.
+        app.scope.launch {
             try {
                 if (m != null) {
                     // Reddit messages are markdown-text only, so host on Catbox + link.
                     val url = uploadToCatbox(m.bytes, m.filename)
                     text = if (text.isEmpty()) url else "$text\n\n$url"
                 }
+                // The repository follows the session: after an account switch it would go out as the other account.
+                if (app.session.username != user) throw Exception("You switched accounts, so this wasn't sent")
                 app.repository.composeMessage(to = recipient, subject = subj, text = text)
-                app.drafts.clear(DRAFT_KEY)
+                // The sender's draft, whoever is signed in by now.
+                app.drafts.clear(draftKey, user)
                 nav.showSnackbar("Message sent")
-                nav.pop()
+                if (!left) nav.pop()
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 busy = false
                 error = (e.message ?: e.toString()).removePrefix("Exception: ")
+                if (left) nav.showSnackbar("Your message wasn't sent, and is kept as a draft: ${error.orEmpty()}")
             }
         }
     }

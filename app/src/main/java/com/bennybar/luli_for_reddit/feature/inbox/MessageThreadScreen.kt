@@ -105,14 +105,16 @@ fun MessageThreadScreen(fullname: String) {
     var loadError by remember { mutableStateOf<Throwable?>(null) }
     var attempt by remember { mutableStateOf(0) }
 
-    // Opened from a notification: the thread isn't in memory, so fetch it.
+    // The item in memory paints at once, and the thread is always fetched: opened from a
+    // notification there's nothing in memory, and from All or Unread only that one message.
     LaunchedEffect(attempt) {
-        if (root != null) return@LaunchedEffect
         loadError = null
         try {
             root = app.repository.getMessageThread(fullname) ?: throw Exception("This message is no longer available.")
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
-            loadError = e
+            if (root == null) loadError = e
         }
     }
 
@@ -140,7 +142,8 @@ fun MessageThreadScreen(fullname: String) {
     ) { padding ->
         Box(Modifier.fillMaxSize().padding(top = padding.calculateTopPadding())) {
             when {
-                r != null -> Thread(listOf(r), conversation = false)
+                // The draft stays under the message that was opened, whichever the thread's first is.
+                r != null -> Thread(listOf(r), conversation = false, draftKey = "msgreply_$fullname")
                 loadError != null -> ErrorView(loadError, onRetry = { attempt++ })
                 else -> Loading(Modifier.align(Alignment.Center))
             }
@@ -222,14 +225,20 @@ fun ConversationScreen(key: String) {
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun Thread(threads: List<InboxItem>, conversation: Boolean) {
+private fun Thread(threads: List<InboxItem>, conversation: Boolean, draftKey: String = "msgreply_${threads.last().fullname}") {
     val root = threads.last()
     val nav = LocalNavigator.current
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val draftKey = "msgreply_${root.fullname}"
     val me = app.session.username
-    val entries = remember(threads) { mutableStateListOf<ChatEntry>().apply { addAll(chatEntries(threads, me, dividers = conversation)) } }
+    // Sent from here. The fetched thread landing just after a quick send builds the chat
+    // again (the reply and an attached photo stay), with what it doesn't have yet, as iOS.
+    val sent = remember { mutableStateListOf<ChatEntry.Message>() }
+    val entries = remember(threads, sent.size) {
+        val fresh = chatEntries(threads, me, dividers = conversation)
+        val bodies = fresh.mapNotNull { (it as? ChatEntry.Message)?.message?.body }.toSet()
+        fresh + sent.filter { it.message.body !in bodies }
+    }
     val messages = entries.filterIsInstance<ChatEntry.Message>().map { it.message }
     var reply by remember { mutableStateOf(TextFieldValue(app.drafts.get(draftKey) ?: "")) }
     var media by remember { mutableStateOf<MediaAttachment?>(null) }
@@ -262,18 +271,25 @@ private fun Thread(threads: List<InboxItem>, conversation: Boolean) {
         sending = true
         // Reply to the most recent real message in the thread for correct threading.
         val target = messages.last { !it.fullname.startsWith("local_") }.fullname
-        scope.launch {
+        val user = app.session.username
+        // On the app scope: leaving the conversation mustn't cancel a message on its way.
+        app.scope.launch {
             try {
                 if (m != null) {
                     // Reddit messages are markdown-text only, so host on Catbox + link.
                     val url = uploadToCatbox(m.bytes, m.filename)
                     text = if (text.isEmpty()) url else "$text\n\n$url"
                 }
+                // The repository follows the session: after an account switch it would go out as the other account.
+                if (app.session.username != user) throw Exception("You switched accounts, so this wasn't sent")
                 app.repository.sendReply(target, text)
-                app.drafts.clear(draftKey)
-                entries.add(
+                // The sender's draft, whoever is signed in by now.
+                app.drafts.clear(draftKey, user)
+                // The Messages list has it too from now: it was only on this screen, and gone on reopening.
+                if (app.inbox.tab("messages").value.items.isNotEmpty()) app.inbox.refresh("messages")
+                sent.add(
                     ChatEntry.Message(InboxItem(
-                        fullname = "local_${entries.size}",
+                        fullname = "local_${sent.size}",
                         kind = InboxKind.MESSAGE,
                         author = me.ifEmpty { "you" },
                         subject = root.subject,
@@ -283,6 +299,8 @@ private fun Thread(threads: List<InboxItem>, conversation: Boolean) {
                 )
                 reply = TextFieldValue("")
                 media = null
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 nav.showSnackbar((e.message ?: e.toString()).removePrefix("Exception: "))
             } finally {

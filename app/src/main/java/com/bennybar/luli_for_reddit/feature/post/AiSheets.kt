@@ -181,6 +181,8 @@ private fun SummarySheet(
         scope.launch {
             val out = try {
                 Translate.translate(app.context, listOf(text), from, to)?.single()
+            } catch (e: CancellationException) {
+                throw e // the sheet closed mid-translation: nothing to report
             } catch (e: Exception) {
                 snack("Couldn't translate: ${e.message}")
                 null

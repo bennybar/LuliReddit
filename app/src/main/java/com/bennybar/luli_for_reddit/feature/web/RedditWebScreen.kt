@@ -6,11 +6,13 @@ import android.graphics.Bitmap
 import android.net.Uri
 import android.webkit.CookieManager
 import android.webkit.RenderProcessGoneDetail
+import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.activity.compose.BackHandler
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
@@ -35,6 +37,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -48,7 +51,9 @@ import com.bennybar.luli_for_reddit.core.RedditConstants
 import com.bennybar.luli_for_reddit.core.net.loadWebSessionCookies
 import com.bennybar.luli_for_reddit.core.routeForRedditUrl
 import com.bennybar.luli_for_reddit.feature.feed.BloomTopBar
+import com.bennybar.luli_for_reddit.feature.media.launchForResult
 import com.bennybar.luli_for_reddit.nav.LocalNavigator
+import kotlinx.coroutines.launch
 
 /** Reddit pages Ilay opens signed in (website sign-in only). */
 object RedditWeb {
@@ -90,6 +95,7 @@ fun RedditWebScreen(url: String, title: String) {
     var crashed by remember { mutableStateOf(false) }
     val startRoute = remember(url) { routeForRedditUrl(Uri.parse(url)) }
     val navigator by rememberUpdatedState(nav)
+    val scope = rememberCoroutineScope()
 
     BackHandler(enabled = canGoBack) { view?.goBack() }
     DisposableEffect(Unit) { onDispose { view?.destroy() } }
@@ -111,7 +117,13 @@ fun RedditWebScreen(url: String, title: String) {
     Scaffold(
         topBar = {
             BloomTopBar(title, actions = {
-                IconButton(onClick = { view?.reload() }) { Icon(Icons.Rounded.Refresh, "Reload") }
+                IconButton(onClick = {
+                    // After the page stopped working its WebView is gone: a new one, loading it again.
+                    if (crashed) {
+                        progress = 0
+                        crashed = false
+                    } else view?.reload()
+                }) { Icon(Icons.Rounded.Refresh, "Reload") }
                 IconButton(onClick = { nav.openInBrowser(view?.url ?: url) }) { Icon(Icons.AutoMirrored.Rounded.OpenInNew, "Open in browser") }
             })
         },
@@ -142,6 +154,16 @@ fun RedditWebScreen(url: String, title: String) {
                             webChromeClient = object : WebChromeClient() {
                                 override fun onProgressChanged(view: WebView, newProgress: Int) {
                                     progress = newProgress
+                                }
+
+                                // Attaching a file (a picture in chat): the system's picker, its
+                                // pick handed back to the page. Without this the button did nothing.
+                                override fun onShowFileChooser(view: WebView, callback: ValueCallback<Array<Uri>>, params: WebChromeClient.FileChooserParams): Boolean {
+                                    scope.launch {
+                                        val result = launchForResult(ActivityResultContracts.StartActivityForResult(), params.createIntent())
+                                        callback.onReceiveValue(result?.let { WebChromeClient.FileChooserParams.parseResult(it.resultCode, it.data) })
+                                    }
+                                    return true
                                 }
                             }
                             webViewClient = object : WebViewClient() {

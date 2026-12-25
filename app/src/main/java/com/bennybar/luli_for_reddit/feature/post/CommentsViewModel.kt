@@ -8,6 +8,7 @@ import com.bennybar.luli_for_reddit.app
 import com.bennybar.luli_for_reddit.core.Analytics
 import com.bennybar.luli_for_reddit.core.Translate
 import com.bennybar.luli_for_reddit.data.COMMENT_SORTS
+import com.bennybar.luli_for_reddit.data.GQL_MORE
 import com.bennybar.luli_for_reddit.model.Comment
 import com.bennybar.luli_for_reddit.model.Post
 import com.bennybar.luli_for_reddit.model.Flair
@@ -126,10 +127,17 @@ class CommentsViewModel(
     // The tree changed locally (vote, reply, edit, load more…) since the first
     // page: the full page then must not replace it.
     private var touched = false
+    // Counts loads (a new sort, a refresh): "more replies" asked for before one belong to the thread it replaced.
+    private var loadGeneration = 0
+    // The comments a refresh found on screen: they keep how you left them, collapsed or open.
+    private var keptIds: Set<String> = emptySet()
     // The thread's language and every text translated so far, per target
     // language, kept while the original is shown.
     private var language: String? = null
     private val translations = HashMap<String, HashMap<String, String>>()
+    // The language asked for last (null: the original): a translation that ends after
+    // "Show original", or after another language was picked, is kept but not shown.
+    private var wanted: String? = null
 
     init {
         load(showLoading = true)
@@ -181,12 +189,17 @@ class CommentsViewModel(
         val avatarSort = sort
         val firstPage = t.comments
         viewModelScope.launch { app.authorAvatars.loadFor(postId, avatarSort, firstPage) }
-        val collapsed = startCollapsed(t.comments)
+        // A refresh (the thread is still on screen) keeps what you collapsed or opened by
+        // hand: only comments new to it start collapsed by the rules.
+        val old = _state.value.thread
+        keptIds = old?.let { CommentTree.flatten(it.comments, emptySet()).mapTo(HashSet()) { c -> c.id } } ?: emptySet()
+        val collapsed = (old?.collapsed ?: emptySet()) + startCollapsed(t.comments, skip = keptIds)
         // Fetch the full page only when the first one was cut short (it ends in
-        // "load more" rows); a small thread is already complete.
+        // "load more" rows); a small thread is already complete. Not after GraphQL
+        // (its "more" rows hold a cursor): it takes no limit, so the same page would come again.
         return withContext(Dispatchers.Default) {
             val thread = PostThread(t.post, app.commentVotes.apply(arranged(t.comments)), collapsed)
-            thread to (paged && CommentTree.flatten(t.comments, emptySet()).any { it.isMore })
+            thread to (paged && CommentTree.flatten(t.comments, emptySet()).any { it.isMore && it.moreChildren.firstOrNull()?.startsWith(GQL_MORE) != true })
         }
     }
 
@@ -210,7 +223,7 @@ class CommentsViewModel(
         // New comments start collapsed by the same rules as on first load.
         val autoMod = withContext(Dispatchers.Default) {
             val known = CommentTree.flatten(cur.comments, emptySet()).mapTo(HashSet()) { it.id }
-            startCollapsed(full.comments, skip = known)
+            startCollapsed(full.comments, skip = known + keptIds)
         }
         if (touched) return
         // Collapse state from the latest thread: a toggle made while the full
@@ -225,6 +238,7 @@ class CommentsViewModel(
 
     private fun load(showLoading: Boolean) {
         loadJob?.cancel()
+        loadGeneration++
         _state.update {
             if (showLoading) it.copy(loading = true, error = null, thread = null, sort = sort)
             else it.copy(refreshing = true, sort = sort)
@@ -283,13 +297,19 @@ class CommentsViewModel(
 
     /** Shows the thread in [to], or the original when null. */
     fun translateTo(to: String?) {
-        if (to == null) _state.update { it.copy(translation = null, translatedTo = null) } else translate(to)
+        if (to == null) {
+            wanted = null
+            _state.update { it.copy(translation = null, translatedTo = null, translating = false) }
+        } else {
+            translate(to)
+        }
     }
 
     /** Shows the thread translated into [to], translating what isn't yet (the post, comments loaded since). */
     private fun translate(to: String) {
         val from = language ?: return
         val t = _state.value.thread ?: return
+        wanted = to
         val translations = translations.getOrPut(to) { HashMap() }
         val missing = buildMap {
             if ("title" !in translations) put("title", t.post.title)
@@ -299,18 +319,37 @@ class CommentsViewModel(
             }
         }
         if (missing.isEmpty()) {
-            _state.update { it.copy(translation = HashMap(translations), translatedTo = to) }
+            // Not translating: another language's request may still be running, and it won't say so.
+            _state.update { it.copy(translating = false, translation = HashMap(translations), translatedTo = to) }
             return
         }
         _state.update { it.copy(translating = true) }
         viewModelScope.launch {
             val out = try {
                 Translate.translate(app.context, missing.values.toList(), from, to)
+            } catch (e: CancellationException) {
+                throw e // leaving mid-translation isn't a failure to report
             } catch (e: Exception) {
+                if (wanted != to) return@launch
                 _state.update { it.copy(translating = false) }
                 app.navigatorOrNull?.showSnackbar("Couldn't translate: ${e.message}")
                 return@launch
             }
+            if (out != null) {
+                // A text edited while this ran isn't this one's to translate: the edit asked again.
+                val now = _state.value.thread
+                val bodies = now?.let { CommentTree.flatten(it.comments, emptySet()).associate { c -> c.fullname to c.body } }.orEmpty()
+                missing.entries.zip(out).forEach { (asked, v) ->
+                    val text = when (asked.key) {
+                        "title" -> now?.post?.title
+                        "body" -> now?.post?.selftext
+                        else -> bodies[asked.key]
+                    }
+                    if (text == asked.value) translations[asked.key] = v
+                }
+            }
+            // "Show original" (or another language) while this ran: kept for next time, not shown.
+            if (wanted != to) return@launch
             if (out == null) {
                 _state.update { it.copy(translating = false) }
                 val ctx = app.context
@@ -326,7 +365,6 @@ class CommentsViewModel(
                 }
                 return@launch
             }
-            missing.keys.zip(out).forEach { (k, v) -> translations[k] = v }
             _state.update { it.copy(translating = false, translation = HashMap(translations), translatedTo = to) }
         }
     }
@@ -353,6 +391,8 @@ class CommentsViewModel(
             }
             val out = try {
                 Translate.translate(ctx, listOf(c.body), from, to)?.single()
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 return@launch snack("Couldn't translate: ${e.message}")
             }
@@ -412,6 +452,25 @@ class CommentsViewModel(
         t.copy(collapsed = next, flat = CommentTree.flatten(t.comments, next))
     }
 
+    /** Opens every collapsed or folded comment above [fullname], so its row is in the list (a search match in a collapsed chain). */
+    fun expandTo(fullname: String) = edit { t ->
+        val byName = CommentTree.flatten(t.comments, emptySet()).associateBy { it.fullname }
+        var next = t.collapsed
+        var parent = byName[fullname]?.let { byName[it.parentId] }
+        while (parent != null) {
+            next = next - parent.id - CommentTree.folded(parent.id)
+            parent = byName[parent.parentId]
+        }
+        if (next.size == t.collapsed.size) t else t.copy(collapsed = next, flat = CommentTree.flatten(t.comments, next))
+    }
+
+    /** The untranslated text of a comment, or of the post ([fullname] its own): what its editor opens with. */
+    fun originalText(fullname: String): String? {
+        val t = _state.value.thread ?: return null
+        if (fullname == t.post.fullname) return t.post.selftext
+        return CommentTree.flatten(t.comments, emptySet()).firstOrNull { it.fullname == fullname }?.body
+    }
+
     /** "Show N replies" under a folded comment. */
     fun unfold(commentId: String) = edit { t ->
         val next = t.collapsed - CommentTree.folded(commentId)
@@ -453,9 +512,16 @@ class CommentsViewModel(
         else t.withTree(CommentTree.insertReply(t.comments, parentFullname, reply))
     }
 
-    fun applyEdit(fullname: String, newBody: String) = edit { t ->
-        if (fullname == t.post.fullname) t.copy(post = t.post.copy(selftext = newBody)).also { touched = true }
-        else t.withTree(CommentTree.update(t.comments, fullname) { it.copy(body = newBody) })
+    fun applyEdit(fullname: String, newBody: String) {
+        val key = if (fullname == _state.value.thread?.post?.fullname) "body" else fullname
+        edit { t ->
+            if (fullname == t.post.fullname) t.copy(post = t.post.copy(selftext = newBody)).also { touched = true }
+            else t.withTree(CommentTree.update(t.comments, fullname) { it.copy(body = newBody) })
+        }
+        // Its translations are of the old text: dropped, and the new text translated when the thread is shown translated.
+        translations.values.forEach { it.remove(key) }
+        _state.update { it.copy(translation = it.translation?.minus(key), commentTranslations = it.commentTranslations - fullname) }
+        _state.value.translatedTo?.let(::translate)
     }
 
     /** The post's new flair ([flair] null: none), in the header without a refresh. */
@@ -474,6 +540,7 @@ class CommentsViewModel(
         if (moreNode.moreChildren.isEmpty() || moreNode.fullname in s.loadingMore) return
         touched = true // the full page would drop this "more" row mid-load
         edit { it.copy(loadingMore = it.loadingMore + moreNode.fullname) }
+        val generation = loadGeneration
         viewModelScope.launch {
             try {
                 val flat = app.repository.getMoreComments(
@@ -481,6 +548,12 @@ class CommentsViewModel(
                     moreNode,
                     sort = currentSort, // expanded replies follow the thread's sort
                 )
+                // The thread was loaded again meanwhile (a new sort, a refresh): these belong to the
+                // old one, and splicing them in would also keep the new one's full page out.
+                if (generation != loadGeneration) {
+                    edit { it.copy(loadingMore = it.loadingMore - moreNode.fullname) }
+                    return@launch
+                }
                 val tree = withContext(Dispatchers.Default) {
                     CommentTree.replaceMore(_state.value.thread?.comments ?: s.comments, moreNode, app.commentVotes.apply(flat))
                 }

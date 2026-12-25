@@ -119,6 +119,10 @@ import com.bennybar.luli_for_reddit.nav.AppNavigator
 import com.bennybar.luli_for_reddit.nav.LocalNavigator
 import com.bennybar.luli_for_reddit.nav.Route
 import com.bennybar.luli_for_reddit.ui.friendlyError
+import com.bennybar.luli_for_reddit.ui.ErrorView
+import com.bennybar.luli_for_reddit.core.net.RedditApiException
+import androidx.compose.material.icons.rounded.PersonOff
+import androidx.compose.material3.TextButton
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -128,20 +132,37 @@ import java.util.Date
 import java.util.Locale
 import com.bennybar.luli_for_reddit.ui.userName
 
+/** A suspended or deleted account: its page says only that (no lists, nothing to retry). */
+private class UserGone(message: String) : Exception(message)
+
 class UserAboutViewModel(private val username: String) : ViewModel() {
     private val _about = MutableStateFlow<Async<RedditUser>>(Async.Loading)
     val about: StateFlow<Async<RedditUser>> = _about
 
     init {
+        load()
+    }
+
+    private fun load() {
         viewModelScope.launch {
             _about.value = try {
-                Async.Data(app.repository.getUserAbout(username))
+                val user = app.repository.getUserAbout(username)
+                // A suspended account still answers, with only its name (no join date):
+                // say so, not "0 karma, joined 1970".
+                if (user.createdUtc == 0L) Async.Error(UserGone("u/$username has been suspended.")) else Async.Data(user)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                Async.Error(e)
+                // Reddit's 404: no such account, or a deleted one.
+                Async.Error(if ((e as? RedditApiException)?.statusCode == 404) UserGone("u/$username doesn't exist or has been deleted.") else e)
             }
         }
+    }
+
+    /** A failed about (or a dropped connection): load it again. */
+    fun retry() {
+        _about.value = Async.Loading
+        load()
     }
 }
 
@@ -173,8 +194,10 @@ fun UserScreen(username: String) {
         } else {
             IconButton(onClick = {
                 showBarMenu(
-                    listOf(
+                    listOfNotNull(
                         MenuAction(Icons.Rounded.MailOutline, "Send message") { nav.push(Route.ComposeMessage(to = username)) },
+                        // The banner header has it in the bar; here it's in the menu.
+                        if (bannerHeader) null else MenuAction(SearchIcon, "Search posts") { nav.push(Route.Search(query = "author:$username")) },
                         // Their media posts, paged through as a feed's (#465).
                         MenuAction(Icons.Outlined.VideoLibrary, "Browse media") {
                             posts.source?.let { openPagedMediaBrowser(nav, "u_$username", it, posts.listState) }
@@ -324,6 +347,11 @@ fun UserProfileBody(
                 onTop = { tapTop.value++ },
             )
         }
+        // A deleted (Reddit's 404) or suspended account has no lists either: just say so.
+        val gone = (about as? Async.Error)?.error as? UserGone
+        if (gone != null) {
+            ErrorView(gone.message, Modifier.weight(1f), icon = Icons.Rounded.PersonOff)
+        } else {
         Column(
             Modifier.clipToBounds().layout { measurable, constraints ->
                 val p = measurable.measure(constraints.copy(minHeight = 0, maxHeight = Constraints.Infinity))
@@ -336,7 +364,10 @@ fun UserProfileBody(
                 Async.Loading -> Box(Modifier.fillMaxWidth().height(96.dp), contentAlignment = Alignment.Center) {
                     Loading()
                 }
-                is Async.Error -> Text("Could not load profile: ${friendlyError(a.error)}", Modifier.padding(16.dp))
+                is Async.Error -> Row(Modifier.padding(start = 16.dp, top = 8.dp, end = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text("Could not load profile: ${friendlyError(a.error)}", Modifier.weight(1f))
+                    TextButton(onClick = vm::retry) { Text("Retry") }
+                }
                 // Under the banner header, only the user's description, as a community's (#277).
                 is Async.Data -> if (bannerBar != null) {
                     if (a.value.description.isNotBlank()) {
@@ -453,6 +484,7 @@ fun UserProfileBody(
                 ) { PostCard(it) }
             }
         }
+        }
     }
     if (bannerBar != null) {
         // Above the bottom bar, in the theme's inverse colours, as Join's.
@@ -528,6 +560,8 @@ private fun ProfileHeader(user: RedditUser, canFollow: Boolean, onSwitchAccount:
                 scope.launch {
                     try {
                         app.repository.setSubscribed("u_${user.name}", next)
+                        // Explore, the side bar and Home's favorites show the new list.
+                        com.bennybar.luli_for_reddit.feature.home.SubscriptionsViewModel.changed.value++
                     } catch (e: CancellationException) {
                         throw e
                     } catch (e: Exception) {

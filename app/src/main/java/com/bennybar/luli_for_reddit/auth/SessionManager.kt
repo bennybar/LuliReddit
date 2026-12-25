@@ -1,5 +1,6 @@
 package com.bennybar.luli_for_reddit.auth
 
+import com.bennybar.luli_for_reddit.core.net.clearWebSessionCookies
 import com.bennybar.luli_for_reddit.core.storage.Prefs
 import com.bennybar.luli_for_reddit.core.storage.SecureStore
 import kotlinx.coroutines.CoroutineScope
@@ -144,6 +145,7 @@ class SessionManager(
         if (remaining.isEmpty()) {
             store.clearSession()
             store.clearAccounts()
+            clearWebSessionCookies()
             setHasAccount(false)
             _state.value = SessionState.LoggedOut
         } else {
@@ -158,6 +160,8 @@ class SessionManager(
     suspend fun logout() = lock.withLock {
         store.clearSession()
         store.clearAccounts()
+        // The web view's too, or the sign-in page signs the same account back in.
+        clearWebSessionCookies()
         repo.forgetRefresh()
         setHasAccount(false)
         _state.value = SessionState.LoggedOut

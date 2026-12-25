@@ -76,8 +76,11 @@ object RedditMarkdownParser {
     private const val CLOSE = ''
     private val spoilerRe = Regex(">!(.+?)!<")
 
-    // `^(several words)` or `^word`, as Reddit renders them.
-    private val supRe = Regex("""\^\(([^)\n]+)\)|\^([^\s^()]+)""")
+    // `^(several words)`, with one level of brackets inside, or `^word`, as Reddit
+    // renders them. Several carets (`^^^word`, Reddit's nesting) are one superscript:
+    // taken whole and only from the first, so a long run of them isn't rescanned.
+    // Brackets that don't pair up (`^(sad :( )`) end at the first `)`, as before.
+    private val supRe = Regex("""(?<!\^)\^++(?:\((?!\))([^()\n]*(?:\([^()\n]*\)[^()\n]*)*)\)|([^\s^()]+)|\(([^)\n]+)\))""")
 
     // A bare u/name or r/name, with an optional leading slash, as Reddit links
     // them (#102). Not in the middle of a word or path (and/or/r/foo). A word
@@ -108,6 +111,17 @@ object RedditMarkdownParser {
         val root = parser.parse(src)
         val b = Builder()
         return MdDocument(b.blocks(root), b.spoilers)
+    }
+
+    /**
+     * Code and link targets keep their source: spoiler markers inside them go back to
+     * what was typed. A bare link at a spoiler's end takes the end marker with it: dropped
+     * (from a [link] only: code holding just `!<` keeps it).
+     */
+    private fun restoringMarkers(s: String, link: Boolean = false): String {
+        if (OPEN !in s && CLOSE !in s) return s
+        val t = if (link && s.endsWith(CLOSE) && OPEN !in s) s.dropLast(1) else s
+        return t.replace(OPEN.toString(), ">!").replace(CLOSE.toString(), "!<")
     }
 
     private class Builder {
@@ -144,7 +158,7 @@ object RedditMarkdownParser {
                         for (k in kids) {
                             if (k is Image) {
                                 flush()
-                                out.add(MdBlock.ImageBlock(k.destination, altOf(k)))
+                                out.add(MdBlock.ImageBlock(restoringMarkers(k.destination), altOf(k)))
                             } else {
                                 run.add(k)
                             }
@@ -158,8 +172,8 @@ object RedditMarkdownParser {
                 is OrderedList -> out.add(
                     MdBlock.ListBlock(true, n.markerStartNumber ?: 1, children(n).filterIsInstance<ListItem>().map { blocks(it) }),
                 )
-                is FencedCodeBlock -> out.add(MdBlock.CodeBlock(n.literal.trimEnd('\n')))
-                is IndentedCodeBlock -> out.add(MdBlock.CodeBlock(n.literal.trimEnd('\n')))
+                is FencedCodeBlock -> out.add(MdBlock.CodeBlock(restoringMarkers(n.literal).trimEnd('\n')))
+                is IndentedCodeBlock -> out.add(MdBlock.CodeBlock(restoringMarkers(n.literal).trimEnd('\n')))
                 is ThematicBreak -> out.add(MdBlock.Rule)
                 is HtmlBlock -> out.add(MdBlock.Paragraph(textRuns(n.literal.trim(), 0, null)))
                 is TableBlock -> out.add(table(n))
@@ -225,13 +239,13 @@ object RedditMarkdownParser {
         private fun walkNode(n: Node, style: Int, link: String?, out: MutableList<MdInline>) {
             when (n) {
                 is Text -> out.addAll(textRuns(n.literal, style, link))
-                is Code -> out.add(MdInline(n.literal, style or MdStyle.CODE, link, inSpoiler))
+                is Code -> out.add(MdInline(restoringMarkers(n.literal), style or MdStyle.CODE, link, inSpoiler))
                 is Emphasis -> walk(n, style or MdStyle.ITALIC, link, out)
                 is StrongEmphasis -> walk(n, style or MdStyle.BOLD, link, out)
                 is Strikethrough -> walk(n, style or MdStyle.STRIKE, link, out)
-                is Link -> walk(n, style, n.destination, out)
+                is Link -> walk(n, style, restoringMarkers(n.destination, link = true), out)
                 // An image nested in a link or emphasis: its alt text, linking to the image.
-                is Image -> out.add(MdInline(altOf(n).ifEmpty { n.destination }, style, n.destination, inSpoiler))
+                is Image -> restoringMarkers(n.destination).let { out.add(MdInline(altOf(n).ifEmpty { it }, style, it, inSpoiler)) }
                 is SoftLineBreak -> out.add(MdInline(" ", style, link, inSpoiler))
                 is HardLineBreak -> out.add(MdInline("\n", style, link, inSpoiler))
                 is HtmlInline -> out.addAll(textRuns(n.literal, style, link))
@@ -273,7 +287,7 @@ object RedditMarkdownParser {
             var i = 0
             for (m in supRe.findAll(text)) {
                 if (m.range.first > i) mentionRuns(text.substring(i, m.range.first), style, link, spoiler, out)
-                val inner = m.groups[1]?.value ?: m.groups[2]!!.value
+                val inner = m.groups[1]?.value ?: m.groups[2]?.value ?: m.groups[3]!!.value
                 mentionRuns(inner, style or MdStyle.SUP, link, spoiler, out)
                 i = m.range.last + 1
             }

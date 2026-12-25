@@ -1,6 +1,16 @@
 package com.bennybar.luli_for_reddit.feature.media
 
 import android.net.Uri
+import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.draggable
+import androidx.compose.foundation.gestures.rememberDraggableState
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.platform.LocalDensity
+import com.bennybar.luli_for_reddit.core.net.Redgifs
+import com.bennybar.luli_for_reddit.nav.LocalNavigator
+import kotlinx.coroutines.launch
+import kotlin.math.abs
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.calculatePan
@@ -240,6 +250,9 @@ internal fun VideoViewer(route: MediaViewer.Video, progress: () -> Float = { 1f 
         buildPlayer(context, audioFocus = true).apply {
             // Settings › Loop videos (#156); a GIF always loops.
             repeatMode = if (route.gif || app.settings.value.loopVideos) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF
+            // A GIF's mp4 has no sound, and Open videos muted plays none: it starts without
+            // audio focus, so the user's music isn't stopped.
+            if (route.gif || app.settings.value.viewerMuted) setAudioAttributes(audioAttributes, false)
             // Carry on from where the feed card was (its chunks are cached).
             setMediaItem(mediaItemFor(route.url), app.media.inlinePlayer.position(route.url) ?: 0L)
             prepare()
@@ -250,7 +263,7 @@ internal fun VideoViewer(route: MediaViewer.Video, progress: () -> Float = { 1f 
     // Muted, it gives up audio focus too, so the user's music keeps playing.
     LaunchedEffect(muted) {
         player.volume = if (muted) 0f else 1f
-        player.setAudioAttributes(player.audioAttributes, !muted)
+        player.setAudioAttributes(player.audioAttributes, !muted && !route.gif)
     }
     // Playback speed (#260): each video starts at 1×.
     var speed by remember { mutableFloatStateOf(1f) }
@@ -258,6 +271,17 @@ internal fun VideoViewer(route: MediaViewer.Video, progress: () -> Float = { 1f 
     var error by remember { mutableStateOf<String?>(null) }
     // The address playing now: Reddit's other ones are tried in turn when it fails (#371).
     var playingSrc by remember { mutableStateOf(route.url) }
+    // A RedGifs clip's address was asked for again after it failed: once (and once more per Retry).
+    var reresolved by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    val nav = LocalNavigator.current
+    // Swipe up or down to close, as the image and gallery viewers (not while zoomed in).
+    var drag by remember { mutableFloatStateOf(0f) }
+    val dragging by remember { derivedStateOf { abs(drag) >= 8f } }
+    val density = LocalDensity.current
+    val fadePx = with(density) { 500.dp.toPx() }
+    val dismissPx = with(density) { 130.dp.toPx() }
+    val flingPx = with(density) { 800.dp.toPx() }
     var ready by remember { mutableStateOf(false) }
     var playing by remember { mutableStateOf(false) }
     var ended by remember { mutableStateOf(false) } // stopped at the end (Loop videos off)
@@ -297,6 +321,25 @@ internal fun VideoViewer(route: MediaViewer.Video, progress: () -> Float = { 1f 
                     playingSrc = next
                     player.setMediaItem(mediaItemFor(next), player.currentPosition.coerceAtLeast(0L))
                     player.prepare()
+                    return
+                }
+                val page = route.externalUrl
+                if (page != null && !reresolved && Redgifs.id(page) != null) {
+                    // RedGifs' addresses stop working after a while, or on another network:
+                    // ask for them again, once, before giving up.
+                    reresolved = true
+                    Redgifs.forget(page)
+                    val at = player.currentPosition.coerceAtLeast(0L)
+                    scope.launch {
+                        val fresh = Redgifs.resolve(page)
+                        if (fresh == null) {
+                            error = videoErrorText(e.errorCode)
+                            return@launch
+                        }
+                        playingSrc = fresh
+                        player.setMediaItem(mediaItemFor(fresh), at)
+                        player.prepare()
+                    }
                     return
                 }
                 error = videoErrorText(e.errorCode)
@@ -361,11 +404,11 @@ internal fun VideoViewer(route: MediaViewer.Video, progress: () -> Float = { 1f 
     }
 
     val link = route.externalUrl ?: route.url
-    val controlsAlpha by animateFloatAsState(if (controls) 1f else 0f, tween(150), label = "videoControls")
+    val controlsAlpha by animateFloatAsState(if (controls && !dragging) 1f else 0f, tween(150), label = "videoControls")
 
     Box(Modifier.fillMaxSize()) {
         // The black comes with a clip growing out of its spot.
-        Box(Modifier.fillMaxSize().graphicsLayer { alpha = progress() }.background(Color.Black))
+        Box(Modifier.fillMaxSize().graphicsLayer { alpha = progress() * (1f - abs(drag) / fadePx).coerceIn(0f, 1f) }.background(Color.Black))
         val err = error
         if (err != null) {
             Column(
@@ -381,6 +424,20 @@ internal fun VideoViewer(route: MediaViewer.Video, progress: () -> Float = { 1f 
                     fontSize = 15.sp,
                 )
                 Spacer(Modifier.height(20.dp))
+                // From its first address again (a RedGifs one is asked for again if it still fails).
+                Button(onClick = {
+                    error = null
+                    reresolved = false
+                    playingSrc = route.url
+                    player.setMediaItem(mediaItemFor(route.url), player.currentPosition.coerceAtLeast(0L))
+                    player.prepare()
+                    player.play()
+                }) {
+                    Icon(Icons.Rounded.Replay, null, Modifier.size(18.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text("Retry")
+                }
+                Spacer(Modifier.height(8.dp))
                 Button(onClick = { openExternally(context, link) }) {
                     Icon(Icons.AutoMirrored.Rounded.OpenInNew, null, Modifier.size(18.dp))
                     Spacer(Modifier.width(8.dp))
@@ -408,6 +465,18 @@ internal fun VideoViewer(route: MediaViewer.Video, progress: () -> Float = { 1f 
             Box(
                 Modifier
                     .fillMaxSize()
+                    // The drag goes back to the clip's spot with it on close, as a picture's does.
+                    .graphicsLayer { translationY = drag * progress() }
+                    // Pinch, pan, taps and the seek bar keep their gestures: this takes only a
+                    // one-finger vertical drag nothing else used, and none once zoomed in.
+                    .draggable(
+                        orientation = Orientation.Vertical,
+                        enabled = zoom <= 1f,
+                        state = rememberDraggableState { d -> drag += d },
+                        onDragStopped = { v ->
+                            if (abs(drag) > dismissPx || abs(v) > flingPx) nav.closeViewer() else drag = 0f
+                        },
+                    )
                     .then(
                         if (growth == null) Modifier else Modifier.graphicsLayer {
                             val p = progress()
@@ -539,7 +608,8 @@ internal fun VideoViewer(route: MediaViewer.Video, progress: () -> Float = { 1f 
                         player.setPlaybackSpeed(it)
                         hideTick++
                     }
-                    IconButton(onClick = {
+                    // A GIF has no sound to turn on (#323).
+                    if (!route.gif) IconButton(onClick = {
                         muted = !muted
                         hideTick++
                     }) {
