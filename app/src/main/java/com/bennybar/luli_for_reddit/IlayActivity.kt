@@ -50,6 +50,11 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
+import androidx.navigation.NavController
+import androidx.activity.BackEventCompat
+import androidx.activity.OnBackPressedCallback
+import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
+import androidx.lifecycle.LifecycleEventObserver
 import androidx.navigation.toRoute
 import com.bennybar.luli_for_reddit.auth.OAuthFlow
 import com.bennybar.luli_for_reddit.auth.SessionState
@@ -467,6 +472,7 @@ private fun AppRoot(pendingLink: MutableStateFlow<Uri?>) {
                 }
             }
             } }
+            BackWhileOpening(controller, navigator)
             // Media viewers: a transparent overlay above the current screen.
             MediaViewerHost(viewers)
             OverlayHost()
@@ -515,6 +521,45 @@ private inline fun <reified T : Route> NavGraphBuilder.screen(
             }
             val sideBarRoute = remember(entry) { if (entry.savedStateHandle.get<Boolean>(SIDE_BAR_PAGE) == true) entry.toRoute<T>() else null }
             if (sideBarRoute != null) SideBarPage(sideBarRoute) { content(entry) } else content(entry)
+        }
+    }
+}
+
+/**
+ * A back swipe that starts while a page is still sliding in (#525) just goes back, with no
+ * preview under the finger: NavHost's preview then runs on top of the unfinished opening,
+ * with the two pages' slides swapped. On from the navigation itself, not from the page's first
+ * composition (a swipe can come before it), until the page has settled (NavHost resumes its
+ * entry then). Added after NavHost's own handler, so it wins; the pages' come later still.
+ */
+@Composable
+private fun BackWhileOpening(controller: NavController, navigator: AppNavigator) {
+    val dispatcher = LocalOnBackPressedDispatcherOwner.current?.onBackPressedDispatcher ?: return
+    DisposableEffect(controller, dispatcher) {
+        var top: NavBackStackEntry? = null
+        val back = object : OnBackPressedCallback(false) {
+            // The page may settle under a finger that's still swiping: that swipe stays ours.
+            private var swiping = false
+            fun update() {
+                val settled = top?.lifecycle?.currentState?.isAtLeast(Lifecycle.State.RESUMED) ?: true
+                isEnabled = swiping || (!settled && controller.previousBackStackEntry != null)
+            }
+            override fun handleOnBackStarted(backEvent: BackEventCompat) { swiping = true }
+            override fun handleOnBackCancelled() { swiping = false; update() }
+            override fun handleOnBackPressed() { swiping = false; navigator.pop(); update() }
+        }
+        val settle = LifecycleEventObserver { _, e -> if (e == Lifecycle.Event.ON_RESUME) back.update() }
+        val opened = NavController.OnDestinationChangedListener { _, _, _ ->
+            top?.lifecycle?.removeObserver(settle)
+            top = controller.currentBackStackEntry?.also { it.lifecycle.addObserver(settle) }
+            back.update()
+        }
+        dispatcher.addCallback(back)
+        controller.addOnDestinationChangedListener(opened)
+        onDispose {
+            controller.removeOnDestinationChangedListener(opened)
+            top?.lifecycle?.removeObserver(settle)
+            back.remove()
         }
     }
 }

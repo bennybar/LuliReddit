@@ -37,8 +37,15 @@ data class FeedState(
     // list may look through for posts to show before it stops and asks (#492).
     val lookedAt: Int = 0,
     val lookUntil: Int = LOOK_STEP,
+    val lookStep: Int = LOOK_STEP,
 ) {
     val hasMore: Boolean get() = !after.isNullOrEmpty()
+
+    /** Twice as far as the last time, up to [LOOK_STEP_MAX] posts a tap: 1,000, 2,000, 4,000. */
+    fun lookingFurther(): FeedState {
+        val step = (lookStep * 2).coerceAtMost(LOOK_STEP_MAX)
+        return copy(lookStep = step, lookUntil = lookedAt + step)
+    }
 
     /** [more] appended as the next page; those of them already in [read] count as read when loaded. */
     fun plusPage(more: List<Post>, after: String?, read: Set<String>): FeedState {
@@ -65,6 +72,7 @@ private const val RESTORED_PAGE = "restored"
  * a thousand posts, 100 at a time, for well over a minute.
  */
 const val LOOK_STEP = 500
+const val LOOK_STEP_MAX = 4000
 
 /**
  * Feed for the frontpage (key == ""), a subreddit (key == name) or a
@@ -751,16 +759,16 @@ class FeedController(val key: String) {
         val p = pending ?: return
         generation++
         // (A page that was loading for the old list is dropped, so clear its spinner.)
-        _ui.value = FeedUi.Data(cur.copy(posts = p, after = pendingAfter, hasPending = false, loadingMore = false, readAtLoad = app.history.ids.value, lookedAt = 0, lookUntil = LOOK_STEP))
+        _ui.value = FeedUi.Data(cur.copy(posts = p, after = pendingAfter, hasPending = false, loadingMore = false, readAtLoad = app.history.ids.value, lookedAt = 0, lookUntil = LOOK_STEP, lookStep = LOOK_STEP))
         pending = null
         pendingAfter = null
     }
 
-    /** "Look further back" (#492): [LOOK_STEP] more posts to look through for some to show. */
+    /** "Look further back" (#492): twice as many more posts as the last time to look through for some to show. */
     fun lookFurther() {
         val cur = current ?: return
         log("look further back: from post ${cur.lookedAt}")
-        _ui.value = FeedUi.Data(cur.copy(lookUntil = cur.lookedAt + LOOK_STEP))
+        _ui.value = FeedUi.Data(cur.lookingFurther())
     }
 
     /** [catchUp]: the list shows few of its posts, see [fetch]'s big. */

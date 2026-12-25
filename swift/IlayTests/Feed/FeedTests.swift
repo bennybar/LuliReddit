@@ -463,7 +463,13 @@ final class HideReadTests: XCTestCase {
         XCTAssertEqual(c.ui.state?.lookedAt, 5)
         XCTAssertEqual(c.ui.state?.lookedEnough, false)
         c.lookFurther()
-        XCTAssertEqual(c.ui.state?.lookUntil, 5 + lookStep)
+        XCTAssertEqual(c.ui.state?.lookUntil, 5 + 1000)
+        // Each tap looks twice as far, up to 4,000 posts.
+        c.lookFurther()
+        XCTAssertEqual(c.ui.state?.lookUntil, 5 + 2000)
+        c.lookFurther()
+        c.lookFurther()
+        XCTAssertEqual(c.ui.state?.lookUntil, 5 + 4000)
     }
 
     func testAFailedFirstLoadWithNoCacheIsAnError() async {

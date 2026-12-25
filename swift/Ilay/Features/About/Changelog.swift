@@ -12,6 +12,10 @@ struct Release: Identifiable {
 /// 2.0 (the native app, with Reddit Home). Add the new release at the top
 /// with every release.
 let CHANGELOG = [
+    Release(version: "2.0.203", date: "Dec 25, 2026", highlights: [
+        "\"Look further back\" looks twice as far with each tap (1,000, 2,000, then 4,000 posts), and shows how many posts it has looked through (#492)",
+        "Usernames on comments are bolder in the Calm style (#524)",
+    ]),
     Release(version: "2.0.202", date: "Dec 25, 2026", highlights: [
         "A big round of fixes from a full review of the app, and features that were only on Android",
         "New: Browse media gets an images / videos filter, a seek bar with speed, mute and rotate, pinch to zoom on clips, and reaches the media above where you started",

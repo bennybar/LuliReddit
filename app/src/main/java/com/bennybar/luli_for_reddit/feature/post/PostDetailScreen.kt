@@ -244,6 +244,7 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
@@ -666,13 +667,6 @@ fun PostDetailScreen(subreddit: String, postId: String, focusCommentId: String?)
                     }
                 }
             }
-            if (thread != null && focusCommentId != null) {
-                SingleThreadPill(
-                    visible = !pillDismissed,
-                    onShowAll = { nav.pop(); nav.push(Route.Post(subreddit, postId)) },
-                    onDismiss = { pillDismissed = true },
-                )
-            }
             BackWhereYouLeftOff(
                 backNotice,
                 listState,
@@ -683,6 +677,16 @@ fun PostDetailScreen(subreddit: String, postId: String, focusCommentId: String?)
     }
     // Over the bar and the list both: the community on its way from the post up into the bar (#348).
     (thread?.post ?: initialPost)?.let { CommunityTraveller(it, lift, calm = settings.postDisplay.isCalm) }
+    // Over the traveller too: the name slid up across the capsule (#522). At the list's top.
+    if (thread != null && focusCommentId != null) {
+        Box(Modifier.fillMaxSize().offset { IntOffset(0, (lift.listTop - lift.origin.y).roundToInt()) }) {
+            SingleThreadPill(
+                visible = !pillDismissed,
+                onShowAll = { nav.pop(); nav.push(Route.Post(subreddit, postId)) },
+                onDismiss = { pillDismissed = true },
+            )
+        }
+    }
     }
 }
 
@@ -2714,7 +2718,7 @@ private fun CalmCommentRow(
                             comment.author,
                             Modifier.userPill(userColor(comment.author)),
                             fontSize = 13.sp,
-                            fontWeight = FontWeight.Medium,
+                            fontWeight = FontWeight.SemiBold, // #524
                             color = userColor(comment.author)?.let(::userPillText) ?: nameColor,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,

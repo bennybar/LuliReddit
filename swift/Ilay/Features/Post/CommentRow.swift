@@ -197,7 +197,7 @@ struct CommentRowView: View {
                 // Settings › Profile pictures in comments › None (#369): nothing beside the name.
                 if env.calm, !app.settings.value.commentAvatarsHidden { AuthorDot(name: c.author) }
                 Text(verbatim: c.author)
-                    .font(.footnote.weight(env.calm ? .medium : .semibold))
+                    .font(.footnote.weight(.semibold)) // #524
                     .foregroundStyle(userPillText(c.author) ?? nameColor)
                     .lineLimit(1)
                     .userPill(c.author)

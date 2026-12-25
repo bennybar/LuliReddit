@@ -308,6 +308,7 @@ struct HomeStatusStrip: View {
     var failed = false // the next page failed to load
     var hidden = 0
     var lookedAt = 0 // stopped after this many posts with (almost) none to show (#492)
+    var lookedSoFar = 0 // looking for posts to show: how far it got
     var showsNone = false
     var retiredAll = false // this is r/all, which Reddit has retired
     @ObservationIgnored var retry: () -> Void = {}
@@ -323,6 +324,9 @@ struct FeedFooter: View {
         VStack(spacing: 8) {
             if model.loadingMore {
                 ProgressView()
+                if model.lookedSoFar > 0 {
+                    Text("Looked through \(model.lookedSoFar.formatted()) posts…").foregroundStyle(.secondary)
+                }
             } else if model.failed {
                 // Paging otherwise only retries when a new scroll starts near the end.
                 HStack(spacing: 4) {
@@ -330,7 +334,7 @@ struct FeedFooter: View {
                     Button("Retry", action: model.retry)
                 }
             } else if model.lookedAt > 0 {
-                Text("Nothing \(model.showsNone ? "" : "more ")to show in the first \(model.lookedAt) posts: they're read or filtered out.")
+                Text("Nothing \(model.showsNone ? "" : "more ")to show in the first \(model.lookedAt.formatted()) posts: they're read or filtered out.")
                     .foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)
                     .padding(.horizontal, 32)

@@ -482,6 +482,7 @@ private enum FeedItem: Hashable {
         footer.failed = new.ui.state?.moreFailed ?? false
         // Stopped looking for posts to show (#492): the footer says so and offers more.
         footer.lookedAt = new.ui.state.map { $0.hasMore && $0.lookedEnough && visibleIds.count < 10 ? $0.lookedAt : 0 } ?? 0
+        footer.lookedSoFar = visibleIds.count < 10 ? new.ui.state?.lookedAt ?? 0 : 0
         footer.showsNone = visibleIds.isEmpty
         footer.retiredAll = new.controller.key.caseInsensitiveCompare("all") == .orderedSame
         footer.lookFurther = { [weak controller = new.controller] in controller?.lookFurther() }

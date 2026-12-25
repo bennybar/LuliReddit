@@ -41,6 +41,14 @@ class HideReadTest {
         assertEquals("t3_e", more.after)
     }
 
+    // #492
+    @Test
+    fun `each look further back goes twice as far, up to 4,000 posts`() {
+        var s = FeedState(emptyList(), PostSort.HOT, TopTime.DAY, after = "t3_z", lookedAt = 725)
+        val steps = List(4) { s = s.lookingFurther(); s.lookUntil - s.lookedAt }
+        assertEquals(listOf(1000, 2000, 4000, 4000), steps)
+    }
+
     @Test
     fun `hiding read posts goes to the first post left below the one on top`() {
         // The issue's example: 1–3 read, 3 on top; 4 onward unread.

@@ -55,6 +55,15 @@ class Release(val version: String, val date: String, val highlights: List<String
  */
 val CHANGELOG = listOf(
     Release(
+        "2.0.203", "Dec 25, 2026",
+        listOf(
+            "Swiping back while a page is still opening goes back cleanly, without the two pages trading places (#525)",
+            "The community's name no longer slides over the \"Viewing a single thread\" capsule (#522)",
+            "\"Look further back\" looks twice as far with each tap (1,000, 2,000, then 4,000 posts), and shows how many posts it has looked through (#492)",
+            "Usernames on comments are bolder in the Calm style (#524)",
+        ),
+    ),
+    Release(
         "2.0.202", "Dec 25, 2026",
         listOf(
             "A big round of fixes from a full review of the app",

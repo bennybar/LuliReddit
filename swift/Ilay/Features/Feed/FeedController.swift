@@ -19,6 +19,7 @@ struct FeedState: Equatable {
     // list may look through for posts to show before it stops and asks (#492).
     var lookedAt = 0
     var lookUntil = lookStep
+    var lookedStep = lookStep // the last step taken
 
     var hasMore: Bool { after?.isEmpty == false }
     var lookedEnough: Bool { lookedAt >= lookUntil }
@@ -49,6 +50,7 @@ func firstLeftFrom(_ before: [Post], read: Set<String>, top: String?) -> String?
 /// When read or filtered posts leave a list (almost) empty, it fetches on to find some, up to
 /// this many posts at a time (#492): with everything read it went back through all of them.
 let lookStep = 500
+let lookStepMax = 4000
 
 /// How old a community's saved first page may be to be shown while it loads (#512).
 private let paintSavedPageFor = 3 * 60 * 60_000
@@ -637,6 +639,7 @@ private let restoredPage = "restored"
         cur.readAtLoad = app.history.ids
         cur.lookedAt = 0
         cur.lookUntil = lookStep
+        cur.lookedStep = lookStep
         ui = .data(cur)
         pending = nil
         pendingAfter = nil
@@ -663,10 +666,12 @@ private let restoredPage = "restored"
         ui = .data(cur)
     }
 
-    /// "Look further back" (#492): `lookStep` more posts to look through for some to show.
+    /// "Look further back" (#492): twice as many more posts as the last time to look through
+    /// for some to show, up to `lookStepMax` a tap: 1,000, 2,000, 4,000.
     func lookFurther() {
         guard var cur = current else { return }
-        cur.lookUntil = cur.lookedAt + lookStep
+        cur.lookedStep = min(cur.lookedStep * 2, lookStepMax)
+        cur.lookUntil = cur.lookedAt + cur.lookedStep
         ui = .data(cur)
     }
 

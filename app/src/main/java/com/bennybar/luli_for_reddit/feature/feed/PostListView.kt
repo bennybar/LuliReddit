@@ -739,12 +739,18 @@ private fun FeedList(
             val muted = MaterialTheme.colorScheme.onSurfaceVariant
             Column(Modifier.fillMaxWidth().padding(vertical = 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 when {
-                    state.loadingMore -> Loading()
+                    state.loadingMore -> {
+                        Loading()
+                        // Looking for posts to show (#492): how far it got.
+                        if (posts.size < 10 && state.lookedAt > 0) {
+                            Text("Looked through ${"%,d".format(state.lookedAt)} posts…", Modifier.padding(top = 12.dp), color = muted)
+                        }
+                    }
                     state.moreFailed -> LoadMoreFailed(controller::loadMore)
                     // Stopped looking for posts to show (#492): say so, and offer more.
                     state.hasMore && posts.size < 10 && lookedEnough -> {
                         Text(
-                            "Nothing ${if (posts.isEmpty()) "" else "more "}to show in the first ${state.lookedAt} posts: they're read or filtered out.",
+                            "Nothing ${if (posts.isEmpty()) "" else "more "}to show in the first ${"%,d".format(state.lookedAt)} posts: they're read or filtered out.",
                             Modifier.padding(horizontal = 32.dp),
                             color = muted, textAlign = TextAlign.Center,
                         )
