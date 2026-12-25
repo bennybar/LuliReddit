@@ -134,13 +134,16 @@ final class SessionManager {
 
     // Account changes hold [lock], like reload(): a resume's reload reading the
     // old account mid-switch could otherwise publish it over the new one.
-    func switchAccount(_ username: String) async {
+    /// False when the account couldn't be loaded or saved as the active one.
+    @discardableResult
+    func switchAccount(_ username: String) async -> Bool {
         await lock.lock()
         defer { lock.unlock() }
-        if username == session?.username { return }
-        guard await store.activateAccount(username) else { return }
+        if username == session?.username { return true }
+        guard await store.activateAccount(username) else { return false }
         await repo.forgetRefresh()
         publish(.loggedIn(AuthSession(username: username)))
+        return true
     }
 
     /// Signs out one account; switches to another if any remain.
@@ -160,6 +163,7 @@ final class SessionManager {
         } else {
             await store.clearSession()
             await store.clearAccounts()
+            await clearWebSessionCookies()
             setHasAccount(false)
             publish(.loggedOut)
         }
@@ -172,6 +176,8 @@ final class SessionManager {
         defer { lock.unlock() }
         await store.clearSession()
         await store.clearAccounts()
+        // The web view's too, or the sign-in page signs the same account back in.
+        await clearWebSessionCookies()
         await repo.forgetRefresh()
         setHasAccount(false)
         publish(.loggedOut)

@@ -27,10 +27,26 @@ import UserNotifications
     static let targetLink = "link"
     static let extraLink = "ilay.inbox.link"
 
+    // An inbox notification's buttons (#178): Mark as read, and Reply typed into the
+    // notification itself. The Worker's pushes carry the same category and userInfo.
+    static let category = "inbox"
+    static let actionMarkRead = "ilay.inbox.MARK_READ"
+    static let actionReply = "ilay.inbox.REPLY"
+    static let extraFullname = "ilay.inbox.action.fullname"
+    static let extraAccount = "ilay.inbox.action.account"
+
     /// The delegate must be set, and the task registered, before launch finishes.
     /// Once, from `IlayApp.init` (registering twice would crash).
     static func start() {
         UNUserNotificationCenter.current().delegate = NotificationDelegate.shared
+        UNUserNotificationCenter.current().setNotificationCategories([UNNotificationCategory(identifier: category, actions: [
+            UNNotificationAction(identifier: actionMarkRead, title: "Mark as read", options: []),
+            // A reply posts as the user: a locked phone asks to be unlocked first.
+            UNTextInputNotificationAction(
+                identifier: actionReply, title: "Reply", options: [.authenticationRequired],
+                textInputButtonTitle: "Send", textInputPlaceholder: "Reply"
+            ),
+        ], intentIdentifiers: [], options: [])])
         BGTaskScheduler.shared.register(forTaskWithIdentifier: taskId, using: .main) { task in
             MainActor.assumeIsolated {
                 let job = Task {
@@ -64,8 +80,9 @@ import UserNotifications
         }
     }
 
-    /// Posts `item`'s notification; false if Ilay can't post notifications.
-    static func show(_ item: UnreadItem) async -> Bool {
+    /// Posts `item`'s notification, for `account`'s inbox; false if Ilay can't post
+    /// notifications. Mark as read and Reply work from the notification itself (#178).
+    static func show(_ item: UnreadItem, account: String) async -> Bool {
         guard await canPost() else { return false }
         let content = UNMutableNotificationContent()
         content.title = item.title
@@ -82,6 +99,9 @@ import UserNotifications
         } else {
             content.userInfo = [extraTarget: targetApp]
         }
+        content.userInfo[extraFullname] = item.fullname
+        content.userInfo[extraAccount] = account
+        content.categoryIdentifier = category
         let request = UNNotificationRequest(identifier: "inbox_\(item.fullname)", content: content, trigger: nil)
         return (try? await UNUserNotificationCenter.current().add(request)) != nil
     }
@@ -141,9 +161,44 @@ private final class NotificationDelegate: NSObject, UNUserNotificationCenterDele
         [.banner, .list, .sound]
     }
 
-    func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse) async {
-        guard response.actionIdentifier == UNNotificationDefaultActionIdentifier else { return }
+    /// A tap opens the item. The buttons (#178) act for the account the notification is
+    /// for; after an account switch they say so instead of acting as the other one. Done,
+    /// the notification goes; failed, it says what went wrong (and keeps a reply's text).
+    @MainActor func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse) async {
         let info = response.notification.request.content.userInfo
-        await MainActor.run { app.inbox.handleNotificationTap(info) }
+        if response.actionIdentifier == UNNotificationDefaultActionIdentifier {
+            app.inbox.handleNotificationTap(info)
+            return
+        }
+        guard [InboxNotifications.actionMarkRead, InboxNotifications.actionReply].contains(response.actionIdentifier),
+              let fullname = info[InboxNotifications.extraFullname] as? String else { return }
+        let account = info[InboxNotifications.extraAccount] as? String ?? ""
+        let reply = response.actionIdentifier == InboxNotifications.actionReply
+            ? ((response as? UNTextInputNotificationResponse)?.userText.trimmed ?? "") : nil
+        var why: String?
+        if (await app.secureStore.username() ?? "") != account {
+            why = "Switch to u/\(account) in Ilay first"
+        } else if reply?.isEmpty == true {
+            why = "The reply was empty"
+        } else {
+            do {
+                // A comment reply, or a reply in a private message's conversation: same call.
+                if let reply { try await app.repository.sendReply(fullname, text: reply) }
+                try await app.repository.markRead(fullname)
+            } catch {
+                why = friendlyError(error)
+            }
+        }
+        guard let why else {
+            // Sent above, where a failure can be told: here only the app's row and badge follow.
+            app.inbox.markRead(fullname, sent: true)
+            return
+        }
+        // Puts the failure where the notification was; tapping it opens the item.
+        let failed = UNMutableNotificationContent()
+        failed.title = reply != nil ? "Couldn't send your reply" : "Couldn't mark it as read"
+        failed.body = if let reply, !reply.isEmpty { "\(why). Your reply: \(reply)" } else { why }
+        failed.userInfo = info
+        try? await center.add(UNNotificationRequest(identifier: "inbox_\(fullname)", content: failed, trigger: nil))
     }
 }

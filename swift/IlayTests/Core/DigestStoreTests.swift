@@ -44,6 +44,56 @@ final class DigestStoreTests: XCTestCase {
         XCTAssertEqual(again[0].judged, days[0].judged)
     }
 
+    @MainActor func testSavingPrefersTheRepositorysNewerCopyOfAPost() async throws {
+        let dir = tempDir()
+        let file = dir.appendingPathComponent("digest_u.json")
+        try Data(fixture.utf8).write(to: file)
+        var fresh: JsonElement?
+        let store = DigestStore(filesDir: dir, raw: { _ in fresh })
+        store.onUserChanged("u")
+        await store.loaded()
+        func saved() -> DigestDay? {
+            (try? Data(contentsOf: file)).flatMap { try? AppJson.parse($0) }.flatMap { decodeDigestDays($0).first }
+        }
+        // The repository has no copy (a restart): the file's own is kept.
+        store.markSeen("2027-01-15", at: 3000)
+        let kept = await eventually { saved()?.seenAt == 3000 }
+        XCTAssertTrue(kept)
+        XCTAssertEqual(saved()?.items.first?.post.score, 42)
+        // It has a newer one: that's saved, not the first-seen copy.
+        fresh = try AppJson.parse(#"{"id":"abc","name":"t3_abc","title":"Hello","subreddit":"swift","score":99}"#)
+        store.markSeen("2027-01-15", at: 4000)
+        let updated = await eventually { saved()?.items.first?.post.score == 99 }
+        XCTAssertTrue(updated)
+    }
+
+    @MainActor func testADayWrittenUnderAnotherCalendarDoesNotPushTodayOut() async throws {
+        let store = DigestStore(filesDir: tempDir(), raw: { _ in nil })
+        store.onUserChanged("u")
+        await store.loaded()
+        func day(_ d: String) -> DigestDay { DigestDay(day: d, builtAt: 1, refreshedAt: 1, seenAt: 0, items: [], judged: [:], overview: nil, aiFailed: false, aiAt: 0) }
+        store.put(day("2569-12-24")) // a Buddhist-calendar phone, before days were Gregorian
+        store.put(day("2026-12-24"))
+        store.put(day("2026-12-25"))
+        XCTAssertEqual(store.days.map(\.day), ["2026-12-25", "2026-12-24"])
+    }
+
+    @MainActor func testNewYearsDayStaysWhenTheDateGoesBackADay() async throws {
+        let store = DigestStore(filesDir: tempDir(), raw: { _ in nil })
+        store.onUserChanged("u")
+        await store.loaded()
+        func day(_ d: String) -> DigestDay { DigestDay(day: d, builtAt: 1, refreshedAt: 1, seenAt: 0, items: [], judged: [:], overview: nil, aiFailed: false, aiAt: 0) }
+        store.put(day("2027-01-01"))
+        store.put(day("2026-12-31")) // flying west across the date line
+        XCTAssertEqual(store.days.map(\.day), ["2027-01-01", "2026-12-31"])
+    }
+
+    func testTheDayKeyIsGregorianWhateverThePhonesCalendar() {
+        // 15 Dec 2026, midday UTC: the 15th or 16th everywhere, and 2026, not 2569 or 5787.
+        let key = DigestModule.dayKey(Date(timeIntervalSince1970: 1_797_336_000))
+        XCTAssertTrue(key == "2026-12-15" || key == "2026-12-16", key)
+    }
+
     func testTabOrder() {
         XCTAssertEqual(tabOrder(Settings(), signedIn: true), [0, 1, 2, 3])
         var tab = Settings()

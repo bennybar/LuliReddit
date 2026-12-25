@@ -57,6 +57,7 @@ final class SettingsStore {
         s.swipeCommentStart = SwipeAction.parse(p.getString("swipeCommentStart"), .upvote)
         s.swipeCommentEnd = SwipeAction.parse(p.getString("swipeCommentEnd"), .downvote)
         s.seedColor = p.getLong("seedColor").map { $0 & 0xFFFF_FFFF } ?? s.seedColor
+        s.customSeedColor = p.getLong("customSeedColor").map { $0 & 0xFFFF_FFFF }
         s.separateDarkColors = b("separateDarkColors", s.separateDarkColors)
         s.darkSeedColor = p.getLong("darkSeedColor").map { $0 & 0xFFFF_FFFF } ?? s.darkSeedColor
         s.blurNsfw = b("blurNsfw", s.blurNsfw)
@@ -129,6 +130,7 @@ final class SettingsStore {
         s.viewerMuted = b("viewerMuted", s.viewerMuted)
         s.viewerControlsHidden = b("viewerControlsHidden", s.viewerControlsHidden)
         s.loopVideos = b("loopVideos", s.loopVideos)
+        s.browseMediaKind = idx("browseMediaKind", s.browseMediaKind)
         s.feedGalleryCarousel = b("feedGalleryCarousel", s.feedGalleryCarousel)
         s.showApiUsage = b("showApiUsage", s.showApiUsage)
         s.notifyInbox = b("notifyInbox", s.notifyInbox)
@@ -161,6 +163,7 @@ final class SettingsStore {
         s.inboxInProfile = b("inboxInProfile", s.inboxInProfile)
         s.savedInProfile = b("savedInProfile", s.savedInProfile)
         s.navStyle = min(max(p.getInt("navStyle") ?? s.navStyle, 0), 2)
+        s.sideBarItems = SideBarItem.parse(p.getStringList(SideBarItem.prefsKey))
         s.navOutline = b("navOutline", s.navOutline)
         s.backScrollsToTop = b("backScrollsToTop", s.backScrollsToTop)
         s.aiModel = p.getString("aiModel") ?? s.aiModel
@@ -193,6 +196,12 @@ final class SettingsStore {
     func setThemeMode(_ v: ThemeMode) { p.setInt("themeMode", v.rawValue); set { $0.themeMode = v } }
     func setAmoled(_ v: Bool) { p.setBool("amoled", v); set { $0.amoled = v } }
     func setSeedColor(_ argb: Int) { p.setLong("seedColor", argb); set { $0.seedColor = argb } }
+    /// A colour from the Custom picker (#84): the accent now, and kept on its swatch.
+    func setCustomSeedColor(_ argb: Int) {
+        p.setLong("customSeedColor", argb)
+        set { $0.customSeedColor = argb }
+        setSeedColor(argb)
+    }
     /// "Different accent in dark mode" (#356). Turned on the first time, dark mode starts
     /// from the current accent, so nothing changes until one is picked for it.
     func setSeparateDarkColors(_ v: Bool) {
@@ -201,6 +210,12 @@ final class SettingsStore {
         set { $0.separateDarkColors = v }
     }
     func setDarkSeedColor(_ argb: Int) { p.setLong("darkSeedColor", argb); set { $0.darkSeedColor = argb } }
+    /// A Custom colour for dark mode: kept on the same Custom swatch as light mode's.
+    func setDarkCustomSeedColor(_ argb: Int) {
+        p.setLong("customSeedColor", argb)
+        set { $0.customSeedColor = argb }
+        setDarkSeedColor(argb)
+    }
     func setBlurNsfw(_ v: Bool) { p.setBool("blurNsfw", v); set { $0.blurNsfw = v } }
     func setDefaultSort(_ v: PostSort) { p.setInt("defaultSort", v.rawValue); set { $0.defaultSort = v } }
 
@@ -230,7 +245,6 @@ final class SettingsStore {
         set { $0.exploreSections = ExploreSection.parse(entries.map(ExploreSection.toPrefs)) }
     }
     func setOfflineCache(_ v: Bool) { p.setBool("offlineCache", v); set { $0.offlineCache = v } }
-    func setCheckUpdates(_ v: Bool) { p.setBool("checkUpdates", v); set { $0.checkUpdates = v } }
     func setSafariAsk(_ v: Bool) { p.setBool("safariAsk", v); set { $0.safariAsk = v }; SharedHandover.shareSafariAsk() }
     func setAnalytics(_ v: Bool) {
         p.setBool("analytics", v)
@@ -356,6 +370,7 @@ final class SettingsStore {
     func setAutoplaySound(_ v: Bool) { p.setBool("autoplaySound", v); set { $0.autoplaySound = v } }
     func setViewerMuted(_ v: Bool) { p.setBool("viewerMuted", v); set { $0.viewerMuted = v } }
     func setViewerControlsHidden(_ v: Bool) { p.setBool("viewerControlsHidden", v); set { $0.viewerControlsHidden = v } }
+    func setBrowseMediaKind(_ v: BrowseMediaKind) { p.setInt("browseMediaKind", v.rawValue); set { $0.browseMediaKind = v } }
     func setLoopVideos(_ v: Bool) { p.setBool("loopVideos", v); set { $0.loopVideos = v } }
     func setFeedGalleryCarousel(_ v: Bool) { p.setBool("feedGalleryCarousel", v); set { $0.feedGalleryCarousel = v } }
     func setShowApiUsage(_ v: Bool) { p.setBool("showApiUsage", v); set { $0.showApiUsage = v } }
@@ -398,6 +413,10 @@ final class SettingsStore {
     func setInboxInProfile(_ v: Bool) { p.setBool("inboxInProfile", v); set { $0.inboxInProfile = v } }
     func setSavedInProfile(_ v: Bool) { p.setBool("savedInProfile", v); set { $0.savedInProfile = v } }
     func setNavStyle(_ v: Int) { p.setInt("navStyle", v); set { $0.navStyle = v } }
+    func setSideBarItems(_ entries: [SideBarEntry]?) {
+        if let entries { p.setStringList(SideBarItem.prefsKey, SideBarItem.toPrefs(entries)) } else { p.remove(SideBarItem.prefsKey) }
+        set { $0.sideBarItems = SideBarItem.parse(entries.map(SideBarItem.toPrefs)) }
+    }
     func setNavOutline(_ v: Bool) { p.setBool("navOutline", v); set { $0.navOutline = v } }
     func setBackScrollsToTop(_ v: Bool) { p.setBool("backScrollsToTop", v); set { $0.backScrollsToTop = v } }
     func setAiModel(_ v: String) { p.setString("aiModel", v); set { $0.aiModel = v } }

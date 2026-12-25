@@ -56,6 +56,7 @@ import SwiftUI
         Task {
             do {
                 try await app.repository.setSubscribed(name, subscribe: next)
+                SubscriptionsViewModel.shared.changed()
                 done?(next)
             } catch {
                 subOverride = currentlySubscribed
@@ -192,17 +193,10 @@ struct SubredditScreen: View {
             }
             .overlay(alignment: .bottomTrailing) {
                 // Its own setting, apart from Home's (#300).
-                let kind = app.settings.value.subredditFab
-                if kind != .off {
-                    CollapsingFab(
-                        systemImage: kind == .newPost ? "square.and.pencil" : "magnifyingglass", label: kind.label,
-                        expanded: fab.expanded, hideOnScroll: app.settings.value.fabHideOnScroll
-                    ) {
-                        nav.push(kind == .newPost ? .submit(subreddit: name) : .search(subreddit: name))
-                    }
-                    .padding(.trailing, 16)
-                    .padding(.bottom, 12) // a little clear of the tab bar, as every floating button over it
-                }
+                FeedFab(
+                    kind: app.settings.value.subredditFab, feedKey: name, expanded: fab.expanded,
+                    onNewPost: { nav.push(.submit(subreddit: name)) }, onSearch: { nav.push(.search(subreddit: name)) }
+                )
             }
             // Above the floating button, in the inverse of the page's colours (#277).
             .overlay(alignment: .bottom) {

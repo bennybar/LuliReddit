@@ -4,11 +4,12 @@ import SwiftUI
 struct MultiredditScreen: View {
     let username: String
     let name: String
+    @State private var fab = FabScroll()
 
     var body: some View {
         let nav = app.navigator
         let me = app.session.username
-        PostListView(feedKey: "m::\(username)::\(name)")
+        PostListView(feedKey: "m::\(username)::\(name)", fabScroll: fab)
             .navigationTitle(name)
             .navigationBarTitleDisplayMode(.large)
             .toolbar {
@@ -30,13 +31,24 @@ struct MultiredditScreen: View {
                             }
                         }
                     }
-                    Button("Browse media", systemImage: "play.rectangle.on.rectangle") { app.feed.controller("m::\(username)::\(name)").browseMedia?() }
-                    Button("Share link", systemImage: "square.and.arrow.up") { nav.share("https://www.reddit.com/user/\(username)/m/\(name)/") }
-                    Section {
-                        Button("Settings", systemImage: "gearshape") { app.navigator.push(.settings) }
-                        QuickSwitches()
+                    // The rest in ⋯, as a community's: the switches are menu rows, not bar buttons.
+                    Menu("More", systemImage: "ellipsis") {
+                        Button("Browse media", systemImage: "play.rectangle.on.rectangle") { app.feed.controller("m::\(username)::\(name)").browseMedia?() }
+                        Button("Share link", systemImage: "square.and.arrow.up") { nav.share("https://www.reddit.com/user/\(username)/m/\(name)/") }
+                        // Settings and the quick switches without leaving the feed (#380).
+                        Section {
+                            Button("Settings", systemImage: "gearshape") { app.navigator.push(.settings) }
+                            QuickSwitches()
+                        }
                     }
                 }
+            }
+            // Home's floating button, as a feed like it (#493).
+            .overlay(alignment: .bottomTrailing) {
+                FeedFab(
+                    kind: app.settings.value.homeFab, feedKey: "m::\(username)::\(name)", expanded: fab.expanded,
+                    onNewPost: { nav.push(.submit()) }, onSearch: { nav.push(.search()) }
+                )
             }
     }
 }

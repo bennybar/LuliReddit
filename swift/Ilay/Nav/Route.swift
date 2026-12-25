@@ -12,6 +12,7 @@ enum Route: Hashable, Codable, Sendable {
     case settingsSection(title: String)
     case manageForYou
     case exploreSections
+    case sideBarItems
     case contentFilters
     case policy
     case history

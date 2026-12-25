@@ -46,13 +46,16 @@ struct FrontpageTab: View {
         // The title (Full mode), Reddit ending API keys and the Digest's one-time offer, above the chips.
         let offer = fav == nil && !postsAll && DigestOffer.shared.shown
         let apiKeyNotice = fav == nil && ApiKeyNotice.shared.shown
-        let header: (() -> FrontpageHeader)? = expandable && !offer && !apiKeyNotice ? nil : {
-            FrontpageHeader(title: expandable ? nil : title, subtitle: subtitle, apiKeyNotice: apiKeyNotice, offer: offer, picker: picker)
+        // A suspended account's card (#500): on the feed itself, not over a favorite.
+        let suspension = fav == nil ? SuspendedNotice.shared.current : nil
+        let header: (() -> FrontpageHeader)? = expandable && !offer && !apiKeyNotice && suspension == nil ? nil : {
+            FrontpageHeader(title: expandable ? nil : title, subtitle: subtitle, apiKeyNotice: apiKeyNotice, suspension: suspension, offer: offer, picker: picker)
         }
         // The Digest's chip (Settings › Digest › Show Digest in › Posts chip): the digest in place of the feed.
         let digestChip = hasEngines && settings.digestEnabled && settings.digestPlace == 0 && app.session.session?.anonymous == false
+        let digestShown = digestChip && fav == nil && app.digest.onPosts
         Group {
-            if digestChip && fav == nil && app.digest.onPosts {
+            if digestShown {
                 DigestList {
                     VStack(spacing: 0) {
                         if let header { header() }
@@ -79,7 +82,7 @@ struct FrontpageTab: View {
                         Button("Search", systemImage: "magnifyingglass") { nav.push(.search(), zoom: true) }
                     }
                     ToolbarItem(placement: .topBarTrailing) {
-                        Menu("Toolbar", systemImage: "ellipsis") { ToolbarPanel(compact: false) }
+                        Menu("Toolbar", systemImage: "ellipsis") { ToolbarPanel(compact: false, feedKey: feedKey, browseMedia: !digestShown) }
                             // Layout and autoplay apply at once and leave the menu open,
                             // so the change is visible behind it.
                             .menuActionDismissBehavior(.disabled)
@@ -106,10 +109,11 @@ struct FrontpageTab: View {
                     }
                     ToolbarItemGroup(placement: .topBarTrailing) {
                         if settings.fullBarNewPost {
-                            Button("New post", systemImage: "square.and.pencil") { nav.push(.submit()) }
+                            // In a favorite community, a new post goes there (as the floating button's).
+                            Button("New post", systemImage: "square.and.pencil") { nav.push(.submit(subreddit: fav.flatMap { $0.multi ? nil : $0.name })) }
                         }
                         // The menu, without what's already in this bar (#78).
-                        Menu { ToolbarPanel(compact: true) } label: { ProfileAvatar() }
+                        Menu { ToolbarPanel(compact: true, feedKey: feedKey, browseMedia: !digestShown) } label: { ProfileAvatar() }
                             .menuActionDismissBehavior(.disabled)
                     }
                 }
@@ -130,19 +134,16 @@ struct FrontpageTab: View {
             }
             .onChange(of: app.feed.version) { favKey = nil }
             .overlay(alignment: .bottomTrailing) {
-                if settings.homeFab != .off {
-                    let newPost = settings.homeFab == .newPost
-                    CollapsingFab(
-                        systemImage: newPost ? "square.and.pencil" : "magnifyingglass",
-                        label: settings.homeFab.label,
-                        expanded: fab.expanded,
-                        hideOnScroll: settings.fabHideOnScroll
-                    ) {
+                // The Full bar's own New post button already does it: not two of them.
+                // While the Digest shows in the feed's place there's no list for the others to act on.
+                let own = settings.homeFab == .newPost || settings.homeFab == .search
+                if !(!expandable && settings.fullBarNewPost && settings.homeFab == .newPost) && (own || !digestShown) {
+                    FeedFab(
+                        kind: settings.homeFab, feedKey: feedKey, expanded: fab.expanded,
                         // In a favorite community, a new post goes there.
-                        nav.push(newPost ? .submit(subreddit: fav.flatMap { $0.multi ? nil : $0.name }) : .search())
-                    }
-                    .padding(.trailing, 16)
-                    .padding(.bottom, 12) // a little clear of the tab bar, as every floating button over it
+                        onNewPost: { nav.push(.submit(subreddit: fav.flatMap { $0.multi ? nil : $0.name })) },
+                        onSearch: { nav.push(.search()) }
+                    )
                 }
             }
     }
@@ -153,6 +154,7 @@ private struct FrontpageHeader: View {
     let title: String?
     let subtitle: String
     let apiKeyNotice: Bool
+    let suspension: Suspension?
     let offer: Bool
     let picker: FavoritesPicker?
 
@@ -160,7 +162,7 @@ private struct FrontpageHeader: View {
         VStack(spacing: 0) {
             if let title { FrontpageTitle(title: title, subtitle: subtitle, picker: picker) }
             if apiKeyNotice { ApiKeyNoticeCard() }
-            if let suspension = SuspendedNotice.shared.current { SuspendedNoticeCard(suspension: suspension) }
+            if let suspension { SuspendedNoticeCard(suspension: suspension) }
             if offer { DigestOfferCard() }
         }
     }
@@ -224,6 +226,10 @@ private struct ApiUsagePill: View {
 /// bar already has.
 private struct ToolbarPanel: View {
     let compact: Bool
+    /// The feed on screen (Home's own, or a favorite): what Browse media opens.
+    let feedKey: String
+    /// Not while the Digest's list shows in the feed's place: there's no feed to browse.
+    let browseMedia: Bool
 
     var body: some View {
         let nav = app.navigator
@@ -236,6 +242,8 @@ private struct ToolbarPanel: View {
             if username != nil {
                 Button("Your profile", systemImage: "person.crop.circle") {
                     nav.paths[3].removeAll()
+                    // Your profile itself, not the Inbox shown in its place (Settings › Inbox in Profile).
+                    nav.tabReselect[3] += 1
                     nav.selectedTab = 3
                 }
                 .menuActionDismissBehavior(.enabled)
@@ -243,8 +251,10 @@ private struct ToolbarPanel: View {
             if !compact { Button("New post", systemImage: "square.and.pencil") { nav.push(.submit()) } }
             Button("Settings", systemImage: "gearshape") { nav.push(.settings) }
             // Unlike the layout and autoplay below, this closes the menu: it opens a viewer.
-            Button("Browse media", systemImage: "play.rectangle.on.rectangle") { app.feed.controller(settings.postsTabKey).browseMedia?() }
-                .menuActionDismissBehavior(.enabled)
+            if browseMedia {
+                Button("Browse media", systemImage: "play.rectangle.on.rectangle") { app.feed.controller(feedKey).browseMedia?() }
+                    .menuActionDismissBehavior(.enabled)
+            }
         }
         Picker("Layout", selection: Binding(get: { settings.postDisplay }, set: { app.settings.setPostDisplay($0) })) {
             ForEach(PostDisplay.allCases, id: \.self) { Label($0.label, systemImage: $0.icon).tag($0) }
@@ -297,14 +307,10 @@ struct FrontpageScreen: View {
                 }
             }
             .overlay(alignment: .bottomTrailing) {
-                CollapsingFab(
-                    systemImage: "square.and.pencil", label: "New post", expanded: fab.expanded,
-                    hideOnScroll: app.settings.value.fabHideOnScroll
-                ) {
-                    nav.push(.submit())
-                }
-                .padding(.trailing, 16)
-                .padding(.bottom, 12) // a little clear of the tab bar, as every floating button over it
+                FeedFab(
+                    kind: app.settings.value.homeFab, feedKey: "", expanded: fab.expanded,
+                    onNewPost: { nav.push(.submit()) }, onSearch: { nav.push(.search()) }
+                )
             }
     }
 }

@@ -42,10 +42,11 @@ import SwiftUI
         app.forYou.forYouLearner.comment(p)
     }
 
-    func replyToPost() {
+    /// `quote`: selected text, already a Markdown quote (#337).
+    func replyToPost(quote: String? = nil) {
         guard let p = post else { return }
         Task {
-            if let reply = await showReplySheet(p.fullname, parentDepth: -1, post: p) { onReplied(p.fullname, reply) }
+            if let reply = await showReplySheet(p.fullname, parentDepth: -1, post: p, quote: quote) { onReplied(p.fullname, reply) }
         }
     }
 
@@ -58,7 +59,8 @@ import SwiftUI
 
     func edit(_ c: Comment) {
         Task {
-            if let text = await showEditSheet(c.fullname, initialText: c.body) { vm?.applyEdit(c.fullname, text) }
+            // The comment's own text: `c` may be showing a translation, which Save would post over it.
+            if let text = await showEditSheet(c.fullname, initialText: vm?.originalText(c.fullname) ?? c.body) { vm?.applyEdit(c.fullname, text) }
         }
     }
 
@@ -68,6 +70,7 @@ import SwiftUI
             do {
                 try await app.repository.deleteThing(c.fullname)
                 vm?.removeComment(c.fullname)
+                if let p = post { app.postOverrides.bumpComments(p, delta: -1) }
             } catch {
                 nav.showActionError("delete", error)
             }
@@ -137,11 +140,14 @@ import SwiftUI
     /// Their comments left out of every thread (#453); undone from "N comments hidden · Why?".
     func hideUser(_ c: Comment) {
         app.contentFilters.add("user", c.author)
-        snack("Comments from \(userName(c.author, prefix: app.settings.value.subredditPrefix)) hidden")
+        nav.showSnackbar("Comments from \(userName(c.author, prefix: app.settings.value.subredditPrefix)) hidden", actionLabel: "Undo") {
+            app.contentFilters.remove("user", c.author.trimmed.lowercased())
+        }
     }
 
     func report(_ c: Comment) {
-        Task { await showReportDialog(c.fullname, subreddit: c.subreddit) }
+        // The post's community: a comment read through GraphQL doesn't carry its own.
+        Task { await showReportDialog(c.fullname, subreddit: post?.subreddit ?? c.subreddit) }
     }
 
     func mod(_ c: Comment, _ doneMsg: String, _ action: @escaping (RedditRepository) async throws -> Void) {
@@ -163,6 +169,7 @@ import SwiftUI
         case .save: return (.systemBlue, { [self] in toggleSave(c) })
         case .reply: return (.systemTeal, { [self] in reply(c) })
         case .collapse: return (.systemGray, { [self] in toggle(c) })
+        case .translate: return (.systemGray, { [self] in translate(c) })
         case .hide, .dismiss, .hideSub, .none: return nil
         }
     }

@@ -155,6 +155,8 @@ final class RedditRepository: Sendable {
         // pushed in from settings.
         var subsCache: [Subreddit]?
         var subsCacheAt = 0
+        // Bumped by clearSubsCache: a load that started before it is the account before's.
+        var subsGeneration = 0
         var subsCacheEnabled = true
         var subsCacheTtlMillis = 10 * 60_000
         // The raw JSON of recently parsed posts (bounded), so a ranked For You
@@ -625,6 +627,7 @@ final class RedditRepository: Sendable {
         state.withLock {
             $0.subsCache = nil
             $0.subsCacheAt = 0
+            $0.subsGeneration += 1
         }
     }
 
@@ -635,6 +638,7 @@ final class RedditRepository: Sendable {
             return nil
         }
         if let cached { return cached }
+        let generation = state.withLock { $0.subsGeneration }
         var result: [Subreddit] = []
         var after: String?
         // Reddit caps at 100/page; loop a few pages for heavy subscribers.
@@ -656,6 +660,7 @@ final class RedditRepository: Sendable {
             return x != y ? x < y : a.offset < b.offset
         }.map(\.element)
         state.withLock {
+            if $0.subsGeneration != generation { return }
             $0.subsCache = sorted
             $0.subsCacheAt = nowMillis()
         }

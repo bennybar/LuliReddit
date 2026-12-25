@@ -49,11 +49,12 @@ import Observation
     @ObservationIgnored private var multisLoaded = false
 
     /// Loads the user's custom feeds once (or again with `force`).
-    func loadMultireddits(force: Bool = false) {
-        if !force && (multisLoaded || multisLoading) { return }
+    @discardableResult
+    func loadMultireddits(force: Bool = false) -> Task<Void, Never>? {
+        if !force && (multisLoaded || multisLoading) { return multisJob }
         multisJob?.cancel()
         multisLoading = true
-        multisJob = Task { [self] in
+        let job = Task { [self] in
             if case .error = multireddits { multireddits = .loading }
             do {
                 let list = try await c.repository.getMyMultireddits()
@@ -66,6 +67,8 @@ import Observation
             }
             multisLoading = false
         }
+        multisJob = job
+        return job
     }
 
     /// Your own profile, for the avatars in the top bar and side bar.

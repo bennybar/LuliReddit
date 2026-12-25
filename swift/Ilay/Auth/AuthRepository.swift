@@ -51,16 +51,25 @@ actor AuthRepository {
         req.setValue(RedditConstants.webUserAgent, forHTTPHeaderField: "User-Agent")
         let body: Data
         do {
-            body = try await session.send(req).body
+            let res = try await session.send(req)
+            // Too many requests or a server error says nothing about the sign-in: the
+            // sign-in screen keeps the session rather than starting over.
+            if res.status == 429 || res.status >= 500 {
+                throw AuthException(message: "HTTP \(res.status)")
+            }
+            body = res.body
         } catch {
-            throw AuthException(message: "Could not reach Reddit: \(error.localizedDescription)")
+            throw AuthException(message: "Could not reach Reddit: \((error as? AuthException)?.message ?? error.localizedDescription)")
         }
         let data = (try? AppJson.parse(body))["data"]
         guard let username = data["name"].str()?.nilIfEmpty else {
             throw AuthException(message: "Reddit login didn't complete. Please finish signing in and try again.")
         }
         let modhash = data["modhash"].str()
-        await store.saveWebSession(username: username, cookie: cookie, modhash: modhash)
+        // Unsaved, it would look signed in and be gone at the next launch.
+        guard await store.saveWebSession(username: username, cookie: cookie, modhash: modhash) else {
+            throw AuthException(message: "Couldn't save your sign-in on this device. Try again.")
+        }
         return (username, modhash)
     }
 

@@ -156,14 +156,25 @@ final class RedditMarkdownTests: XCTestCase {
         XCTAssertEqual(joined(runs(parse("not opened!<"))), "not opened!<")
     }
 
+    func testSuperscriptWithSeveralCaretsOrBracketsInside() {
+        XCTAssertEqual(runs(parse("a ^^^tiny b")), [MdInline(text: "a "), MdInline(text: "tiny", style: .sup), MdInline(text: " b")])
+        XCTAssertEqual(runs(parse("^(a (b) c) end")), [MdInline(text: "a (b) c", style: .sup), MdInline(text: " end")])
+        // Nothing to raise: the carets stay as typed.
+        XCTAssertEqual(joined(runs(parse("^^^ ^()"))), "^^^ ^()")
+        // Brackets that don't pair up: raised up to the first `)`.
+        XCTAssertEqual(runs(parse("^(see (this)")), [MdInline(text: "see (this", style: .sup)])
+    }
+
     func testSpoilerSyntaxInCodeStaysAsTyped() {
-        // Differs from Kotlin, which shows the parser's private-use markers here.
+        XCTAssertEqual(runs(parse("`>!spoiler!<`")), [MdInline(text: ">!spoiler!<", style: .code)])
+        XCTAssertEqual(runs(parse("[t](https://a.com/>!x!<)")).first?.link, "https://a.com/>!x!<")
         XCTAssertEqual(runs(parse("`>!x!<` and ^[y]")).first, MdInline(text: ">!x!<", style: .code))
         XCTAssertEqual(parse("```\n>!x!<\n^[y](z)\n```").blocks, [.code(">!x!<\n^[y](z)")])
+        // Code holding only the end marker keeps it.
+        XCTAssertEqual(runs(parse("wrap it in `>!` and `!<`")).filter { $0.style == .code }.map(\.text), [">!", "!<"])
     }
 
     func testSpoileredAutolinkStopsAtTheSpoiler() {
-        // Differs from Kotlin, where the end marker lands in the link's destination.
         XCTAssertEqual(runs(parse(">!https://a.com!< x")), [
             MdInline(text: "https://a.com", link: "https://a.com", spoiler: 0),
             MdInline(text: " x"),

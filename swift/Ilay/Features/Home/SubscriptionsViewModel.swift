@@ -17,6 +17,18 @@ import SwiftUI
         if loadedFor != app.feed.version { load(force: loadedFor != nil) }
     }
 
+    /// After a join, leave or follow on another page (a community's, a profile's): the list
+    /// again, for Explore, the side bar and Home's favorites. Not before anything asked for it.
+    func changed() {
+        if loadedFor != nil { load() }
+    }
+
+    /// A star flipped: shown at once, before Reddit answers; the reload after puts the row in its place.
+    func setFavorite(_ name: String, _ favorite: Bool) {
+        guard case let .data(list) = subs else { return }
+        subs = .data(list.map { s in s.name == name ? s.with { $0.userHasFavorited = favorite } : s })
+    }
+
     @discardableResult func load(force: Bool = false) -> Task<Void, Never> {
         loadedFor = app.feed.version
         job?.cancel()
@@ -26,7 +38,8 @@ import SwiftUI
                 let list = try await app.repository.getSubscribedSubreddits(force: force)
                 if !Task.isCancelled { subs = .data(list) }
             } catch {
-                if !Task.isCancelled { subs = .error(error) }
+                // A loaded list stays: a reload after a join elsewhere failing blanked Explore and the side bar.
+                if case .data = subs {} else if !Task.isCancelled { subs = .error(error) }
             }
         }
         self.job = job

@@ -41,7 +41,7 @@ struct ManageMultiredditScreen: View {
             case .loading:
                 Loading().frame(maxWidth: .infinity, maxHeight: .infinity)
             case let .error(error):
-                ErrorView(message: "Could not load feed: \(friendlyError(error))")
+                ErrorView(message: "Could not load feed: \(friendlyError(error))", onRetry: vm.reload)
             case .data(nil):
                 ContentUnavailableView("Feed not found", systemImage: "rectangle.stack")
             case let .data(multi?):
@@ -130,6 +130,8 @@ struct ManageMultiredditScreen: View {
                                 try await repo.deleteMultireddit(multi.path)
                                 app.feed.loadMultireddits(force: true)
                                 nav.pop()
+                                // Opened from the feed's own page: past that too, not back to a feed that's gone.
+                                if nav.paths[nav.selectedTab].last == .multireddit(username: username, name: name) { nav.pop() }
                             } catch {
                                 nav.showActionError("delete the feed", error)
                             }

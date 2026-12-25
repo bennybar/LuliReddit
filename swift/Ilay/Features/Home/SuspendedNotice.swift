@@ -15,9 +15,12 @@ final class SuspendedNotice {
         let session = app.session.session
         guard let session, !session.anonymous else { current = nil; checkedFor = nil; return }
         guard checkedFor != session.username else { return }
-        checkedFor = session.username
         current = nil
-        current = (try? await app.repository.getSuspension()) ?? nil
+        // A failed check isn't marked done: the next time Posts asks, it tries again.
+        do {
+            current = try await app.repository.getSuspension()
+            checkedFor = session.username
+        } catch {}
     }
 
     nonisolated static func text(endsAtSeconds: Double?, nowMs: Int) -> String {

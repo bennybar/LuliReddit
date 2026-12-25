@@ -24,3 +24,11 @@ func loadWebSessionCookies(_ cookieHeader: String) async {
         await jar.setCookie(cookie)
     }
 }
+
+/// Signing out: takes Reddit's cookies out of the jar. Left there, the sign-in page
+/// finds the old `reddit_session` and signs the same account straight back in.
+@MainActor
+func clearWebSessionCookies() async {
+    let jar = WKWebsiteDataStore.default().httpCookieStore
+    for c in await jar.allCookies() where isRedditHost(c.domain.trimming(".")) { await jar.deleteCookie(c) }
+}

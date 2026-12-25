@@ -27,7 +27,7 @@ final class SettingsCatalogTests: XCTestCase {
         XCTAssertTrue(found("top bar").contains("Top bar"))
         // Case and spaces around it don't matter; subtitles count.
         XCTAssertTrue(found("  COMMENT STYLE ").contains("Comment style"))
-        XCTAssertTrue(found("wipes credentials").contains("Clear all data"))
+        XCTAssertTrue(found("deletes your saved keys").contains("Sign out and delete keys"))
         XCTAssertEqual(found("no such setting anywhere"), [])
         // One from each category.
         for (query, section) in [
@@ -55,6 +55,8 @@ final class SettingsCatalogTests: XCTestCase {
         var s = Settings()
         s.hideReadPosts = true
         s.trackHistory = true
+        s.postDisplay = .mini
+        s.topBarMode = .full
         let c = SettingsCatalog(s: s)
         func section(_ title: String) -> String? { c.entries.first { $0.title == title }?.section }
         for (title, expected) in [
@@ -64,9 +66,15 @@ final class SettingsCatalogTests: XCTestCase {
             ("Navigation", "Navigation"), ("Top bar", "Navigation"), ("Inbox in Profile", "Navigation"),
             ("Next comment button", "Posts & comments"), ("Open reddit links in Ilay", "Posts & comments"),
             ("Recently visited", "Data & storage"), ("Show API usage instead of search", "Account"),
+            // Rows whose `settingsMoves` key had gone stale or was missing.
+            ("Hide opened posts in \"For You\"", "Read & hidden"), ("Save search history", "Read & hidden"),
+            ("Thumbnail on the left", "Appearance"), ("Post flair", "Appearance"),
         ] {
             XCTAssertEqual(section(title), expected, title)
         }
+        // The dark accent's switch is with the accents (Colour), not in Layout.
+        let colour = c.rows(section: "Appearance").filter { $0.group == 1 }.map(\.title)
+        XCTAssertEqual(colour, ["Mode", "Different accent in dark mode", "Accent color"])
         // A category's rows stay together: its list sections in order, none split apart.
         let sections = c.entries.map(\.section)
         XCTAssertEqual(sections.reduce(into: [String]()) { if $0.last != $1 { $0.append($1) } }, settingsCategories.flatMap { $0 }.map(\.title).filter(sections.contains))
@@ -86,7 +94,7 @@ final class SettingsCatalogTests: XCTestCase {
             ("Translation", "Translation service"),
             ("AI", "OpenAI API key"),
             ("Data & storage", "Recently visited"),
-            ("Account", "Clear all data"),
+            ("Account", "Sign out and delete keys"),
             ("Account", "API usage"),
             ("About", "Content & conduct policy"),
         ] {
@@ -117,6 +125,24 @@ final class SettingsCatalogTests: XCTestCase {
         // Reddit's own settings need the website sign-in.
         XCTAssertFalse(SettingsCatalog(s: s).entries.contains { $0.title == "Reddit account settings" })
         XCTAssertTrue(SettingsCatalog(s: s, secure: SecureFlags(web: true)).entries.contains { $0.title == "Reddit account settings" })
+    }
+
+    /// Rows that would do nothing aren't offered.
+    func testRowsThatNeedAnotherSettingComeWithIt() {
+        var s = Settings()
+        s.topBarMode = .expandable
+        XCTAssertFalse(SettingsCatalog(s: s).entries.contains { $0.title == "Show API usage instead of search" })
+        s.topBarMode = .full
+        XCTAssertTrue(SettingsCatalog(s: s).entries.contains { $0.title == "Show API usage instead of search" })
+        // Recently visited: the switch, then its two options while it's on.
+        s.trackHistory = true
+        s.showRecentlyVisited = true
+        let data = SettingsCatalog(s: s).rows(section: "Data & storage").map(\.title)
+        XCTAssertEqual(Array(data.prefix(3)), ["Recently visited", "Recently visited order", "Recently visited shown"])
+        s.showRecentlyVisited = false
+        XCTAssertFalse(SettingsCatalog(s: s).entries.contains { $0.title == "Recently visited order" })
+        // GitHub releases are Android's.
+        XCTAssertFalse(SettingsCatalog(s: s).entries.contains { $0.title == "Check for updates" || $0.title == "Check now" })
     }
 
     func testRowIdsAreUnique() {

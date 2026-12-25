@@ -45,11 +45,24 @@ extension RedditRepository {
     }
 
     /// Marks your post as original content (PRAW's `set_original_content`: a post's
-    /// author may set it where the community has the OC tag on).
+    /// author may set it where the community has the OC tag on). `id` is the bare id36
+    /// and `fullname` the t3_ one, as Kotlin sends them; Reddit's refusal throws.
     func setOriginalContent(_ postId: String, subreddit: String) async throws {
-        let fullname = postId.hasPrefix("t3_") ? postId : "t3_\(postId)"
-        try await client.post("/api/set_original_content", [
-            ("id", fullname), ("fullname", fullname), ("should_set_oc", "true"), ("executed", "false"), ("r", subreddit),
+        let id = postId.removePrefix("t3_")
+        let answer = try await client.post("/api/set_original_content", [
+            ("id", id), ("fullname", "t3_\(id)"), ("should_set_oc", "true"), ("executed", "false"), ("r", subreddit),
         ])
+        if let refused = SubmitError.all(answer).first { throw refused }
+    }
+
+    /// As `getLinkFlairs`, but a failed request throws (the composer offers to try again).
+    /// A 403 / 404 is "no flairs".
+    func loadLinkFlairs(_ subreddit: String) async throws -> [Flair] {
+        do {
+            let json = try await client.get("/r/\(subreddit)/api/link_flair_v2.json")
+            return (json.arr() ?? []).map(Flair.fromJson).filter { !$0.text.isEmpty }
+        } catch let e as RedditApiException where e.statusCode == 403 || e.statusCode == 404 {
+            return []
+        }
     }
 }

@@ -327,6 +327,63 @@ import XCTest
         for s in subs { XCTAssertTrue(near?.contains(s) == true, "\(s) in the one combined request") }
     }
 
+    func testCommunitiesAskedForAreFetchedEveryRefreshAndOnlyTheVisitedOnesRotate() {
+        let asked = (1...7).map { "a\($0)" } // oldest first
+        let visited = ["v1", "v2", "a7", "v3", "v4", "v5", "v6", "v7"]
+        func pick(_ turn: Int) -> [String] {
+            pickCandidateCommunities(asked: asked, visited: visited, subscribed: ["v2", "a6"], skip: ["v1"], turn: turn)
+        }
+        // The five asked for last (but one you've joined since), then three visited in turn.
+        XCTAssertEqual(pick(0), ["a2", "a3", "a4", "a5", "a7", "v3", "v4", "v5"])
+        XCTAssertEqual(pick(1), ["a2", "a3", "a4", "a5", "a7", "v6", "v7", "v3"])
+        XCTAssertEqual(pickCandidateCommunities(asked: ["a"], visited: [], subscribed: [], skip: [], turn: 4), ["a"])
+        XCTAssertEqual(pickCandidateCommunities(asked: [], visited: ["v"], subscribed: [], skip: [], turn: 4), ["v"])
+        XCTAssertEqual(pickCandidateCommunities(asked: [], visited: [], subscribed: [], skip: [], turn: 0), [])
+    }
+
+    func testTheTimeoutReturnsAtItsLimitWhateverTheRequestIsDoing() async throws {
+        // As a source's request is: its own task, which cancelling the wait doesn't stop.
+        let slow = Task { () -> Int in
+            try? await Task.sleep(for: .seconds(2))
+            return 1
+        }
+        let started = nowMillis()
+        let late = try await withTimeoutOrNil(100) { await slow.value }
+        XCTAssertNil(late)
+        XCTAssertLessThan(nowMillis() - started, 1_000, "it waited for the request to finish")
+        let kept = await slow.value
+        XCTAssertEqual(kept, 1, "the request went on: the next page takes what it brings")
+
+        let inTime = try await withTimeoutOrNil(2_000) { 7 }
+        XCTAssertEqual(inTime, 7)
+        do {
+            _ = try await withTimeoutOrNil(2_000) { () -> Int in throw URLError(.notConnectedToInternet) }
+            XCTFail("its own failure still throws")
+        } catch {
+            XCTAssertTrue(error is URLError)
+        }
+    }
+
+    func testEverySourceTimingOutIsAnErrorAtTheLimitNotAnEmptyFeed() async {
+        // Every answer takes longer than the page waits.
+        let e = engine { [self] _ in
+            Thread.sleep(forTimeInterval: 0.4)
+            return StubProtocol.Reply(body: listing("slow"))
+        }
+        e.timeouts = (best: 150, secondary: 150)
+        let started = nowMillis()
+        do {
+            _ = try await e.page(after: nil, loaded: [])
+            XCTFail("expected a failure")
+        } catch {
+            XCTAssertEqual(friendlyError(error), "Reddit took too long to answer")
+        }
+        XCTAssertLessThan(nowMillis() - started, 2_000, "the page waited for the requests")
+        // Let the slow answers land before the next test's stub takes over.
+        e.reset()
+        try? await Task.sleep(for: .seconds(2))
+    }
+
     func testEngagementIsDwellOrMediaNotAnOpenAndCountsPerSourceAndSlot() {
         let module = ForYouModule(app)
         module.onUserChanged("fytest_\(UUID().uuidString)")

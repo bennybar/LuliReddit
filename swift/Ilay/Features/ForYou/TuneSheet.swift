@@ -58,7 +58,7 @@ private struct TuneSheet: View {
                     prefRow("Less from r/\(sub)", "hand.thumbsdown", on: subPref < 0) {
                         close {
                             learner.subPreference(post, subPref < 0 ? 0 : -1)
-                            toast(subPref < 0 ? "Cleared" : "We'll show less from r/\(sub)")
+                            toast(subPref < 0 ? "Cleared" : "Less from r/\(sub) · from the next refresh")
                         }
                     }
                 }
@@ -98,7 +98,8 @@ private struct TuneSheet: View {
                     Button {
                         close {
                             m.muted.toggle(sub)
-                            toast(muted ? "r/\(sub) unmuted" : "r/\(sub) muted from For You")
+                            // The list on screen keeps its posts: say when it takes effect.
+                            toast(muted ? "r/\(sub) unmuted" : "r/\(sub) muted · gone from the next refresh")
                         }
                     } label: {
                         Label(muted ? "Unmute r/\(sub)" : "Mute r/\(sub) in For You", systemImage: muted ? "speaker.wave.2" : "speaker.slash")

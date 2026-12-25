@@ -230,6 +230,7 @@ final class CountlyTests: XCTestCase {
         XCTAssertEqual(Countly.endpointTemplate("/api/t1_abc99"), "/api/{id}")
         XCTAssertEqual(Countly.endpointTemplate(URL(string: "https://oauth.reddit.com/r/pics/hot?after=t3_x1")!.path), "/r/{sub}/hot")
         XCTAssertEqual(Countly.endpointTemplate("/"), "/")
+        XCTAssertEqual(Countly.endpointTemplate("/api/v1/AskReddit/post_requirements.json"), "/api/v1/{sub}/post_requirements.json")
     }
 
     func testMediaHostsAndProvidersAreOnlyKinds() {
@@ -379,6 +380,18 @@ final class DeepLinksTests: XCTestCase {
         XCTAssertEqual(route("https://old.reddit.com/r/pics/"), .subreddit(name: "pics"))
         XCTAssertNil(route("https://www.reddit.com/r/pics/s/code"), "a share link must be resolved first")
         XCTAssertNil(route("https://example.com/r/pics"))
+    }
+
+    func testSearchLinksAndPagesWithoutAScreen() {
+        XCTAssertEqual(route("https://www.reddit.com/search?q=cats+and+dogs"), .search(query: "cats and dogs"))
+        XCTAssertEqual(route("https://www.reddit.com/r/pics/search/?q=cats&restrict_sr=1"), .search(subreddit: "pics", query: "cats"))
+        XCTAssertNil(route("https://www.reddit.com/search"))
+        XCTAssertEqual(route("https://www.reddit.com/r/pics/search"), .subreddit(name: "pics"))
+        XCTAssertEqual(route("https://www.reddit.com/r/pics/top/"), .subreddit(name: "pics"))
+        XCTAssertNil(route("https://www.reddit.com/r/pics/wiki/index"))
+        XCTAssertNil(route("https://www.reddit.com/r/pics/about/rules"))
+        XCTAssertNil(route("https://www.reddit.com/r/pics/submit"))
+        XCTAssertEqual(route("https://www.reddit.com/user/me/submitted"), .user(username: "me"))
     }
 
     func testShareLinks() {

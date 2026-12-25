@@ -83,7 +83,11 @@ struct AppRoot: View {
             default: break
             }
         }
-        .onChange(of: app.loadedIdentity) { importSharedSummaries() }
+        .onChange(of: app.loadedIdentity) {
+            importSharedSummaries()
+            // Another account, or none: the Worker checks with the new sign-in, or stops.
+            Task { await InstantPush.shared.sync() }
+        }
         // Screen stats: the kind of screen shown ("Subreddit", "Post"), never what's on it.
         .onChange(of: screenName(nav, showHome: showHome), initial: true) { _, name in Analytics.screen(name) }
         .task {
@@ -162,7 +166,18 @@ struct AppRoot: View {
         // Instant notifications: the Worker's setup hands over its address and key.
         if uri.host == "instant-push", let q = URLComponents(url: uri, resolvingAgainstBaseURL: false)?.queryItems,
            let url = q.first(where: { $0.name == "url" })?.value, let key = q.first(where: { $0.name == "key" })?.value {
+            // Any app or web page can open this link, and connecting sends the address in
+            // it the account's Reddit sign-in: never without asking, naming where it goes.
+            guard let target = URL(string: url.trimmed), target.scheme == "https", let host = target.host else {
+                app.navigator.showSnackbar("Instant notifications: that isn't a Worker address")
+                return
+            }
             Task {
+                guard await confirmDialog(
+                    "Connect instant notifications to \(host)?",
+                    "Ilay will send this server your Reddit sign-in so it can check your inbox. Only continue if you set up this Worker yourself.",
+                    "Connect"
+                ) else { return }
                 let ok = await InstantPush.shared.connect(url: url, key: key)
                 app.navigator.showSnackbar(ok ? "Instant notifications on" : "Instant notifications: \(InstantPush.shared.lastError ?? "couldn't connect")")
             }

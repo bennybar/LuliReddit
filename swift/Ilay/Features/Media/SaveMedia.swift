@@ -159,8 +159,9 @@ func savedFileName(_ title: String?, ts: Int) -> String {
     let progress = SavingProgress()
     let job = Task.detached { () -> String in
         do {
-            try await fetchAndStore(url, isVideo: isVideo, title: title, toAlbum: toAlbum, progress: progress)
-            return "Saved to Photos"
+            // A Reddit video's sound is a separate file: say so when it couldn't be added.
+            let withSound = try await fetchAndStore(url, isVideo: isVideo, title: title, toAlbum: toAlbum, progress: progress)
+            return withSound ? "Saved to Photos" : "Saved without sound to Photos"
         } catch is CancellationError {
             return "Download cancelled"
         } catch is URLError {
@@ -176,7 +177,10 @@ func savedFileName(_ title: String?, ts: Int) -> String {
 }
 
 /// Fetches `url` to a temp file named `luli_<ts>`, then puts it in Photos, named by `savedFileName`.
-private func fetchAndStore(_ url: String, isVideo: Bool, title: String?, toAlbum: Bool, progress: SavingProgress) async throws {
+/// False when it's a Reddit video whose sound couldn't be added.
+@discardableResult
+private func fetchAndStore(_ url: String, isVideo: Bool, title: String?, toAlbum: Bool, progress: SavingProgress) async throws -> Bool {
+    var withSound = true
     let clean = url.split(separator: "?", omittingEmptySubsequences: false).first.map(String.init) ?? url
     let last = clean.split(separator: "/").last.map(String.init) ?? ""
     var ext = last.contains(".") ? (last.split(separator: ".").last.map { $0.lowercased() } ?? "") : ""
@@ -187,12 +191,13 @@ private func fetchAndStore(_ url: String, isVideo: Bool, title: String?, toAlbum
     defer { try? FileManager.default.removeItem(at: tmp) }
     // Reddit's own videos: with their sound (stored as a separate file).
     if isVideo, URL(string: url)?.host == "v.redd.it" {
-        try await downloadRedditVideo(url, out: tmp, onProgress: progress.report)
+        withSound = try await downloadRedditVideo(url, out: tmp, onProgress: progress.report)
     } else {
         try await downloadTo(url, dest: tmp, onProgress: progress.report)
     }
     try Task.checkCancellation()
     try await insertIntoPhotos(tmp, name: "\(savedFileName(title, ts: ts)).\(ext)", isVideo: isVideo, toAlbum: toAlbum)
+    return withSound
 }
 
 /// Download all (#416): a gallery's images, one after another, in its order, under one

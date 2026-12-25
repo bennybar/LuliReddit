@@ -14,6 +14,7 @@ struct RouteView: View {
         case let .settingsSection(title): SettingsScreen(section: title)
         case .manageForYou: ManageForYouScreen()
         case .exploreSections: ExploreSectionsScreen()
+        case .sideBarItems: SideBarItemsScreen()
         case .contentFilters: ContentFiltersScreen()
         case .policy: PolicyScreen()
         case .whatsNew: WhatsNewScreen()

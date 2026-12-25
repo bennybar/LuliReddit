@@ -14,7 +14,9 @@ enum DigestNotifications {
         let s = app.settings.value
         let center = UNUserNotificationCenter.current()
         center.removePendingNotificationRequests(withIdentifiers: [id])
-        guard s.digestEnabled && s.digestNotify else { return }
+        // Not signed out: there's no digest to be ready. (No session with an account on the
+        // phone is a session that failed to load, not a sign-out: the reminder stays.)
+        guard s.digestEnabled && s.digestNotify, app.session.session.map({ !$0.anonymous }) ?? app.session.hasAccount else { return }
         let content = UNMutableNotificationContent()
         content.title = "Your digest is ready"
         content.body = "The posts that stood out today in your communities."

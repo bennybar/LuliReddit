@@ -30,6 +30,41 @@ import UIKit
     }
 }
 
+/// A feed's floating button, as Settings has it for Home and subreddits (#90, #300); nothing
+/// when it's Off. New post and Search are the screen's; the rest act on `feedKey`'s list on screen.
+struct FeedFab: View {
+    let kind: HomeFab
+    let feedKey: String
+    let expanded: Bool
+    let onNewPost: () -> Void
+    let onSearch: () -> Void
+
+    private var systemImage: String {
+        switch kind {
+        case .off, .newPost: "square.and.pencil"
+        case .search: "magnifyingglass"
+        case .scrollTop: "arrow.up.to.line"
+        case .refresh: "arrow.clockwise"
+        case .hideRead: "eye.slash"
+        case .browseMedia: "play.rectangle.on.rectangle"
+        }
+    }
+
+    var body: some View {
+        if kind != .off {
+            CollapsingFab(systemImage: systemImage, label: kind.label, expanded: expanded, hideOnScroll: app.settings.value.fabHideOnScroll) {
+                switch kind {
+                case .newPost: onNewPost()
+                case .search: onSearch()
+                default: app.feed.controller(feedKey).fabAction?(kind)
+                }
+            }
+            .padding(.trailing, 16)
+            .padding(.bottom, 12) // a little clear of the tab bar, as every floating button over it
+        }
+    }
+}
+
 /// A floating button with a label, or just its icon once scrolled, like Mail's compose.
 /// `hideOnScroll`: instead of folding, it's gone while scrolling down (#301).
 struct CollapsingFab: View {

@@ -535,6 +535,9 @@ enum Countly {
                 out.append("{slug}")
             } else if let prev, let placeholder = named[prev] {
                 out.append(placeholder)
+            } else if i + 1 < segs.count, segs[i + 1].hasPrefix("post_requirements") {
+                // /api/v1/<community>/post_requirements: the name comes before, not after.
+                out.append("{sub}")
             } else if looksLikeId(s) {
                 out.append("{id}")
             } else if s.count > 40 {

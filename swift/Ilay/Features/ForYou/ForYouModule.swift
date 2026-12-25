@@ -302,17 +302,36 @@ func blendNext(previous: String?, result: BlendResult?, firstPage: Bool) -> (cur
     }
 }
 
-/// Stops `operation` after `millis`, returning nil; its own failures still throw.
+/// Waits at most `millis` for `operation`, returning nil then; its own failures still
+/// throw. The wait ends at the limit whatever `operation` is doing: it's cancelled, not
+/// waited for (a task group waits for all its children, and a child awaiting another
+/// task's value isn't stopped by cancellation, so the limits here bounded nothing).
 func withTimeoutOrNil<T: Sendable>(_ millis: Int, _ operation: @escaping @Sendable () async throws -> T) async throws -> T? {
-    try await withThrowingTaskGroup(of: T?.self) { group in
-        group.addTask { try await operation() }
-        group.addTask {
-            try await Task.sleep(for: .milliseconds(millis))
-            return nil
-        }
-        defer { group.cancelAll() }
-        return try await group.next() ?? nil
+    let (first, done) = AsyncStream<Result<T?, Error>>.makeStream()
+    let work = Task {
+        do { done.yield(.success(try await operation())) } catch { done.yield(.failure(error)) }
     }
+    let timer = Task {
+        try? await Task.sleep(for: .milliseconds(millis))
+        done.yield(.success(nil))
+    }
+    defer {
+        work.cancel()
+        timer.cancel()
+    }
+    // Whichever comes first. The stream ends early only when this task is cancelled.
+    for await result in first { return try result.get() }
+    throw CancellationError()
+}
+
+/// `candidateCommunities`' choice: of `asked` (oldest first) the last five, then three of
+/// `visited` (most interest first) starting at `turn` * 3, wrapping around.
+func pickCandidateCommunities(asked: [String], visited: [String], subscribed: Set<String>, skip: [String], turn: Int) -> [String] {
+    let more = Array(asked.filter { !subscribed.contains($0) && !skip.contains($0) }.suffix(5))
+    let rest = visited.filter { !subscribed.contains($0) && !skip.contains($0) && !more.contains($0) }
+    if rest.isEmpty { return more }
+    let start = (turn * 3) % rest.count
+    return more + (0..<min(3, rest.count)).map { rest[(start + $0) % rest.count] }
 }
 
 /// "For You" — a transparent, client-side personalized feed.
@@ -326,6 +345,8 @@ final class ForYouEngine {
     @ObservationIgnored private unowned let m: ForYouModule
     /// Where candidates come from (tests put a stubbed one here).
     @ObservationIgnored var repo: RedditRepository
+    /// How long a page waits, in ms, for /best and for each other source (tests shorten them).
+    @ObservationIgnored var timeouts = (best: 8_000, secondary: 2_500)
 
     // The previous page's unplaced candidates, and which candidate
     // communities to sample next (rotated each refresh).
@@ -504,21 +525,21 @@ final class ForYouEngine {
     }
 
     /// Communities you've dipped into or engage with but don't follow
-    /// (interest ≥ 0.5), plus ones you asked for more of, minus `skip` (the top
-    /// interests, fetched anyway): three per refresh, rotating, as personalised
-    /// discovery instead of r/popular alone. It used to stop at interest 2, so
-    /// an engaged community outside the top five was never fetched.
+    /// (interest ≥ 0.5), minus `skip` (the top interests, fetched anyway): three
+    /// per refresh, rotating, as personalised discovery instead of r/popular
+    /// alone. It used to stop at interest 2, so an engaged community outside the
+    /// top five was never fetched. Before them the ones you asked for more of,
+    /// every refresh (the five asked for last): they took turns with the visited
+    /// ones, so "More from r/x" came about once a launch.
     private func candidateCommunities(subscribed: Set<String>, skip: [String]) -> [String] {
-        let explicitMore = m.explicit.value.subs.filter { $0.value > 0 }.map(\.key)
-        let visited = m.interest.value
-            .filter { $0.value >= 0.5 }
-            .sorted { $0.value > $1.value }
-            .map(\.key)
-        let all = (explicitMore + visited).uniqued().filter { !subscribed.contains($0) && !skip.contains($0) }
-        if all.isEmpty { return [] }
-        let start = (communityTurn * 3) % all.count
         communityTurn += 1
-        return (0..<min(3, all.count)).map { all[(start + $0) % all.count] }
+        return pickCandidateCommunities(
+            asked: m.explicit.value.subs.filter { $0.value > 0 }.map(\.key),
+            visited: m.interest.value.filter { $0.value >= 0.5 }.sorted { $0.value > $1.value }.map(\.key),
+            subscribed: subscribed,
+            skip: skip,
+            turn: communityTurn - 1
+        )
     }
 
     /// Cold start: the first time For You runs for an account, seed its model
@@ -643,6 +664,8 @@ final class ForYouEngine {
         let s = c.settings.value
         let blend = s.forYouFeed && s.blendHome && s.redditHomeAllowed
         let homeBatch = blend && (firstPage || prev.keys.contains("home")) ? m.redditHome.blendBatch(first: firstPage) : nil
+        // Its 2.5s count from here, not from when everything else is in.
+        let homeDeadline = nowMillis() + 2_500
 
         var favourites: [String] = known?.fav ?? []
         var subscribed: [String] = known?.sub ?? []
@@ -653,6 +676,7 @@ final class ForYouEngine {
         listingCache = listingCache.filter { now - $0.value.at < 5 * 60_000 }
         let cache = listingCache
         var cacheable: [String: String] = [:] // source key → its listing's cache name
+        let timeouts = timeouts
 
         // Inside a task group, so cancelling the page (a newer refresh) cancels every source.
         let results: [SourceResult] = await withTaskGroup(of: SourceResult.self) { group in
@@ -668,7 +692,7 @@ final class ForYouEngine {
                     let req = Task { try await f() }
                     do {
                         let listing = try await withTaskCancellationHandler {
-                            try await withTimeoutOrNil(secondary ? 2500 : 8000) { try await req.value }
+                            try await withTimeoutOrNil(secondary ? timeouts.secondary : timeouts.best) { try await req.value }
                         } onCancel: { req.cancel() }
                         if listing == nil {
                             if secondary { await self?.keepLate(key, req) } else { req.cancel() }
@@ -735,8 +759,16 @@ final class ForYouEngine {
             }
 
             if known == nil && firstPage && !user.isEmpty {
-                let mySubs = (try? await repo.getSubscribedSubreddits()) ?? []
-                if !mySubs.isEmpty { Self.saveSubsSnapshot(user, mySubs) }
+                // At most as long as the other secondary sources (it had no limit), in its own
+                // task: an answer that lands later is still saved for the next page and build.
+                // An answer of none is saved too: an account without subscriptions waited on
+                // every first page.
+                let req = Task.detached {
+                    let subs = try await repo.getSubscribedSubreddits()
+                    Self.saveSubsSnapshot(user, subs)
+                    return subs
+                }
+                let mySubs = (try? await withTimeoutOrNil(timeouts.secondary) { try await req.value }) ?? []
                 favourites = mySubs.filter(\.userHasFavorited).map { $0.name.lowercased() }.uniqued()
                 subscribed = mySubs.map { $0.name.lowercased() }
             }
@@ -781,12 +813,11 @@ final class ForYouEngine {
         // Blend: Reddit's Home batch first, so a post it also recommends counts
         // as Reddit's pick whichever source found it too (de-duplication used
         // to keep whichever came first and drop the Home signal). Wait at most
-        // 2.5s once the other sources are in (it was 10–12s, on every page) —
+        // 2.5s from the page's start (it was 10–12s, on every page) —
         // the first page shows the loading deck meanwhile, as Home does; a batch
         // still loading joins the next page instead.
         if let homeBatch {
-            let deadline = nowMillis() + 2_500
-            while homeBatch.result == nil, nowMillis() < deadline {
+            while homeBatch.result == nil, nowMillis() < homeDeadline {
                 try await Task.sleep(for: .milliseconds(100))
             }
         }
@@ -824,8 +855,9 @@ final class ForYouEngine {
         // Every source failed (offline, rate-limited…): say so, rather than
         // showing an empty feed that just ends. Not when one answered (with
         // nothing new): that used to fail the build and retry it whole.
-        if pool.isEmpty, !results.contains(where: { $0.listing != nil }), let firstError = results.lazy.compactMap(\.error).first {
-            throw firstError
+        if pool.isEmpty, !results.isEmpty, !results.contains(where: { $0.listing != nil }) {
+            // Timeouts alone are a failure too: it was an empty feed that just ended.
+            throw results.lazy.compactMap(\.error).first ?? AppException("Reddit took too long to answer")
         }
         var ranked = inputs.withSubscriptions(favourites: Set(favourites), subscribed: Set(subscribed))
         // Cold start: rank with what the seed learned (it ran alongside the

@@ -180,7 +180,8 @@ final class InboxModule: UserScoped {
     }
 
     /// Optimistically marks one item read locally, on the server and on Reddit's notification list.
-    func markRead(_ fullname: String) {
+    /// `sent`: Reddit was told already (a notification's "Mark as read"), so only the rest is done.
+    func markRead(_ fullname: String, sent: Bool = false) {
         // Its notification goes even when the item reads as read already (#366).
         InboxNotifications.clear([fullname])
         // Already read: nothing to send (a repeated swipe used to fire again and
@@ -189,7 +190,7 @@ final class InboxModule: UserScoped {
         mapItem(fullname) { var item = $0; item.isNew = false; return item }
         Task {
             // A failure keeps the optimistic state.
-            if (try? await c.repository.markRead(fullname)) != nil { refreshUnread() }
+            if sent { refreshUnread() } else if (try? await c.repository.markRead(fullname)) != nil { refreshUnread() }
         }
         // Replies and mentions also sit in Reddit's notification list (website sign-in).
         if fullname.hasPrefix("t1_") { c.redditNotifications.markReadOnReddit(fullname.removePrefix("t1_")) }
@@ -401,7 +402,7 @@ final class InboxModule: UserScoped {
         var shown: [UnreadItem] = []
         if notify, primed {
             for item in fresh {
-                let ok = await InboxNotifications.show(item)
+                let ok = await InboxNotifications.show(item, account: user)
                 if ok { shown.append(item) }
                 c.notificationLog.add(NotificationEvent(
                     at: nowMillis(), account: user, source: NotificationEvent.sourceInbox,

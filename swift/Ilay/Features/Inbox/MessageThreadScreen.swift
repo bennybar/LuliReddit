@@ -7,6 +7,8 @@ struct MessageThreadScreen: View {
     @State private var root: InboxItem?
     @State private var loadError: Error?
     @State private var attempt = 0
+    /// The `attempt` whose thread arrived: coming back to the screen doesn't fetch it again.
+    @State private var fetched = -1
 
     init(fullname: String) {
         self.fullname = fullname
@@ -16,7 +18,8 @@ struct MessageThreadScreen: View {
     var body: some View {
         Group {
             if let root {
-                MessageThread(threads: [root], conversation: false)
+                // The draft stays under the message that was opened, whichever the thread's first is.
+                MessageThread(threads: [root], conversation: false, draftKey: "msgreply_\(fullname)")
             } else if let loadError {
                 ErrorView(message: loadError) { attempt += 1 }
             } else {
@@ -25,17 +28,19 @@ struct MessageThreadScreen: View {
         }
         .navigationTitle(root?.subject.nilIfEmpty ?? "Message")
         .navigationBarTitleDisplayMode(.inline)
-        // Opened from a notification: the thread isn't in memory, so fetch it.
+        // The item in memory paints at once, and the thread is always fetched: opened from a
+        // notification there's nothing in memory, and from All or Unread only that one message.
         .task(id: attempt) {
-            if root != nil { return }
+            if fetched == attempt { return }
             loadError = nil
             do {
                 guard let thread = try await app.repository.getMessageThread(fullname) else {
                     throw AppException("This message is no longer available.")
                 }
                 root = thread
+                fetched = attempt
             } catch {
-                loadError = error
+                if root == nil { loadError = error }
             }
         }
     }
@@ -95,8 +100,10 @@ struct ConversationScreen: View {
 /// its date and subject, and a line marks where the new ones begin; a reply goes to the
 /// newest thread.
 private struct MessageThread: View {
+    let threads: [InboxItem]
     let root: InboxItem
     let conversation: Bool
+    let draftKey: String
     @Environment(AppNavigator.self) private var nav
     @State private var entries: [ChatEntry]
     @State private var reply: String
@@ -110,18 +117,19 @@ private struct MessageThread: View {
     @State private var pickedImage: PhotosPickerItem?
     @State private var pickedVideo: PhotosPickerItem?
 
-    private var draftKey: String { "msgreply_\(root.fullname)" }
-
     private var messages: [InboxItem] {
         entries.compactMap { if case let .message(m) = $0 { m } else { nil } }
     }
 
-    init(threads: [InboxItem], conversation: Bool) {
+    init(threads: [InboxItem], conversation: Bool, draftKey: String? = nil) {
         let root = threads[threads.count - 1]
+        self.threads = threads
         self.root = root
         self.conversation = conversation
+        let draftKey = draftKey ?? "msgreply_\(root.fullname)"
+        self.draftKey = draftKey
         _entries = State(initialValue: chatEntries(threads, me: app.session.username, dividers: conversation))
-        _reply = State(initialValue: app.drafts.get("msgreply_\(root.fullname)") ?? "")
+        _reply = State(initialValue: app.drafts.get(draftKey) ?? "")
     }
 
     var body: some View {
@@ -170,6 +178,14 @@ private struct MessageThread: View {
         .safeAreaBar(edge: .bottom) { composer }
         // The composer takes the place of the tab bar, as in Messages.
         .toolbar(.hidden, for: .tabBar)
+        // The fetched thread, when it differs from the item painted first: only the chat is
+        // built again (the reply, an attached photo and the keyboard stay), with what was
+        // sent from here that the answer doesn't have yet.
+        .onChange(of: threads) {
+            let fresh = chatEntries(threads, me: me, dividers: conversation)
+            let bodies = Set(fresh.compactMap { if case let .message(m) = $0 { m.body } else { nil } })
+            entries = fresh + entries.filter { if case let .message(m) = $0 { m.fullname.hasPrefix("local_") && !bodies.contains(m.body) } else { false } }
+        }
         .onChange(of: reply) { _, new in saveDraft(new) }
         .photosPicker(isPresented: $pickingImage, selection: $pickedImage, matching: .images)
         .photosPicker(isPresented: $pickingVideo, selection: $pickedVideo, matching: .videos)
@@ -272,9 +288,14 @@ private struct MessageThread: View {
                     let url = try await uploadToCatbox(attachment.bytes, filename: attachment.filename)
                     text = text.isEmpty ? url : "\(text)\n\n\(url)"
                 }
+                // The repository follows the session: after an account switch it would go out as the other account.
+                if app.session.username != me { throw AppException("You switched accounts, so this wasn't sent") }
                 try await app.repository.sendReply(target, text: text)
                 UINotificationFeedbackGenerator().notificationOccurred(.success)
-                app.drafts.clear(draftKey)
+                // The sender's draft, whoever is signed in by now.
+                app.drafts.clear(draftKey, user: me)
+                // The Messages list has it too from now: it was only on this screen, and gone on reopening.
+                if !app.inbox.tab("messages").items.isEmpty { app.inbox.refresh("messages") }
                 entries.append(.message(InboxItem(
                     fullname: "local_\(entries.count)",
                     kind: .message,

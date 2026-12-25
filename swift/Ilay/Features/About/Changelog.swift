@@ -12,6 +12,20 @@ struct Release: Identifiable {
 /// 2.0 (the native app, with Reddit Home). Add the new release at the top
 /// with every release.
 let CHANGELOG = [
+    Release(version: "2.0.202", date: "Dec 25, 2026", highlights: [
+        "A big round of fixes from a full review of the app, and features that were only on Android",
+        "New: Browse media gets an images / videos filter, a seek bar with speed, mute and rotate, pinch to zoom on clips, and reaches the media above where you started",
+        "New: more floating buttons to choose from (Scroll to top, Refresh, Hide read posts, Browse media), and Side bar entries to reorder or hide the side bar's rows",
+        "New: Reply and Mark as read on inbox notifications",
+        "New: long-press a link to copy, share or open it; long-press the post's text to quote it in a reply",
+        "New: videos in comments play in place, a Translate swipe for comments, Download in a post's menu, a rotate button in the video viewer, and a custom accent colour",
+        "New post: picking a community no longer overwrites that community's saved draft; it asks which to keep. A post still sending never goes out as another account",
+        "Signing out also signs you out of Reddit's website inside Ilay; instant notifications follow the Inbox notifications switch",
+        "Feeds: a failed refresh keeps the list and says why, the spinner at the end no longer sticks, and r/all explains that Reddit retired it",
+        "Posts open faster with the website sign-in (the thread was being fetched twice)",
+        "A blocked user can be unblocked from their profile",
+        "\"Clear all data\" is now \"Sign out and delete keys\", which is what it does",
+    ]),
     Release(version: "2.0.201", date: "Dec 25, 2026", highlights: [
         "A link to a comment opens on that comment, highlighted for a moment, instead of at the top of the post (#520)",
         "With the website sign-in, a comment you post shows your flair in that community straight away (#521)",
@@ -43,6 +57,11 @@ let CHANGELOG = [
     ]),
     Release(version: "2.0.193", date: "Dec 18, 2026", highlights: [
         "Faster feeds with the website sign-in: once Reddit turns down a feed's old format, Ilay asks for it the way Reddit's own app does straight away, instead of first making a request Reddit always refuses for every page",
+    ]),
+    Release(version: "2.0.191", date: "Dec 18, 2026", highlights: [
+        "Reddit is ending sign-ins with your own API key (from January 12, 2027, fully in March). If you use one, a notice on Home lets you switch to the website sign-in in one tap, keeping your settings, history and drafts",
+        "New sign-ins use the website sign-in only, since Reddit no longer issues API keys",
+        "Browsing without an account will stop working when Reddit ends API keys: Ilay now asks you to sign in instead of showing empty feeds",
     ]),
     Release(version: "2.0.184", date: "Dec 16, 2026", highlights: [
         "Fixed a crash while a post's comments load, as when opening a Reddit link from Safari",

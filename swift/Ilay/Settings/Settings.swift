@@ -78,15 +78,22 @@ func scaleCorner(_ r: CGFloat, _ factor: CGFloat) -> CGFloat {
     return max(r * factor, min(r, 4))
 }
 
-/// The floating button on Home (#62). Persisted by index (`homeFab`).
+/// The feeds' floating button, on Home (#62) and in subreddits (#90). Persisted by index
+/// (`homeFab`, its key from when it was Home's only), so new ones go at the end.
 enum HomeFab: Int, CaseIterable, Sendable {
-    case off, newPost, search
+    case off, newPost, search, scrollTop, refresh
+    case hideRead // takes the posts you've read off the list on screen (#99)
+    case browseMedia // one tap into Browse media (#465)
 
     var label: String {
         switch self {
         case .off: return "Off"
         case .newPost: return "New post"
         case .search: return "Search"
+        case .scrollTop: return "Scroll to top"
+        case .refresh: return "Refresh"
+        case .hideRead: return "Hide read posts"
+        case .browseMedia: return "Browse media"
         }
     }
 }
@@ -138,6 +145,7 @@ enum SwipeAction: String, CaseIterable, Sendable {
     case dismiss // posts only; local, 24h
     case hideSub // posts only; local
     case collapse // comments only
+    case translate // comments only (#466): Translate / Show original
 
     var key: String { rawValue }
 
@@ -152,6 +160,7 @@ enum SwipeAction: String, CaseIterable, Sendable {
         case .dismiss: return "Dismiss (Home / For You)"
         case .hideSub: return "Hide subreddit 7 days (front page)"
         case .collapse: return "Collapse"
+        case .translate: return "Translate"
         }
     }
 
@@ -167,6 +176,7 @@ enum SwipeAction: String, CaseIterable, Sendable {
         case .dismiss: return "xmark"
         case .hideSub: return "minus.circle.fill"
         case .collapse: return "chevron.up.chevron.down"
+        case .translate: return "translate"
         }
     }
 
@@ -176,6 +186,19 @@ enum SwipeAction: String, CaseIterable, Sendable {
 }
 
 /// How comments look (#54): only two layouts, so "same as posts" follows Calm or not. Persisted by index.
+/// Which media posts Browse media shows (#468). Persisted by index (`browseMediaKind`).
+enum BrowseMediaKind: Int, CaseIterable, Sendable {
+    case all, images, videos
+
+    var label: String {
+        switch self {
+        case .all: return "All media"
+        case .images: return "Images"
+        case .videos: return "Videos & GIFs"
+        }
+    }
+}
+
 /// Where a thread's floating buttons sit (#126). Persisted by index (`threadFabPosition`).
 enum ThreadFabPosition: Int, CaseIterable, Sendable {
     case left, middle, right
@@ -302,6 +325,7 @@ struct Settings: Equatable, Sendable {
     var swipeCommentStart: SwipeAction = .upvote
     var swipeCommentEnd: SwipeAction = .downvote
     var seedColor = Settings.defaultSeed // ARGB
+    var customSeedColor: Int? // ARGB: the last colour picked with "Custom" (#84), kept for its swatch
     // Dark mode's own accent (#356). Off: seedColor applies in both modes, as before.
     var separateDarkColors = false
     var darkSeedColor = Settings.defaultSeed // ARGB
@@ -372,6 +396,7 @@ struct Settings: Equatable, Sendable {
     var autoplaySound = false // feed videos start unmuted (#23)
     var viewerMuted = false // full-screen videos start muted (#51)
     var viewerControlsHidden = false // full-screen videos open with their controls hidden; a tap shows them (#365)
+    var browseMediaKind: BrowseMediaKind = .all // which posts Browse media pages through (#468)
     var loopVideos = true // full-screen and Browse media videos start over at the end; off: they stop, with a replay button (#156). GIFs always loop
     var feedGalleryCarousel = true // galleries in feeds as a carousel (else one image at a time)
     var showApiUsage = false // show API usage instead of search on Posts screen
@@ -397,6 +422,7 @@ struct Settings: Equatable, Sendable {
     var inboxInProfile = false // Inbox opens from Profile's top bar instead of being a tab
     var savedInProfile = true // your Profile shows a Saved tab; off: Saved only from its own page (#330)
     var navStyle = 0 // 0 bottom bar, 1 side bar, 2 both (#25)
+    var sideBarItems = SideBarItem.parse(nil) // the side bar's entries under its tabs, and their order (#109)
     var navOutline = true // thin outline around the floating bottom bar (#29)
     var backScrollsToTop = true // back on the Posts tab scrolls the feed to top
     var aiModel = "gpt-5.4-mini" // OpenAI(-compatible) model id for summaries

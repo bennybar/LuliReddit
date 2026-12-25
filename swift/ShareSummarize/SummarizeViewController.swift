@@ -295,10 +295,11 @@ private final class SummaryModel: ObservableObject {
       : "Write the summary in \(settings.language), whatever language the thread is in."
     let system = "You summarize Reddit threads accurately and neutrally. Do not invent "
       + "details. \(styleInstruction) \(lang)"
-    // A base documented with its version (…/openai/v1) gets no second /v1.
+    // A base documented with its version (…/openai/v1, Gemini's …/v1beta/openai) gets no
+    // second /v1: the app's own rule (chatUrl in AiService).
     var base = settings.baseUrl.trimmingCharacters(in: .whitespaces)
     while base.hasSuffix("/") { base.removeLast() }
-    let versioned = base.range(of: #"/v\d+$"#, options: .regularExpression) != nil
+    let versioned = base.range(of: #"/v\d+[a-z]*(/openai)?$"#, options: .regularExpression) != nil
     guard let url = URL(string: versioned ? "\(base)/chat/completions" : "\(base)/v1/chat/completions") else {
       throw SummaryError("The AI endpoint in Settings isn't a valid URL.")
     }
@@ -313,11 +314,29 @@ private final class SummaryModel: ObservableObject {
         ["role": "user", "content": threadText],
       ],
     ])
-    let data: Data, res: URLResponse
-    do {
-      (data, res) = try await URLSession.shared.data(for: req)
-    } catch {
-      throw SummaryError("Could not reach the AI endpoint: \(error.localizedDescription)")
+    // The whole request, however it trickles (the default is 7 days): a busy provider
+    // can keep a request open without ever answering, which spun forever (#267).
+    let config = URLSessionConfiguration.default
+    config.timeoutIntervalForResource = 150
+    let session = URLSession(configuration: config)
+    defer { session.finishTasksAndInvalidate() }
+    var data: Data, res: URLResponse
+    var retries = 0
+    while true {
+      do {
+        (data, res) = try await session.data(for: req)
+      } catch {
+        throw SummaryError("Could not reach the AI endpoint: \(error.localizedDescription)")
+      }
+      // Rate-limited (a free plan's requests a minute, #308): wait as asked (5 s without
+      // a Retry-After, not past 20 s) and go again, twice at most. As the app does.
+      guard let http = res as? HTTPURLResponse, http.statusCode == 429, retries < 2 else { break }
+      var after = http.value(forHTTPHeaderField: "Retry-After")?.trimmingCharacters(in: .whitespaces) ?? ""
+      if after.hasSuffix("s") { after.removeLast() }
+      let secs = Double(after) ?? 5
+      if secs > 20 { break }
+      retries += 1
+      try await Task.sleep(for: .seconds(max(secs, 0.5)))
     }
     let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
     let status = (res as? HTTPURLResponse)?.statusCode ?? 0

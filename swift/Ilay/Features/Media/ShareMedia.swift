@@ -9,7 +9,9 @@ func canShareAsMedia(_ p: Post) -> Bool {
     switch p.type {
     case .image, .gif: true
     case .gallery: !p.gallery.isEmpty
-    case .video: !isExternalVideo(p) && (p.fallbackVideoUrl != nil || Redgifs.id(p.url) != nil)
+    // A GraphQL or Home post has only the HLS playlist (#261), which the download handles too.
+    case .video: !isExternalVideo(p)
+        && (p.fallbackVideoUrl != nil || Redgifs.id(p.url) != nil || p.hlsUrl.flatMap { URL(string: $0)?.host } == "v.redd.it")
     default: false
     }
 }
@@ -98,7 +100,8 @@ private func downloadPostMedia(_ post: Post, dir: URL, onProgress: @escaping Dow
         for (i, g) in post.gallery.enumerated() { files.append(try await image(g.url, i)) }
         return files
     case .video:
-        let redgifs = post.fallbackVideoUrl == nil && Redgifs.id(post.url) != nil ? await Redgifs.shared.resolve(post.url) : nil
+        // RedGifs' own file (with sound) whatever else Reddit sends with the post (#469).
+        let redgifs = Redgifs.id(post.url) != nil ? await Redgifs.shared.resolve(post.url) : nil
         // A GraphQL or Home post has only the HLS playlist (#261): its mp4 is found from it.
         guard let video = redgifs ?? post.fallbackVideoUrl ?? post.hlsUrl else { return [] }
         let out = dir.appending(path: "ilay_\(post.id).mp4")
@@ -118,7 +121,10 @@ private func downloadPostMedia(_ post: Post, dir: URL, onProgress: @escaping Dow
 /// its DASH playlist (DASH_AUDIO_128.mp4, CMAF_AUDIO_128.mp4…). Both are downloaded next
 /// to `out` and put together, without re-encoding. `videoUrl` may be the HLS playlist
 /// (all a GraphQL or Home post carries, #261): then the picture is the playlist's best mp4.
-func downloadRedditVideo(_ videoUrl: String, out: URL, onProgress: @escaping DownloadProgress) async throws {
+/// False when the playlist named a sound file that couldn't be added, or couldn't be read
+/// itself: `out` is then silent.
+@discardableResult
+func downloadRedditVideo(_ videoUrl: String, out: URL, onProgress: @escaping DownloadProgress) async throws -> Bool {
     let fm = FileManager.default
     let dir = out.deletingLastPathComponent()
     let stamp = UInt64(Date().timeIntervalSince1970 * 1_000_000)
@@ -139,7 +145,7 @@ func downloadRedditVideo(_ videoUrl: String, out: URL, onProgress: @escaping Dow
     } catch is CancellationError {
         throw CancellationError()
     } catch {
-        // No playlist: no sound.
+        // No playlist: saved without sound.
     }
     var video = videoUrl
     if videoUrl.contains(".m3u8") {
@@ -159,9 +165,11 @@ func downloadRedditVideo(_ videoUrl: String, out: URL, onProgress: @escaping Dow
             // Keep the silent video.
         }
     }
-    if gotAudio, (try? await mux(video: silent, audio: audio, out: out)) != nil, fm.fileExists(atPath: out.path) { return }
+    if gotAudio, (try? await mux(video: silent, audio: audio, out: out)) != nil, fm.fileExists(atPath: out.path) { return true }
     try? fm.removeItem(at: out)
     try fm.copyItem(at: silent, to: out) // No sound (a silent clip): the video as is.
+    // No playlist isn't "no sound": only one that was read and names no audio says so.
+    return playlist != nil && audioName == nil
 }
 
 /// The best audio file named in a DASH playlist, or nil when the video has no sound.

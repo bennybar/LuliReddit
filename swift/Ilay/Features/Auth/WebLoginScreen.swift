@@ -66,7 +66,8 @@ struct WebLoginScreen: View {
             if let consent = RedditConstants.webCookieConsent { await cookies.setCookie(consent) }
             ready = true
             // The session cookie can appear without a page load finishing (XHR login).
-            while !done, !Task.isCancelled {
+            // (Not "while !done": a failed sign-in starts over on this screen.)
+            while !Task.isCancelled {
                 await check()
                 try? await Task.sleep(for: .milliseconds(700))
             }
@@ -89,7 +90,19 @@ struct WebLoginScreen: View {
             } catch {
                 let message = error.localizedDescription
                 nav.showSnackbar(clearFirst ? "Could not add account: \(message)" : message)
-                nav.pop()
+                // Only when Reddit answered that these cookies aren't signed in: a timeout
+                // after signing in mustn't throw a good session away.
+                if clearFirst || (error as? AuthException)?.message.hasPrefix("Reddit login didn't complete") != true {
+                    nav.pop()
+                    return
+                }
+                // The jar's session is what failed (signed out elsewhere, say), and the
+                // sign-in page would find it again at once: a clean page to sign in on.
+                await clearWebSessionCookies()
+                if let consent = RedditConstants.webCookieConsent { await WKWebsiteDataStore.default().httpCookieStore.setCookie(consent) }
+                signingIn = false
+                done = false
+                page += 1
             }
         }
     }

@@ -64,9 +64,13 @@ enum RedditMarkdownParser {
     // link (very common): hide the caret from the parser, like the spoilers.
     fileprivate static let caret: Unicode.Scalar = "\u{E002}"
 
-    // `^(several words)` or `^word`, as Reddit renders them. The whitespace class
-    // is spelled out: Java's `\s` is ASCII-only, ICU's isn't.
-    fileprivate static let supRe = try! NSRegularExpression(pattern: #"\^\(([^)\n]+)\)|\^([^ \t\n\u000B\f\r^()]+)"#)
+    // `^(several words)`, with one level of brackets inside, or `^word`, as Reddit
+    // renders them. Several carets (`^^^word`, Reddit's nesting) are one superscript:
+    // taken whole and only from the first, so a long run of them isn't rescanned.
+    // Brackets that don't pair up (`^(sad :( )`) end at the first `)`, as before.
+    // The whitespace class is spelled out: Java's `\s` is ASCII-only, ICU's isn't.
+    fileprivate static let supRe = try! NSRegularExpression(
+        pattern: #"(?<!\^)\^++(?:\((?!\))([^()\n]*(?:\([^()\n]*\)[^()\n]*)*)\)|([^ \t\n\u000B\f\r^()]+)|\(([^)\n]+)\))"#)
 
     // A bare u/name or r/name, with an optional leading slash, as Reddit links
     // them. Not in the middle of a word or path (and/or/r/foo).
@@ -372,7 +376,7 @@ enum RedditMarkdownParser {
                 if m.range.location > i {
                     mentionRuns(ns.substring(with: NSRange(location: i, length: m.range.location - i)), style, link, spoiler, &out)
                 }
-                let group = m.range(at: 1).location != NSNotFound ? m.range(at: 1) : m.range(at: 2)
+                let group = (1...3).map(m.range(at:)).first { $0.location != NSNotFound }!
                 mentionRuns(ns.substring(with: group), style.union(.sup), link, spoiler, &out)
                 i = m.range.location + m.range.length
             }
@@ -409,7 +413,7 @@ enum RedditMarkdownParser {
     }
 
     /// Code and link targets keep their source: spoiler and `^[` markers inside them go
-    /// back to what was typed. (Kotlin leaves the private-use characters in.)
+    /// back to what was typed, as in Kotlin.
     fileprivate static func restoringMarkers(_ code: String) -> String {
         guard code.utf8.contains(0xEE) else { return code }
         return code
@@ -460,8 +464,8 @@ private func isAlpha(_ c: UInt16) -> Bool { (c >= 0x41 && c <= 0x5A) || (c >= 0x
 private func isDigit(_ c: UInt16) -> Bool { c >= 0x30 && c <= 0x39 }
 private func isAlnum(_ c: UInt16) -> Bool { isAlpha(c) || isDigit(c) }
 
-/// Our spoiler markers aren't text: a link never runs through one. (In Kotlin they
-/// end up in the link's destination.)
+/// Our spoiler markers aren't text: a link never runs through one. (Kotlin drops the
+/// end marker a bare link takes with it.)
 private func isMarker(_ c: UInt16) -> Bool { c == RedditMarkdownParser.openUnit || c == RedditMarkdownParser.closeUnit }
 
 private func urlSpan(_ s: [UInt16], _ trigger: Int, _ rewind: Int) -> (first: Int, end: Int, prefix: String)? {

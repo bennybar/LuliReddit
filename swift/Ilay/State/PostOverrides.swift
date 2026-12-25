@@ -54,7 +54,8 @@ final class PostOverrides: UserScoped {
 
     func bumpComments(_ p: Post, delta: Int) {
         let e = effective(p)
-        set(p.id, e.with { $0.numComments = e.numComments + delta })
+        // Never below none: deleting your comment from a count Reddit hadn't caught up on.
+        set(p.id, e.with { $0.numComments = max(0, e.numComments + delta) })
     }
 
     /// Refresh from a freshly-fetched post. The server copy wins, except a

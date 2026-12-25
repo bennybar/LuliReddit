@@ -49,7 +49,7 @@ private struct HiddenGroup: Identifiable {
         case .filter(let type, let value):
             // Unblocking is Reddit's: a sync would only block them here again (#453).
             if type == "blocked" {
-                return HiddenGroup(id: i, title: userName(value, prefix: app.settings.value.subredditPrefix), detail: "You blocked them. Unblock them in Reddit's settings", icon: "hand.raised", action: nil, count: ids.count) {}
+                return HiddenGroup(id: i, title: userName(value, prefix: app.settings.value.subredditPrefix), detail: "You blocked them. Unblock them on their profile", icon: "hand.raised", action: nil, count: ids.count) {}
             }
             if type == "nsfw" {
                 return HiddenGroup(id: i, title: "NSFW posts", detail: "Settings › Hide NSFW posts", icon: "line.3.horizontal.decrease.circle", action: "Turn off", count: ids.count) {
@@ -79,7 +79,7 @@ private struct HiddenGroup: Identifiable {
     let prefix = app.settings.value.subredditPrefix
     let groups = authors.sorted { $0.count > $1.count }.enumerated().map { i, a -> HiddenGroup in
         if a.reason == "blocked" {
-            return HiddenGroup(id: i, title: userName(a.name, prefix: prefix), detail: "You blocked them. Unblock them in Reddit's settings", icon: "hand.raised", action: nil, count: a.count) {}
+            return HiddenGroup(id: i, title: userName(a.name, prefix: prefix), detail: "You blocked them. Unblock them on their profile", icon: "hand.raised", action: nil, count: a.count) {}
         }
         return HiddenGroup(id: i, title: userName(a.name, prefix: prefix), detail: "You hid their comments, in every thread", icon: "eye.slash", action: "Show", count: a.count) {
             app.contentFilters.remove("user", a.name.lowercased())

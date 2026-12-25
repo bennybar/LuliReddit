@@ -4,7 +4,13 @@ import SwiftUI
 /// hosts the video, a direct file link as-is, and otherwise Reddit's mp4 copy of the
 /// embed (e.g. RedGifs), whose own URL is a web page.
 func postVideoUrl(_ p: Post) -> String {
-    if let own = p.hlsUrl ?? p.fallbackVideoUrl { return own }
+    if let own = p.hlsUrl ?? p.fallbackVideoUrl {
+        // Reddit gives each video several addresses; the players try the others when
+        // this one won't play (#371: an HLS playlist answering 403). Its plain mp4 only:
+        // AVPlayer doesn't play the DASH manifest Android tries first.
+        VideoFallbacks.remember(own, [p.fallbackVideoUrl].compactMap { $0 })
+        return own
+    }
     let direct = resolveVideoUrl(p.url)
     if let uri = URL(string: direct), isVideoUrl(uri) { return direct }
     return p.gifMp4Url ?? direct
@@ -52,6 +58,9 @@ func externalVideoSource(_ p: Post) -> String {
     return d.isEmpty ? "Video" : d
 }
 
+/// The RedGifs posts `openPostVideo` is looking up now, by id.
+@MainActor private var resolvingVideos: Set<String> = []
+
 /// Opens a video post full-screen. RedGifs clips are resolved to their HD file (with
 /// sound) first, falling back to Reddit's silent mp4 copy.
 @MainActor func openPostVideo(_ nav: AppNavigator, _ post: Post) async {
@@ -61,7 +70,11 @@ func externalVideoSource(_ p: Post) -> String {
     }
     var src = postVideoUrl(post)
     var download = post.fallbackVideoUrl ?? src
-    if post.hlsUrl == nil, post.fallbackVideoUrl == nil, Redgifs.id(post.url) != nil {
+    // RedGifs' own file whatever else Reddit sends with the post, as the feed plays it (#469).
+    if Redgifs.id(post.url) != nil {
+        // The lookup takes a moment: another tap meanwhile would open a second viewer over the first.
+        guard resolvingVideos.insert(post.id).inserted else { return }
+        defer { resolvingVideos.remove(post.id) }
         if let hd = await Redgifs.shared.resolve(post.url) {
             src = hd
             download = hd

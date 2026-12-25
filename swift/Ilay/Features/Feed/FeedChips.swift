@@ -309,6 +309,7 @@ struct HomeStatusStrip: View {
     var hidden = 0
     var lookedAt = 0 // stopped after this many posts with (almost) none to show (#492)
     var showsNone = false
+    var retiredAll = false // this is r/all, which Reddit has retired
     @ObservationIgnored var retry: () -> Void = {}
     @ObservationIgnored var lookFurther: () -> Void = {}
     /// "Why?" (#419): which rules hid what, and a way to show them again.
@@ -334,6 +335,13 @@ struct FeedFooter: View {
                     .multilineTextAlignment(.center)
                     .padding(.horizontal, 32)
                 Button("Look further back", action: model.lookFurther)
+            } else if !model.hasMore, model.showsNone, model.retiredAll {
+                // Reddit has retired r/all: with the website sign-in it comes back empty, not as an error.
+                Text("Reddit has retired r/all, so it comes back empty.")
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
+                    .padding(.horizontal, 32)
+                Button("Open r/popular") { app.navigator.openSubreddit("popular") }
             } else if !model.hasMore {
                 Text("— end —").foregroundStyle(.secondary)
             }

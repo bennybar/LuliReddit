@@ -375,6 +375,34 @@ final class FlutterPrefsCompatTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(HistoryStore.readCap, 20_000)
     }
 
+    // The id list is stored newest first: a post read again moves to the front, and
+    // past the cap the oldest goes.
+    @MainActor
+    func testAMarkMovesAPostToNewestAndTrimsTheOldest() {
+        let p = Prefs(defaults: defaults)
+        let cap = HistoryStore.readCap
+        p.setString("readIds_bob", (0..<cap).reversed().map { "p\($0):\($0)" }.joined(separator: ","))
+        let h = HistoryStore(prefs: p)
+        h.onUserChanged("bob")
+        h.markViewed(post("p5", title: "T"))
+        var ids = p.getString("readIds_bob")!.split(separator: ",").map { String($0.prefix { $0 != ":" }) }
+        XCTAssertEqual(ids.count, cap)
+        XCTAssertEqual(Array(ids.prefix(3)), ["p5", "p\(cap - 1)", "p\(cap - 2)"])
+        XCTAssertEqual(ids.last, "p0")
+        h.markViewed(post("new", title: "T"))
+        ids = p.getString("readIds_bob")!.split(separator: ",").map { String($0.prefix { $0 != ":" }) }
+        XCTAssertEqual(ids.count, cap)
+        XCTAssertEqual(Array(ids.prefix(2)), ["new", "p5"])
+        XCTAssertEqual(ids.last, "p1")
+        XCTAssertTrue(h.contains("new"))
+        XCTAssertFalse(h.contains("p0"))
+        XCTAssertEqual(h.ids.count, cap)
+        let again = HistoryStore(prefs: p)
+        again.onUserChanged("bob")
+        XCTAssertFalse(again.contains("p0"))
+        XCTAssertTrue(again.contains("p1"))
+    }
+
     // #154: Undo puts a removed entry back where it was, read again.
     @MainActor
     func testRestorePutsAHistoryEntryBackInPlace() {
@@ -512,6 +540,31 @@ final class FlutterPrefsCompatTests: XCTestCase {
         d.save("reply_t1_x", "   ")
         XCTAssertEqual(d.list().count, 0, "a blank draft clears it")
         XCTAssertEqual(d.changes, 2)
+        // Its key ends in "_bob" as well, but it names its owner.
+        user = "big_Bob"
+        d.save("reply_t1_y", "theirs")
+        user = "Bob"
+        XCTAssertEqual(d.list().count, 0, "big_bob's draft isn't bob's")
+        user = "big_Bob"
+        XCTAssertEqual(d.list().map(\.key), ["reply_t1_y"])
+        // Saved while nobody was signed in: no owner, not an empty one that hides it.
+        user = ""
+        d.save("reply_t1_z", "nobody's")
+        XCTAssertNil(p.getString("draftinfo_reply_t1_z").flatMap(parseJsonOrNull)["user"].str())
+        p.setString("draft_reply_t1_w_bob", "old")
+        p.setString("draftinfo_reply_t1_w_bob", #"{"user":""}"#)
+        user = "Bob"
+        XCTAssertEqual(d.list().map(\.key), ["reply_t1_w"])
+        // A send that began as Bob ends as Eve: it's still Bob's draft that goes.
+        d.setSending("reply_t1_w", user: "Bob", true)
+        XCTAssertTrue(d.isSending("reply_t1_w"))
+        user = "Eve"
+        XCTAssertFalse(d.isSending("reply_t1_w"))
+        d.clear("reply_t1_w", user: "Bob")
+        d.setSending("reply_t1_w", user: "Bob", false)
+        user = "Bob"
+        XCTAssertFalse(d.isSending("reply_t1_w"))
+        XCTAssertNil(d.get("reply_t1_w"))
     }
 
     func testBackupFormatRoundTrips() throws {

@@ -83,7 +83,7 @@ final class DigestModel {
             }
             return out
         }
-        if d.aiFailed && s.digestAi { out.append(.note("AI wasn't available; picked by activity")) }
+        if d.aiFailed { out.append(.note("AI wasn't available; picked by activity")) }
         if s.digestAi && s.digestOverview, let overview = d.overview { out.append(.overview(overview)) }
         if d.items.isEmpty {
             out.append(.message(title: "Nothing notable today", text: "No post stands out in your communities yet. Pull down to check again later.", action: nil))

@@ -52,7 +52,7 @@ struct CustomFeedsScreen: View {
                         }
                     }
                     .listStyle(.insetGrouped)
-                    .refreshable { app.feed.loadMultireddits(force: true) }
+                    .refreshable { await app.feed.loadMultireddits(force: true)?.value }
                 }
             }
         }

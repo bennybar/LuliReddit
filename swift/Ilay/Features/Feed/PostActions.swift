@@ -11,6 +11,8 @@ import UIKit
     // (keyed by post id) so the card stays in sync with the post-detail screen and
     // survives scrolling.
     private var ov: PostOverride { app.postOverrides.effective(post) }
+    /// The vote each post is waiting to send to Reddit, by post id (see `vote`).
+    private static var votesToSend: [String: Int] = [:]
 
     func vote(_ dir: Int) {
         let (post, nav, learner) = (post, nav, learner)
@@ -19,13 +21,35 @@ import UIKit
         let target = current == dir ? 0 : dir
         overrides.setVote(post, targetDir: target)
         learner?.vote(post, from: current, to: target)
+        // One request per post at a time, the latest vote last: two quick votes were two
+        // requests with no order between them, and the first one failing undid the second.
+        let waiting = PostActions.votesToSend.updateValue(target, forKey: post.id) != nil
+        if waiting { return } // the one in flight sends it after
         Task {
-            do {
-                try await app.repository.vote(post.fullname, dir: target)
-            } catch {
-                overrides.setVote(post, targetDir: current) // revert
-                learner?.vote(post, from: target, to: current)
-                nav.showActionError("vote", error)
+            var sent = current // what Reddit has
+            var unsure = false // a request failed here: Reddit may have applied it all the same
+            while let want = PostActions.votesToSend[post.id] {
+                if want == sent && !unsure {
+                    PostActions.votesToSend[post.id] = nil
+                    break
+                }
+                do {
+                    try await app.repository.vote(post.fullname, dir: want)
+                    sent = want
+                    unsure = false
+                } catch {
+                    // A newer vote was made meanwhile: that one is sent, nothing to undo. Always:
+                    // a request that timed out may have reached Reddit, so `sent` can't be trusted.
+                    if PostActions.votesToSend[post.id] != want {
+                        unsure = true
+                        continue
+                    }
+                    PostActions.votesToSend[post.id] = nil
+                    overrides.setVote(post, targetDir: sent) // revert
+                    learner?.vote(post, from: want, to: sent)
+                    nav.showActionError("vote", error)
+                    break
+                }
             }
         }
     }
@@ -173,7 +197,7 @@ struct PostSwipe {
         // Only Home / For You can dismiss; elsewhere this side does nothing.
         case .dismiss: dismissible ? action : nil
         case .hideSub: frontpage ? action : nil
-        case .collapse, .none: nil
+        case .collapse, .translate, .none: nil
         default: action
         }
     }
@@ -183,15 +207,17 @@ struct PostSwipe {
         let a = PostActions(post: post)
         let votes = IlayTheme.voteColors(dark: dark)
         let accent = UIColor(IlayTheme.accent)
+        // What the swipe will do now, as the long-press menu says it.
+        let ov = app.postOverrides.effective(post)
         let swipe: PostSwipe? = switch action {
-        case .upvote: PostSwipe(systemImage: action.icon, color: UIColor(votes.up), label: "Upvote") { a.vote(1) }
-        case .downvote: PostSwipe(systemImage: action.icon, color: UIColor(votes.down), label: "Downvote") { a.vote(-1) }
-        case .save: PostSwipe(systemImage: action.icon, color: accent, label: "Save") { a.toggleSave() }
+        case .upvote: PostSwipe(systemImage: action.icon, color: UIColor(votes.up), label: ov.likes == true ? "Remove vote" : "Upvote") { a.vote(1) }
+        case .downvote: PostSwipe(systemImage: action.icon, color: UIColor(votes.down), label: ov.likes == false ? "Remove vote" : "Downvote") { a.vote(-1) }
+        case .save: PostSwipe(systemImage: action.icon, color: accent, label: ov.saved ? "Unsave" : "Save") { a.toggleSave() }
         case .reply: PostSwipe(systemImage: action.icon, color: .systemTeal, label: "Reply") { a.reply() }
         case .hide: PostSwipe(systemImage: action.icon, color: .systemRed, label: "Hide") { a.hide() }
         case .dismiss: PostSwipe(systemImage: action.icon, color: .systemGray, label: "Dismiss") { a.dismiss() }
         case .hideSub: PostSwipe(systemImage: action.icon, color: .systemOrange, label: "Hide sub") { a.hideSubFromHome() }
-        case .collapse, .none: nil
+        case .collapse, .translate, .none: nil
         }
         return swipe
     }

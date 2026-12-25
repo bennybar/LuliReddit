@@ -39,6 +39,8 @@ private let visibleThreshold = 0.6
     fileprivate(set) var ready = false
     /// The clip has drawn its first frame (until then the surface is blank).
     fileprivate(set) var firstFrame = false
+    /// The clip can't be played here: the card shows its poster and a play button.
+    fileprivate(set) var failed = false
     var muted = true
 
     @ObservationIgnored fileprivate var url = ""
@@ -78,6 +80,8 @@ private let visibleThreshold = 0.6
     private var scrolling = false
     private var timer: Timer?
     private var loadTask: Task<Void, Never>?
+    /// The clip whose RedGifs addresses were asked for again: once, not in a loop.
+    private var reresolved: String?
     private var statusObservation: NSKeyValueObservation?
     private var displayObservation: NSKeyValueObservation?
     private var loopObserver: NSObjectProtocol?
@@ -280,36 +284,70 @@ private let visibleThreshold = 0.6
         card.active = false
         card.ready = false
         card.firstFrame = false
+        card.failed = false
         active = nil
         activeUrl = nil
     }
 
-    private func start(_ card: InlineCard) {
+    /// `fallback`: the clip's next address, after the one before it failed (#371).
+    private func start(_ card: InlineCard, fallback: String? = nil) {
         active = card
         activeUrl = card.url
         card.active = true
+        card.failed = false
         player.isMuted = card.muted
         if !covered { VideoAudio.shared.setAudible(!card.muted) } // Under a viewer: the viewer's (#323).
         let page = card.page.flatMap { Redgifs.id($0) != nil ? $0 : nil }
-        guard page != nil || videoAsset(card.url) != nil else { return }
+        guard page != nil || videoAsset(card.url) != nil else {
+            card.failed = true
+            return
+        }
         loadTask = Task { [weak self] in
             // A RedGifs clip (#310): Reddit's copy (`card.url`) is silent, so play
             // RedGifs' own mobile file, which has the sound; Reddit's copy if that fails.
-            var src = card.url
-            if let page, let file = await Redgifs.shared.resolve(page, hd: false) { src = file }
-            guard let asset = videoAsset(src), !Task.isCancelled else { return }
+            var src = fallback ?? card.url
+            if fallback == nil, let page, let file = await Redgifs.shared.resolve(page, hd: false) { src = file }
+            guard !Task.isCancelled else { return }
+            guard let asset = videoAsset(src) else {
+                card.failed = true
+                return
+            }
             // Off the main thread: the HLS master playlist is fetched here rather than
             // by the player while the main thread waits. A failure shows in `status`.
             _ = try? await asset.load(.isPlayable)
             guard let self, !Task.isCancelled, self.active === card else { return }
             let item = AVPlayerItem(asset: asset)
             self.limitResolution(of: item, to: card)
+            let fromRedgifs = src != card.url
+            // Where to go if Reddit refuses this address (#371): its next one for the same video.
+            let next = VideoFallbacks.next(card.url, src)
             self.statusObservation = item.observe(\.status) { [weak self, weak card] item, _ in
                 if item.status == .failed { Analytics.mediaError(host: (item.asset as? AVURLAsset)?.url.host, type: "video") }
-                guard item.status == .readyToPlay else { return }
+                guard item.status != .unknown else { return }
                 DispatchQueue.main.async {
                     MainActor.assumeIsolated {
-                        if let self, let card { self.prepared(item, card) }
+                        guard let self, let card else { return }
+                        if item.status == .readyToPlay {
+                            self.prepared(item, card)
+                        } else if self.active === card, self.player.currentItem === item {
+                            if let next {
+                                self.start(card, fallback: next)
+                                return
+                            }
+                            if let page, fromRedgifs, self.reresolved != card.url {
+                                // RedGifs' addresses stop working after a while, or on another
+                                // network: ask for them again, once; Reddit's copy if that fails too.
+                                self.reresolved = card.url
+                                self.loadTask = Task {
+                                    await Redgifs.shared.forget(page)
+                                    if !Task.isCancelled, self.active === card { self.start(card) }
+                                }
+                                return
+                            }
+                            // It can't be played here: back to the poster, with a play button,
+                            // rather than a spinner for good (a tap opens the viewer as usual).
+                            card.failed = true
+                        }
                     }
                 }
             }
@@ -434,7 +472,8 @@ private struct InlineVideoImpl: View {
                         app.media.inlinePlayer.add(card, url: url, page: page)
                     }
                     .onDisappear { app.media.inlinePlayer.remove(card) }
-            } else {
+            }
+            if !canPlay || card.failed {
                 Image(systemName: "play.fill")
                     .font(.system(size: 26))
                     .foregroundStyle(.white)
@@ -442,7 +481,7 @@ private struct InlineVideoImpl: View {
                     .background(.black.opacity(0.5), in: Circle())
                     .accessibilityLabel("Play")
             }
-            if card.active, !card.firstFrame {
+            if card.active, !card.firstFrame, !card.failed {
                 ProgressView().tint(.white)
             }
         }

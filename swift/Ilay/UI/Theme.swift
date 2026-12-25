@@ -21,17 +21,47 @@ enum IlayTheme {
     }
 
     /// The accent setting's colour: dark mode's own when it has one (#356). In dark mode a
-    /// dark seed is lifted so it stays readable on black.
-    @MainActor static var accent: Color {
-        let settings = app.settings.value
-        let light = UIColor(Color(argb: settings.accentSeed(dark: false)))
-        let darkSeed = UIColor(Color(argb: settings.accentSeed(dark: true)))
-        return Color(uiColor: UIColor { traits in
+    /// dark seed is lifted so it stays readable on black; in light mode a bright one (Amber,
+    /// Orange) is darkened until it has 3:1 on white, for tinted text, icons and switches.
+    /// Any seed goes through it, a preset or a Custom colour (#84).
+    static func accentColor(light seed: Int, dark: Int) -> UIColor {
+        var h: CGFloat = 0, s: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
+        UIColor(Color(argb: seed)).getHue(&h, saturation: &s, brightness: &b, alpha: &a)
+        while b > 0, 1.05 / (luminance(UIColor(hue: h, saturation: s, brightness: b, alpha: a)) + 0.05) < 3 { b -= 0.02 }
+        let light = UIColor(hue: h, saturation: s, brightness: b, alpha: a)
+        let darkSeed = UIColor(Color(argb: dark))
+        return UIColor { traits in
             guard traits.userInterfaceStyle == .dark else { return light }
             var h: CGFloat = 0, s: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
             darkSeed.getHue(&h, saturation: &s, brightness: &b, alpha: &a)
             return UIColor(hue: h, saturation: s, brightness: max(b, 0.9), alpha: a)
-        })
+        }
+    }
+
+    @MainActor private static var accentColor: UIColor {
+        let settings = app.settings.value
+        return accentColor(light: settings.accentSeed(dark: false), dark: settings.accentSeed(dark: true))
+    }
+
+    @MainActor static var accent: Color { Color(uiColor: accentColor) }
+
+    /// Text and icons on the accent: white, or black on one too bright for white.
+    @MainActor static var onAccent: Color {
+        let accent = accentColor
+        return Color(uiColor: UIColor { traits in on(accent.resolvedColor(with: traits)) })
+    }
+
+    /// White while it has 3:1 on `color`, else black.
+    static func on(_ color: UIColor) -> UIColor {
+        1.05 / (luminance(color) + 0.05) >= 3 ? .white : .black
+    }
+
+    /// WCAG relative luminance: 0 black, 1 white.
+    static func luminance(_ color: UIColor) -> CGFloat {
+        var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
+        color.getRed(&r, green: &g, blue: &b, alpha: &a)
+        func linear(_ c: CGFloat) -> CGFloat { c <= 0.03928 ? c / 12.92 : pow((c + 0.055) / 1.055, 2.4) }
+        return 0.2126 * linear(r) + 0.7152 * linear(g) + 0.0722 * linear(b)
     }
 
     /// The font size setting (a multiplier, 0.8–1.4) as Dynamic Type steps away from
@@ -82,6 +112,15 @@ extension Color {
             blue: Double(argb & 0xFF) / 255,
             opacity: Double((argb >> 24) & 0xFF) / 255
         )
+    }
+
+    /// An opaque ARGB int, as `seedColor` keeps it.
+    var argb: Int {
+        let c = UIColor(self).resolvedColor(with: UITraitCollection(userInterfaceStyle: .light))
+        var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
+        c.getRed(&r, green: &g, blue: &b, alpha: &a)
+        func byte(_ v: CGFloat) -> Int { Int((min(max(v, 0), 1) * 255).rounded()) }
+        return 0xFF00_0000 | byte(r) << 16 | byte(g) << 8 | byte(b)
     }
 }
 

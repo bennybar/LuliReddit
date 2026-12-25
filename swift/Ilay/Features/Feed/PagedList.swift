@@ -52,10 +52,11 @@ struct PagedState<T> {
                 lastLoaded = nowMillis()
             } catch {
                 if Task.isCancelled { return }
-                // A silent (stale) refresh failing shouldn't blow away the list.
+                // A silent (stale) refresh failing shouldn't blow away the list. Neither should a
+                // pull to refresh: it says why, and the error view is for a list with nothing to show.
                 if !silent {
-                    state.error = error
                     state.loading = false
+                    if state.items.isEmpty { state.error = error } else { app.navigator.showSnackbar(friendlyError(error)) }
                 }
             }
         }

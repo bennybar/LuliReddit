@@ -30,7 +30,10 @@ final class InstantPush {
     @ObservationIgnored private var tokenWaiters: [CheckedContinuation<String?, Never>] = []
     @ObservationIgnored private var deviceToken: String?
     @ObservationIgnored private var loaded = false
+    @ObservationIgnored private var syncing = false
+    @ObservationIgnored private var syncAgain = false
     private static let sentKey = "instantPushSent"
+    private static let followsKey = "instantPushFollowsSetting"
     private static let redditKey = "instantPushReddit"
 
     /// The kinds of Reddit notifications (the Worker's `kindOf`).
@@ -52,13 +55,11 @@ final class InstantPush {
     func setRedditKind(_ kind: RedditKind, _ on: Bool) {
         if on { redditKinds.insert(kind.rawValue) } else { redditKinds.remove(kind.rawValue) }
         app.prefs.setStringList(Self.redditKey, redditKinds.sorted())
-        Task {
-            guard let config, let token = await pushToken() else { return }
-            _ = await register(config, token: token)
-        }
+        Task { await sync() }
     }
 
-    /// App start: re-registers when the push token or the sign-in changed since.
+    /// App start: re-registers when the push token or the sign-in changed since (`sync`,
+    /// once the token arrives; `AppRoot` calls it again when the account changes).
     func start() {
         Task {
             await load()
@@ -73,6 +74,23 @@ final class InstantPush {
         if let raw = await app.secureStore.instantPush(), let data = raw.data(using: .utf8) {
             config = try? JSONDecoder().decode(Config.self, from: data)
         }
+        // Once: the Worker didn't follow Settings › Inbox notifications (`sync`) at first,
+        // so whoever connected then keeps their pushes instead of being unregistered.
+        // (No await between reading the config and this: no `sync` sees one without the other.)
+        if config != nil, app.prefs.getBool(Self.followsKey) != true {
+            app.prefs.setBool(Self.followsKey, true)
+            await turnOnInboxNotifications()
+        }
+    }
+
+    /// Settings › Inbox notifications on, as its switch does it: the seen set primed, so
+    /// the first background check doesn't notify of everything already unread, and the
+    /// checks registered.
+    private func turnOnInboxNotifications() async {
+        if app.settings.value.notifyInbox { return }
+        app.settings.setNotifyInbox(true)
+        _ = await app.inbox.pollInbox(notify: false)
+        app.inbox.registerPolling()
     }
 
     /// From `luli://instant-push?url=…&key=…` or Settings.
@@ -95,6 +113,9 @@ final class InstantPush {
         if let data = try? JSONEncoder().encode(config) { await app.secureStore.saveInstantPush(String(decoding: data, as: UTF8.self)) }
         self.config = config
         lastError = nil
+        // The Worker follows Settings › Inbox notifications (`sync`), so that's on with it.
+        app.prefs.setBool(Self.followsKey, true)
+        await turnOnInboxNotifications()
         return true
     }
 
@@ -123,7 +144,7 @@ final class InstantPush {
         deviceToken = hex
         tokenWaiters.forEach { $0.resume(returning: hex) }
         tokenWaiters = []
-        Task { await reregisterIfChanged(hex) }
+        Task { await sync() }
     }
 
     func didFail() {
@@ -139,12 +160,41 @@ final class InstantPush {
         }
     }
 
-    private func reregisterIfChanged(_ token: String) async {
-        await load()
-        guard let config else { return }
-        let stamp = Self.stamp(token, (await Self.signIn()?.id ?? "") + redditKinds.sorted().joined())
-        if app.prefs.getString(Self.sentKey) == stamp { return }
-        _ = await register(config, token: token)
+    /// Brings the Worker in step with the account and Settings › Inbox notifications:
+    /// it gets the sign-in to check with when that changed since (another account, a new
+    /// push token), and is told to stop once signed out or with notifications off, so
+    /// the account before isn't checked, or notified about, any more.
+    func sync() async {
+        // One at a time, and once more for a change meanwhile: a register finishing
+        // after an unregister would leave the Worker on with the setting off.
+        if syncing {
+            syncAgain = true
+            return
+        }
+        syncing = true
+        defer { syncing = false }
+        repeat {
+            syncAgain = false
+            await load()
+            guard let config else { return }
+            // has_account, not the session: a keychain read failing for a moment isn't a sign-out.
+            if !app.settings.value.notifyInbox || !app.session.hasAccount {
+                // Still marked as sent until the Worker has heard it, so it's told again next time.
+                if app.prefs.getString(Self.sentKey) != nil,
+                   let (_, status) = try? await request(config, "POST", "/unregister", body: nil), status == 200 {
+                    app.prefs.remove(Self.sentKey)
+                }
+                continue
+            }
+            // No waiting for the push token here (calls would pile up): `didRegister` syncs again.
+            guard let token = deviceToken else {
+                UIApplication.shared.registerForRemoteNotifications()
+                continue
+            }
+            guard let signIn = await Self.signIn() else { continue }
+            if app.prefs.getString(Self.sentKey) == Self.stamp(token, signIn.id + redditKinds.sorted().joined()) { continue }
+            _ = await register(config, token: token)
+        } while syncAgain
     }
 
     // MARK: Worker
@@ -177,16 +227,18 @@ final class InstantPush {
     /// one a new one), or the API sign-in. `id` changes only with the sign-in.
     private static func signIn() async -> (fields: [String: String], id: String)? {
         let store = app.secureStore
+        // The account goes too: the Worker puts it on each push, for the notification's buttons.
+        let account = await store.username() ?? ""
         switch await store.authMode() {
         case "web":
             guard let cookie = await store.webCookie()?.nilIfEmpty else { return nil }
             let lasting = withCookie(cookie, "token_v2", nil)
-            return (["cookie": lasting, "userAgent": RedditConstants.webUserAgent], cookieValue(lasting, "reddit_session") ?? lasting)
+            return (["cookie": lasting, "userAgent": RedditConstants.webUserAgent, "account": account],
+                    (cookieValue(lasting, "reddit_session") ?? lasting) + account)
         case "oauth":
             guard let refresh = await store.refreshToken(), let clientId = await store.clientId() else { return nil }
-            let user = await store.username()?.nilIfEmpty ?? "anonymous"
-            return (["refreshToken": refresh, "clientId": clientId,
-                     "userAgent": "web:com.bennybar.luli_for_reddit.push:1 (by /u/\(user))"], refresh)
+            return (["refreshToken": refresh, "clientId": clientId, "account": account,
+                     "userAgent": "web:com.bennybar.luli_for_reddit.push:1 (by /u/\(account.nilIfEmpty ?? "anonymous"))"], refresh + account)
         default:
             return nil
         }

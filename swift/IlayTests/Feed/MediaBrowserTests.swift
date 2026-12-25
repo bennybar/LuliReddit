@@ -46,22 +46,53 @@ final class MediaBrowserTests: XCTestCase {
     }
 
     func testStartsAtTheFirstMediaPostAtOrBelowTheTopOne() {
-        let feed = [image("a"), text("b"), text("c"), image("d"), image("e")]
-        XCTAssertEqual(MediaBrowseFeed(visible: feed, loaded: 5, startId: "b").posts.map(\.id), ["d", "e"])
-        XCTAssertEqual(MediaBrowseFeed(visible: feed, loaded: 5, startId: "d").posts.map(\.id), ["d", "e"])
-        XCTAssertEqual(MediaBrowseFeed(visible: feed, loaded: 5, startId: nil).posts.map(\.id), ["a", "d", "e"])
+        let feed = [image("a"), text("b"), text("c"), image("d"), image("e"), text("f")]
+        // The media above the top post stays, a swipe down away.
+        XCTAssertEqual(MediaBrowseFeed(visible: feed, loaded: 6, startId: "b").posts.map(\.id), ["a", "d", "e"])
+        XCTAssertEqual(MediaBrowseFeed(visible: feed, loaded: 6, startId: "a").start, 0)
+        XCTAssertEqual(MediaBrowseFeed(visible: feed, loaded: 6, startId: "b").start, 1)
+        XCTAssertEqual(MediaBrowseFeed(visible: feed, loaded: 6, startId: "d").start, 1)
+        // No media below the top post: the loading page.
+        XCTAssertEqual(MediaBrowseFeed(visible: feed, loaded: 6, startId: "f").start, 3)
+        XCTAssertEqual(MediaBrowseFeed(visible: feed, loaded: 6, startId: nil).start, 0)
         // The top post filtered out meanwhile: from the top.
-        XCTAssertEqual(MediaBrowseFeed(visible: feed, loaded: 5, startId: "zz").posts.map(\.id), ["a", "d", "e"])
+        XCTAssertEqual(MediaBrowseFeed(visible: feed, loaded: 6, startId: "zz").start, 0)
+        XCTAssertEqual(MediaBrowseFeed(visible: [], loaded: 0, startId: "a").start, 0)
         XCTAssertTrue(MediaBrowseFeed(visible: [text("a")], loaded: 1, startId: "a").posts.isEmpty)
     }
 
     func testNewPagesAddOnlyTheirMediaOnce() {
         var feed = MediaBrowseFeed(visible: [image("a"), text("b"), image("c")], loaded: 3, startId: "b")
-        XCTAssertEqual(feed.posts.map(\.id), ["c"])
-        // A new page; "a" (above the start) and "c" are known already, "c" dropped as read.
+        XCTAssertEqual(feed.posts.map(\.id), ["a", "c"])
+        // A new page; "a" and "c" are known already, "c" dropped as read.
         XCTAssertTrue(feed.update([image("a"), text("b"), text("d"), image("e"), image("f")], loaded: 6))
-        XCTAssertEqual(feed.posts.map(\.id), ["c", "e", "f"])
+        XCTAssertEqual(feed.posts.map(\.id), ["a", "c", "e", "f"])
         XCTAssertFalse(feed.update([image("a"), text("b"), text("d"), image("e"), image("f")], loaded: 6))
+    }
+
+    /// #468: all media, only images (a gallery is images), or only videos (a GIF goes with them).
+    func testShowsOnlyTheKindPicked() {
+        let clip = post("v", .video) { $0.hlsUrl = "https://v.redd.it/v/HLS.m3u8" }
+        let gif = post("g", .gif) { $0.gifMp4Url = "https://x/g.mp4" }
+        let gallery = post("y", .gallery) { $0.gallery = [GalleryImage(url: "https://x/1.jpg")] }
+        let visible = [image("a"), clip, text("t"), gallery, gif, image("b")]
+        XCTAssertEqual(MediaBrowseFeed(visible: visible, loaded: 6, startId: nil, kind: .images).posts.map(\.id), ["a", "y", "b"])
+        XCTAssertEqual(MediaBrowseFeed(visible: visible, loaded: 6, startId: nil, kind: .videos).posts.map(\.id), ["v", "g"])
+        // It opens on the first one of that kind at or below the top post.
+        XCTAssertEqual(MediaBrowseFeed(visible: visible, loaded: 6, startId: "t", kind: .videos).start, 1)
+
+        var feed = MediaBrowseFeed(visible: visible, loaded: 6, startId: nil)
+        // Another kind picked: it stays on the post that was showing ("g")...
+        XCTAssertEqual(feed.show(.videos, keeping: "g"), 1)
+        XCTAssertEqual(feed.posts.map(\.id), ["v", "g"])
+        // ...or goes to the next one of that kind ("b", after the gallery's place).
+        XCTAssertEqual(feed.show(.images, keeping: "g"), 2)
+        XCTAssertEqual(feed.posts.map(\.id), ["a", "y", "b"])
+        // New pages bring only that kind, and one without any counts as without media.
+        feed.update(visible + [post("v2", .video) { $0.hlsUrl = "https://v.redd.it/v2/HLS.m3u8" }], loaded: 7)
+        XCTAssertEqual(feed.posts.map(\.id), ["a", "y", "b"])
+        XCTAssertEqual(feed.show(.all, keeping: "b"), 4)
+        XCTAssertEqual(feed.posts.last?.id, "v2")
     }
 
     func testAsksForMoreNearTheEndAndGivesUpAfterPagesWithoutMedia() {

@@ -5,7 +5,8 @@ import Foundation
 /// build, so backups move between them. API credentials and tokens live in
 /// secure storage and are intentionally NOT included.
 enum Backup {
-    private static func skip(_ key: String) -> Bool { key.hasPrefix("draft_") || key.hasPrefix("__") }
+    // has_account says an account is signed in on this device: not this phone's to hand on.
+    private static func skip(_ key: String) -> Bool { key.hasPrefix("draft_") || key.hasPrefix("__") || key == SessionManager.hasAccountKey }
 
     static func export(_ p: Prefs) -> String {
         var data = JsonObject()
@@ -28,7 +29,7 @@ enum Backup {
     static func `import`(_ p: Prefs, _ json: String) throws -> Int {
         guard let data = parseJsonOrNull(json)["data"].obj() else { throw AppException("Not a valid Ilay backup file.") }
         var n = 0
-        for (key, m) in data {
+        for (key, m) in data where key != SessionManager.hasAccountKey {
             guard let v = m["v"] else { continue }
             switch m["t"].content() {
             case "b": if let x = v.bool() { p.setBool(key, x); n += 1 }

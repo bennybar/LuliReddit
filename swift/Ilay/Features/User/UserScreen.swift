@@ -40,6 +40,17 @@ import SwiftUI
     }
 }
 
+/// Unblocks a user from their profile (#472): their posts and comments show again at once.
+@MainActor func unblockUser(_ username: String) async {
+    do {
+        try await app.repository.unblockUser(username)
+        app.contentFilters.remove("blocked", username.lowercased())
+        snack("Unblocked \(userName(username))")
+    } catch {
+        snack("Could not unblock: \(errorText(error))")
+    }
+}
+
 /// A user's profile: header + Posts / Comments (and your own Saved / Upvoted / Downvoted) tabs.
 struct UserScreen: View {
     let username: String
@@ -58,6 +69,7 @@ struct UserScreen: View {
         let isSelf = !me.isEmpty && me.lowercased() == username.lowercased()
         // Expandable: the community page's header, the banner behind the bar (#293).
         let banner = app.settings.value.topBarMode == .expandable
+        let blocked = app.contentFilters.value.blocked.contains(username.lowercased())
 
         UserProfileBody(username: username, tab: $tab)
             .navigationTitle(banner ? "" : "u/\(username)")
@@ -79,13 +91,22 @@ struct UserScreen: View {
                     } else {
                         Menu("More", systemImage: "ellipsis") {
                             Button("Send message", systemImage: "envelope") { nav.push(.composeMessage(to: username)) }
+                            // The banner header has it in the bar; here it's in the menu.
+                            if !banner {
+                                Button("Search posts", systemImage: "magnifyingglass") { nav.push(.search(query: "author:\(username)")) }
+                            }
                             Button("Share", systemImage: "square.and.arrow.up", action: share)
                             Button("Colour user", systemImage: "paintpalette") { Task { await pickUserColor(username) } } // #406
                             Button("Report user", systemImage: "flag") { // #221
                                 Task { await showReportDialog("u/\(username)") { try await app.repository.reportUser(username, reason: $0) } }
                             }
-                            Button("Block user", systemImage: "hand.raised", role: .destructive) {
-                                Task { await confirmBlockUser(username) }
+                            if blocked {
+                                // Unblocked here too (#472): the website was the only way back.
+                                Button("Unblock user", systemImage: "hand.raised.slash") { Task { await unblockUser(username) } }
+                            } else {
+                                Button("Block user", systemImage: "hand.raised", role: .destructive) {
+                                    Task { await confirmBlockUser(username) }
+                                }
                             }
                         }
                     }
@@ -153,10 +174,26 @@ struct UserProfileBody: View {
                 )
             } else {
                 ZStack(alignment: .top) {
-                    list(current)
-                        // The page colour from the start: the list's own is only set once its
-                        // rows exist, so while loading it showed white behind the header.
+                    if !isSelf && app.contentFilters.value.blocked.contains(username.lowercased()) {
+                        // Reddit answers a blocked user's lists with "no permission" (#472): say so, with Unblock.
+                        ContentUnavailableView {
+                            Label("\(userName(username)) is blocked", systemImage: "hand.raised")
+                        } description: {
+                            Text("You don't see their posts and comments.")
+                        } actions: {
+                            Button("Unblock") { Task { await unblockUser(username) } }.buttonStyle(.glass)
+                        }
+                        .padding(.top, headerHeight + tabsHeight)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
                         .background(Color.pagedPage)
+                        // No list to scroll the header back: it shows whole.
+                        .onAppear { (model.collapse, model.pull, model.scrolled) = (0, 0, 0) }
+                    } else {
+                        list(current)
+                            // The page colour from the start: the list's own is only set once its
+                            // rows exist, so while loading it showed white behind the header.
+                            .background(Color.pagedPage)
+                    }
                     ProfileTop(model: model, headerHeight: $headerHeight, tabsHeight: $tabsHeight) {
                         switch model.about {
                         case .loading:
@@ -432,6 +469,7 @@ private struct ProfileHeader: View {
                     Task {
                         do {
                             try await app.repository.setSubscribed("u_\(user.name)", subscribe: next)
+                            SubscriptionsViewModel.shared.changed()
                         } catch {
                             following = !next
                             app.navigator.showActionError(next ? "follow" : "unfollow", error)
@@ -638,6 +676,7 @@ private struct UserBannerHeader: View {
             Task {
                 do {
                     try await app.repository.setSubscribed("u_\(user.name)", subscribe: next)
+                    SubscriptionsViewModel.shared.changed()
                     onFollowed(next)
                 } catch {
                     following = !next

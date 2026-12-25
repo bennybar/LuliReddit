@@ -76,9 +76,9 @@ let settingsCategories: [[(title: String, subtitle: String, icon: String, color:
     ],
     [
         ("Data & storage", "Recently visited, cache, backup", "internaldrive.fill", .gray),
-        ("Account", "Login, Reddit and Giphy keys, API usage", "person.badge.key.fill", .orange),
+        ("Account", "Login, Giphy key, API usage, sign out", "person.badge.key.fill", .orange),
     ],
-    [("About", "Version, updates, licenses", "info.circle.fill", .gray)],
+    [("About", "Version, what's new, licenses", "info.circle.fill", .gray)],
 ]
 
 /// 2.0.108's layout (the Kotlin app's): rows built in their old sections, each moved to
@@ -95,17 +95,17 @@ private let settingsMoves: [String: (section: String, group: Int)] = [
     // Feed: what the Posts tab shows, and For You.
     "Keep feed for": ("Feed", 0),
     // Read & hidden: history, then hiding what you've read, then what's kept out.
-    "Track history": ("Read & hidden", 0), "Dim read posts": ("Read & hidden", 0),
+    "Track history": ("Read & hidden", 0), "Save search history": ("Read & hidden", 0), "Dim read posts": ("Read & hidden", 0),
     "Hide read posts": ("Read & hidden", 1), "Also in subreddits": ("Read & hidden", 1),
-    "Mark read as you scroll": ("Read & hidden", 1), "Auto-hide read items in \"For You\"": ("Read & hidden", 1),
+    "Mark read as you scroll": ("Read & hidden", 1), "Hide opened posts in \"For You\"": ("Read & hidden", 1),
     "Content filters": ("Read & hidden", 2), "Hide posts for": ("Read & hidden", 2),
     "Hidden subreddits": ("Read & hidden", 2), "Hide NSFW posts": ("Read & hidden", 2),
     // Appearance, by how much each changes a post: layout, colour,
     // text, then what the preview doesn't show (`appearanceGroups` heads each group).
-    "Post display": ("Appearance", 0), "Corner roundness": ("Appearance", 0), "Post text in feeds": ("Appearance", 0), "Gallery carousel": ("Appearance", 0),
-    "Subreddit icons": ("Appearance", 0), "Poster's picture on posts": ("Appearance", 0),
+    "Post display": ("Appearance", 0), "Thumbnail on the left": ("Appearance", 0), "Corner roundness": ("Appearance", 0), "Post text in feeds": ("Appearance", 0), "Gallery carousel": ("Appearance", 0),
+    "Subreddit icons": ("Appearance", 0), "Post flair": ("Appearance", 0), "Poster's picture on posts": ("Appearance", 0),
     "r/ and u/ before names": ("Appearance", 0),
-    "Theme": ("Appearance", 1), "Accent color": ("Appearance", 1),
+    "Mode": ("Appearance", 1), "Different accent in dark mode": ("Appearance", 1), "Accent color": ("Appearance", 1),
     "Font size": ("Appearance", 2), "Post titles": ("Appearance", 2), "Post text": ("Appearance", 2), "Reset text sizes": ("Appearance", 2),
     // With Comments, so its Preview (a sample thread) shows it (#349).
     "Comment body": ("Appearance", 3), "Comment corner roundness": ("Appearance", 3),
@@ -117,6 +117,7 @@ private let settingsMoves: [String: (section: String, group: Int)] = [
     "u/ before your name in the side bar": ("Appearance", 4),
     // Navigation: the tabs and side bar, then the top bar.
     "Navigation": ("Navigation", 0), "Inbox in Profile": ("Navigation", 0), "Saved tab in Profile": ("Navigation", 0), "Explore sections": ("Navigation", 0),
+    "Side bar entries": ("Navigation", 0),
     "Top bar": ("Navigation", 1), "New post in the top bar": ("Navigation", 1), "Floating button on Home": ("Navigation", 1),
     "Floating button in subreddits": ("Navigation", 1), "Hide the floating button while scrolling": ("Navigation", 1),
     // Posts & comments: opening links, then the thread's floating buttons.
@@ -124,8 +125,8 @@ private let settingsMoves: [String: (section: String, group: Int)] = [
     "Thread buttons position": ("Posts & comments", 2), "Next comment button": ("Posts & comments", 2),
     "Hide thread buttons while scrolling": ("Posts & comments", 2), "OP's comments button": ("Posts & comments", 2),
     "Your comments button": ("Posts & comments", 2), "New comments button": ("Posts & comments", 2), "Reopen threads where you left off": ("Posts & comments", 2),
-    // Account: API usage, then clearing everything last.
-    "Show API usage instead of search": ("Account", 1), "API usage": ("Account", 1), "Clear all data": ("Account", 2),
+    // Account: API usage, then signing out last.
+    "Show API usage instead of search": ("Account", 1), "API usage": ("Account", 1), "Sign out and delete keys": ("Account", 2),
 ]
 
 /// Whether each key is set, and how the account signed in: read from the keychain by the screen.
@@ -221,7 +222,7 @@ struct SettingsCatalog {
         if !s.subredditIconsHidden {
             b.toggle("Poster's picture on posts", "A small profile picture on the community's icon. One more Reddit request per page of posts", s.postAvatars, set: ctrl.setPostAvatars)
         }
-        b.toggle("r/ and u/ before names", "Show \"r/pics\" and \"u/name\" on posts. Off: just \"pics\" and \"name\"", s.subredditPrefix, set: ctrl.setSubredditPrefix)
+        b.toggle("r/ and u/ before names", "Show \"r/pics\" and \"u/name\" on posts, comments and lists. Off: just \"pics\" and \"name\"", s.subredditPrefix, set: ctrl.setSubredditPrefix)
         b.picker("Default sort", value: s.defaultSort, options: PostSort.allCases.map { PickOption(value: $0, label: $0.label) }, set: ctrl.setDefaultSort)
         b.toggle(
             "Posts tab shows r/all", "Instead of your frontpage, which Explore's All button opens then. For You, Blend and Reddit Home don't apply.",
@@ -252,7 +253,6 @@ struct SettingsCatalog {
             default: front.changeSort(s.defaultSort)
             }
         }
-        b.toggle("Hide opened posts in \"For You\"", "Posts you've opened or marked read leave For You when you come back. Off: they stay", s.autoHideReadForYou, set: ctrl.setAutoHideReadForYou)
         b.custom("forYouDiscovery", title: "For You mix", search: "For You mix familiar discover new communities") {
             ForYouMixSlider(value: s.forYouDiscovery)
         }
@@ -288,7 +288,7 @@ struct SettingsCatalog {
                 )
             }
         }
-        b.toggle("Floating filter chips", "On Home, show the chips under the top bar when you scroll back up", s.floatingChips, set: ctrl.setFloatingChips)
+        b.toggle("Floating filter chips", "On Home, subreddits and custom feeds, show the chips under the top bar when you scroll back up", s.floatingChips, set: ctrl.setFloatingChips)
         b.divider()
         b.picker(
             "Keep feed for", "Home / For You, then a new feed (pull down to refresh anytime)", value: s.feedKeepMinutes,
@@ -300,13 +300,26 @@ struct SettingsCatalog {
         )
         b.toggle("\"New posts\" button", "Back on a feed that has newer posts, offer them with a button at the top. Off: pull down to refresh instead", s.newPostsPill, set: ctrl.setNewPostsPill)
         b.toggle("Favorites on Home", "Pick your favorite communities and custom feeds from Home's title (▾) to show them right there", s.favoritesOnHome, set: ctrl.setFavoritesOnHome)
-        b.toggle("Hide read posts", "Skip posts you've already read when your front page, For You and custom feeds load or refresh", s.hideReadPosts, set: ctrl.setHideReadPosts)
+        // Nothing is marked read without history, so these would hide nothing new: one that's
+        // on can still be turned off.
+        let needsHistory = "Needs history tracking turned on"
+        b.toggle(
+            "Hide read posts", s.trackHistory ? "Skip posts you've already read when your front page, For You and custom feeds load or refresh" : needsHistory,
+            s.hideReadPosts, enabled: s.trackHistory || s.hideReadPosts, set: ctrl.setHideReadPosts
+        )
         if s.hideReadPosts {
-            b.toggle("Also in subreddits", "Hide read posts when browsing a single subreddit too", s.hideReadInSubreddits, set: ctrl.setHideReadInSubreddits)
+            b.toggle(
+                "Also in subreddits", s.trackHistory ? "Hide read posts when browsing a single subreddit too" : needsHistory,
+                s.hideReadInSubreddits, enabled: s.trackHistory || s.hideReadInSubreddits, set: ctrl.setHideReadInSubreddits
+            )
         }
         b.toggle(
-            "Mark read as you scroll", s.trackHistory ? "A post you scroll past counts as read" : "Needs history tracking turned on",
+            "Mark read as you scroll", s.trackHistory ? "A post you scroll past counts as read" : needsHistory,
             s.markReadOnScroll, enabled: s.trackHistory, set: ctrl.setMarkReadOnScroll
+        )
+        b.toggle(
+            "Hide opened posts in \"For You\"", s.trackHistory ? "Posts you've opened or marked read leave For You when it next loads. Off: they stay" : needsHistory,
+            s.autoHideReadForYou, enabled: s.trackHistory || s.autoHideReadForYou, set: ctrl.setAutoHideReadForYou
         )
         b.link("Content filters", "Hide posts by keyword, domain, flair or subreddit", .contentFilters)
         b.picker(
@@ -458,7 +471,9 @@ struct SettingsCatalog {
 
     private func appearance(_ b: RowBuilder) {
         b.section("Appearance")
-        b.choice("Theme", value: s.themeMode, options: ThemeMode.allCases.map { PickOption(value: $0, label: themeLabel($0)) }, set: ctrl.setThemeMode)
+        b.custom("c:Mode", title: "Mode", search: "Mode theme dark light system") {
+            InlineChoice(title: "Mode", value: s.themeMode, options: ThemeMode.allCases.map { PickOption(value: $0, label: themeLabel($0)) }, set: ctrl.setThemeMode)
+        }
         // #356: dark mode can have an accent of its own.
         b.toggle(
             "Different accent in dark mode",
@@ -468,12 +483,12 @@ struct SettingsCatalog {
         // The accents in a group of their own (#375), so with the switch above on, the
         // light and dark ones read as a pair rather than more theme rows.
         b.divider()
-        b.custom("accent", title: "Accent color", search: "Accent color") {
-            AccentPicker(title: s.separateDarkColors ? "Light mode accent" : "Accent color", selected: s.seedColor, set: ctrl.setSeedColor)
+        b.custom("accent", title: "Accent color", search: "Accent color custom colour hex") {
+            AccentPicker(title: s.separateDarkColors ? "Light mode accent" : "Accent color", selected: s.seedColor, custom: s.customSeedColor, set: ctrl.setSeedColor, setCustom: ctrl.setCustomSeedColor)
         }
         if s.separateDarkColors {
             b.custom("darkAccent", title: "Dark mode accent", search: "Dark mode accent color separate different colours") {
-                AccentPicker(title: "Dark mode accent", selected: s.darkSeedColor, set: ctrl.setDarkSeedColor)
+                AccentPicker(title: "Dark mode accent", selected: s.darkSeedColor, custom: s.customSeedColor, set: ctrl.setDarkSeedColor, setCustom: ctrl.setDarkCustomSeedColor)
             }
         }
         b.divider()
@@ -522,6 +537,9 @@ struct SettingsCatalog {
             "Navigation", value: min(max(s.navStyle, 0), 2),
             options: navStyles.indices.map { PickOption(value: $0, label: navStyles[$0].0, subtitle: navStyles[$0].1) }, set: ctrl.setNavStyle
         )
+        if s.navStyle != 0 {
+            b.link("Side bar entries", s.sideBarItems.filter(\.shown).map(\.item.label).joined(separator: ", "), .sideBarItems)
+        }
         b.toggle("Inbox in Profile", "An envelope at the top of Profile opens Inbox, instead of Inbox being a tab", s.inboxInProfile, set: ctrl.setInboxInProfile)
         b.toggle("Saved tab in Profile", "Off: your saved posts and comments open only from their own page", s.savedInProfile, set: ctrl.setSavedInProfile)
         b.toggle("u/ before your name in the side bar", "Show \"u/you\" at the top of the side bar. Off: just \"you\"", s.sideBarUserPrefix, set: ctrl.setSideBarUserPrefix)
@@ -612,8 +630,12 @@ struct SettingsCatalog {
     private func media(_ b: RowBuilder) {
         b.section("Media")
         // Off, on Wi-Fi only, or always: the old switch plus the network (Reddit feedback).
-        b.picker("Autoplay videos", s.autoplaySound ? "Play videos as you scroll the feed" : "Play videos muted as you scroll the feed",
-                 value: AutoplayMode(media: s.autoplayMedia, wifiOnly: s.autoplayWifiOnly),
+        let autoplay = AutoplayMode(media: s.autoplayMedia, wifiOnly: s.autoplayWifiOnly)
+        // What it does now, as Android's: nothing to say when it's off.
+        let muted = s.autoplaySound ? "" : " muted"
+        let autoplayNote: String? = autoplay == .off ? nil : autoplay == .wifi ? "On Wi-Fi only: play videos\(muted) as you scroll the feed" : "Play videos\(muted) as you scroll the feed"
+        b.picker("Autoplay videos", autoplayNote,
+                 value: autoplay,
                  options: AutoplayMode.allCases.map { PickOption(value: $0, label: $0.label) }, set: ctrl.setAutoplayMode)
         if s.autoplayMedia {
             b.toggle("Autoplay with sound", "Feed videos start with sound; tap the speaker to mute one", s.autoplaySound, set: ctrl.setAutoplaySound)
@@ -634,7 +656,7 @@ struct SettingsCatalog {
         let prompts = prompts
         b.toggle(
             "Inbox notifications",
-            "Check for replies & messages in the background and notify you. No Firebase — polling only.",
+            "Check for replies & messages in the background and notify you. Ilay checks Reddit itself, as often as iOS allows.",
             s.notifyInbox
         ) { v in
             Task {
@@ -644,7 +666,8 @@ struct SettingsCatalog {
         }
         // How often (#188): less often saves battery and Reddit requests.
         if s.notifyInbox {
-            b.picker("Check every", value: s.inboxCheckMinutes,
+            // iOS picks the moment: the interval is only the soonest it may be.
+            b.picker("Check at most every", "When iOS allows", value: s.inboxCheckMinutes,
                      options: [15, 30, 60, 180, 360].map { PickOption(value: $0, label: InboxNotifications.intervalLabel($0)) }) { v in
                 app.settings.setInboxCheckMinutes(v)
                 InboxNotifications.registerPolling()
@@ -653,7 +676,8 @@ struct SettingsCatalog {
         // Through the owner's own Cloudflare Worker (`InstantPush`), set up by its link.
         let push = InstantPush.shared
         if push.connected {
-            b.tile("Instant notifications", "On: your Cloudflare Worker checks Reddit every minute · Tap to turn off") {
+            // The Worker follows the switch above (`InstantPush.sync`).
+            b.tile("Instant notifications", s.notifyInbox ? "On: your Cloudflare Worker checks Reddit every minute · Tap to turn off" : "Paused: Inbox notifications are off") {
                 Task {
                     let off = await Overlays.alert("Turn off instant notifications?", message: "Ilay's background checks notify you again, as often as iOS allows.",
                                                    buttons: [(title: "Cancel", role: .cancel, value: false), (title: "Turn off", role: .destructive, value: true)])
@@ -742,7 +766,7 @@ struct SettingsCatalog {
                     Task {
                         switch r {
                         case .remove: await app.secureStore.saveAzureTranslatorKey(nil)
-                        case let .save(text): if !text.isBlank { await app.secureStore.saveAzureTranslatorKey(text.trimmed) }
+                        case let .save(text): if !text.isBlank, await !app.secureStore.saveAzureTranslatorKey(text.trimmed) { app.navigator.showSnackbar("Couldn't save the key on this device. Try again.") }
                         }
                         prompts.refresh += 1
                     }
@@ -769,7 +793,7 @@ struct SettingsCatalog {
                     Task {
                         switch r {
                         case .remove: await app.secureStore.saveDeeplKey(nil)
-                        case let .save(text): if !text.isBlank { await app.secureStore.saveDeeplKey(text.trimmed) }
+                        case let .save(text): if !text.isBlank, await !app.secureStore.saveDeeplKey(text.trimmed) { app.navigator.showSnackbar("Couldn't save the key on this device. Try again.") }
                         }
                         prompts.refresh += 1
                     }
@@ -798,7 +822,7 @@ struct SettingsCatalog {
                 Task {
                     switch r {
                     case .remove: await app.secureStore.saveOpenaiKey(nil)
-                    case let .save(text): if !text.isBlank { await app.secureStore.saveOpenaiKey(text.trimmed) }
+                    case let .save(text): if !text.isBlank, await !app.secureStore.saveOpenaiKey(text.trimmed) { app.navigator.showSnackbar("Couldn't save the key on this device. Try again.") }
                     }
                     prompts.refresh += 1
                 }
@@ -845,7 +869,8 @@ struct SettingsCatalog {
         b.tile(
             "My prompts",
             s.aiPrompts.isEmpty ? "Write your own summary styles, or copy and change a built-in one"
-                : "\(s.aiPrompts.count) prompt\(s.aiPrompts.count == 1 ? "" : "s") · add, edit or delete"
+                : "\(s.aiPrompts.count) prompt\(s.aiPrompts.count == 1 ? "" : "s") · add, edit or delete",
+            enabled: secure.aiKey
         ) { showMyPrompts() }
         // A language chosen on another build stays selectable.
         let languages = summaryLanguages.contains { $0.0 == s.aiSummaryLanguage } ? summaryLanguages : summaryLanguages + [(s.aiSummaryLanguage, s.aiSummaryLanguage)]
@@ -882,18 +907,6 @@ struct SettingsCatalog {
         b.toggle("Track history", s.dimRead ? "Remember and dim viewed posts (local only)" : "Remember viewed posts (local only)", s.trackHistory, set: ctrl.setTrackHistory)
         if s.trackHistory {
             b.toggle("Save search history", "Keep your recent searches in Search (local only)", s.saveSearchHistory, set: ctrl.setSaveSearchHistory)
-            // Like Sync for Reddit's: the subreddits you open most stay on top (#92).
-            b.picker(
-                "Recently visited order", value: s.recentSubsByVisits,
-                options: [PickOption(value: false, label: "Most recent first"), PickOption(value: true, label: "Most visited first", subtitle: "The subreddits you open most stay on top")],
-                set: ctrl.setRecentSubsByVisits
-            )
-            // How many it lists (#334): it remembers up to 100.
-            b.picker(
-                "Recently visited shown", value: s.recentSubsShown,
-                options: [3, 5, 10, 15, 20, 0].map { PickOption(value: $0, label: $0 == 0 ? "All" : "\($0)") },
-                set: ctrl.setRecentSubsShown
-            )
             b.picker(
                 "Dim read posts", s.readDim == .text ? "Titles and text fade, images stay bright" : s.readDim == .off ? "Read posts look like new ones" : nil, value: s.readDim,
                 options: [
@@ -907,6 +920,20 @@ struct SettingsCatalog {
             "Recently visited", "List the subreddits you opened last on Explore and in the side bar",
             s.showRecentlyVisited, set: ctrl.setShowRecentlyVisited
         )
+        if s.showRecentlyVisited && s.trackHistory {
+            // Like Sync for Reddit's: the subreddits you open most stay on top (#92).
+            b.picker(
+                "Recently visited order", value: s.recentSubsByVisits,
+                options: [PickOption(value: false, label: "Most recent first"), PickOption(value: true, label: "Most visited first", subtitle: "The subreddits you open most stay on top")],
+                set: ctrl.setRecentSubsByVisits
+            )
+            // How many it lists (#334): it remembers up to 100.
+            b.picker(
+                "Recently visited shown", value: s.recentSubsShown,
+                options: [3, 5, 10, 15, 20, 0].map { PickOption(value: $0, label: $0 == 0 ? "All" : "\($0)") },
+                set: ctrl.setRecentSubsShown
+            )
+        }
         b.toggle("Offline cache", "Show the last loaded content when offline", s.offlineCache, set: ctrl.setOfflineCache)
         b.toggle("Cache subscriptions", "Keep your subreddit list in memory to speed up \"For You\"", s.subsCacheEnabled, set: ctrl.setSubsCacheEnabled)
         b.picker(
@@ -956,20 +983,22 @@ struct SettingsCatalog {
                 Task {
                     switch r {
                     case .remove: await app.secureStore.saveGiphyKey(nil)
-                    case let .save(text): if !text.isBlank { await app.secureStore.saveGiphyKey(text.trimmed) }
+                    case let .save(text): if !text.isBlank, await !app.secureStore.saveGiphyKey(text.trimmed) { app.navigator.showSnackbar("Couldn't save the key on this device. Try again.") }
                     }
                     prompts.refresh += 1
                 }
             })
         }
-        b.tile("Clear all data", "Wipes credentials, tokens and login", titleColor: .red) {
+        b.tile("Sign out and delete keys", "Signs you out of every account and deletes your saved keys and the instant notifications connection. History and settings stay", titleColor: .red) {
             Task {
                 if await confirmDialog(
-                    "Clear all data?",
-                    "This wipes your API credentials, tokens and session from this device. You will need to set everything up again.",
-                    "Clear",
+                    "Sign out and delete keys?",
+                    "This signs you out of every account on this device and deletes your saved keys (AI, Giphy, Azure, DeepL, a Reddit client ID) and the instant notifications connection. Your history and settings stay. You'll need to sign in and add the keys again.",
+                    "Sign out",
                     destructive: true
                 ) {
+                    // Before its address and key are wiped: the Worker stops checking with this sign-in.
+                    await InstantPush.shared.disconnect()
                     await app.secureStore.clearAll()
                     await app.client.clearCache()
                     await app.session.logout()
@@ -982,7 +1011,10 @@ struct SettingsCatalog {
 
     private func powerUser(_ b: RowBuilder) {
         b.section("Power-user features")
-        b.toggle("Show API usage instead of search", "Replace the search bar on the Posts screen with your live Reddit API rate-limit usage", s.showApiUsage, set: ctrl.setShowApiUsage)
+        // Only the Full bar has a search bar to replace.
+        if s.topBarMode == .full {
+            b.toggle("Show API usage instead of search", "Replace the search bar on the Posts screen with your live Reddit API rate-limit usage", s.showApiUsage, set: ctrl.setShowApiUsage)
+        }
         b.custom("rateLimit", title: "API usage", search: "API usage") { RateLimitTile() }
     }
 
@@ -991,12 +1023,11 @@ struct SettingsCatalog {
     private func about(_ b: RowBuilder) {
         b.section("About")
         b.link("What's new", "Ilay \(RedditConstants.appVersion) · what changed in each release", .whatsNew)
-        b.toggle("Check for updates", "Check GitHub releases on launch", s.checkUpdates, set: ctrl.setCheckUpdates)
-        b.tile("Check now") { Task { await checkUpdatesNow() } }
         b.toggle("Send anonymous usage stats and crash reports", "Screens used, load times, errors and crashes, to Ilay's own server. Never your account or what you read", s.analytics, set: ctrl.setAnalytics)
         b.info("Open reddit links in Ilay", "Use Share on a reddit link in another app and pick Ilay: it opens the link, or summarizes a post. In Safari, turn on the Ilay extension (Settings → Apps → Safari → Extensions) and allow it on all websites: Reddit links then open here.")
         b.toggle("Safari extension: ask which app", "On a Reddit link, choose Ilay or the Reddit app each time", s.safariAsk, set: ctrl.setSafariAsk)
-        b.tile("r/\(ilaySubreddit)", "Ilay's subreddit: news, help and ideas. Tap to join") {
+        let inSub = app.repository.loadedSubscriptions?.contains { $0.name.caseInsensitiveCompare(ilaySubreddit) == .orderedSame } == true
+        b.tile("r/\(ilaySubreddit)", inSub ? "Ilay's subreddit: news, help and ideas. You're in" : "Ilay's subreddit: news, help and ideas. Tap to join") {
             Task { await joinIlaySubreddit() }
         }
         b.link("Content & conduct policy", nil, .policy)
@@ -1036,11 +1067,12 @@ private final class RowBuilder {
     }
 
     /// A row that does something when tapped.
-    func tile(_ title: String, _ subtitle: String? = nil, titleColor: Color? = nil, action: @escaping () -> Void) {
+    func tile(_ title: String, _ subtitle: String? = nil, titleColor: Color? = nil, enabled: Bool = true, action: @escaping () -> Void) {
         custom("t:\(title)", title: title, search: "\(title) \(subtitle ?? "")") {
             Button(action: action) {
                 SettingLabel(title: title, subtitle: subtitle, titleColor: titleColor)
             }
+            .disabled(!enabled)
         }
     }
 
@@ -1126,14 +1158,20 @@ let homeAmber = Color(uiColor: UIColor { traits in
 private struct AccentPicker: View {
     var title = "Accent color"
     let selected: Int
+    /// The last colour picked with the system's picker (#84), kept as a swatch after the presets.
+    let custom: Int?
     /// Light mode's (or both modes') accent, or dark mode's own (#356).
     let set: (Int) -> Void
+    let setCustom: (Int) -> Void
 
     var body: some View {
+        // Any colour (#84): the last one picked, or the accent when it's none of the presets.
+        let presets = accentSwatches.map(\.argb)
+        let custom = [self.custom, selected].compactMap { $0 }.first { !presets.contains($0) }
         VStack(alignment: .leading, spacing: 10) {
             Text(title)
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 40), spacing: 10)], spacing: 10) {
-                ForEach(accentSwatches, id: \.argb) { swatch in
+                ForEach(accentSwatches + (custom.map { [(argb: $0, name: "Custom colour")] } ?? []), id: \.argb) { swatch in
                     Button {
                         set(swatch.argb)
                     } label: {
@@ -1142,7 +1180,9 @@ private struct AccentPicker: View {
                             .frame(width: 40, height: 40)
                             .overlay {
                                 if selected == swatch.argb {
-                                    Image(systemName: "checkmark").fontWeight(.bold).foregroundStyle(.white)
+                                    // Black on a bright swatch (Amber, Orange), where white can't be read.
+                                    Image(systemName: "checkmark").fontWeight(.bold)
+                                        .foregroundStyle(Color(uiColor: IlayTheme.on(UIColor(Color(argb: swatch.argb)))))
                                 }
                             }
                     }
@@ -1150,6 +1190,12 @@ private struct AccentPicker: View {
                     .accessibilityLabel(swatch.name)
                     .accessibilityAddTraits(selected == swatch.argb ? .isSelected : [])
                 }
+                // The system's picker, with its own hex field: Android's Custom colour dialog and "Hex colour".
+                ColorPicker("Custom colour", selection: Binding(
+                    get: { Color(argb: custom ?? selected) },
+                    set: { setCustom($0.argb) }
+                ), supportsOpacity: false)
+                .labelsHidden()
             }
         }
         .padding(.vertical, 4)
@@ -1196,10 +1242,12 @@ private struct FontSizeRow: View {
         let shown = dragging ?? scale
         VStack(alignment: .leading, spacing: 6) {
             LabeledContent("Font size", value: "\(Int((shown * 100).rounded()))% of normal")
+            // One stop per size there is: text snaps to Dynamic Type steps (`typeRange`), so
+            // 5% stops up to 140% gave 13 positions for 6 sizes. 85% reads as 90%, 125% and up as 130%.
             Slider(
-                value: Binding(get: { shown }, set: { dragging = ($0 * 20).rounded() / 20 }),
-                in: 0.8...1.4,
-                step: 0.05,
+                value: Binding(get: { shown }, set: { dragging = ($0 * 10).rounded() / 10 }),
+                in: 0.8...1.3,
+                step: 0.1,
                 onEditingChanged: { editing in
                     if !editing, let dragging {
                         app.settings.setTextScale(dragging)
@@ -1349,7 +1397,7 @@ private struct SwipeSettingsPage: View {
 
     private func row(_ label: String, _ key: String, _ value: SwipeAction, forPosts: Bool) -> some View {
         let options = SwipeAction.allCases.filter {
-            forPosts ? $0 != .collapse : $0 != .hide && $0 != .dismiss && $0 != .hideSub
+            forPosts ? $0 != .collapse && $0 != .translate : $0 != .hide && $0 != .dismiss && $0 != .hideSub
         }
         return Picker(label, selection: Binding(get: { value }, set: { app.settings.setSwipeAction(key, $0) })) {
             ForEach(options, id: \.self) { action in
@@ -1497,7 +1545,7 @@ struct SettingsScreen: View {
 
 private func themeLabel(_ m: ThemeMode) -> String {
     switch m {
-    case .system: return "Follow system"
+    case .system: return "System"
     case .light: return "Light"
     case .dark: return "Dark"
     }
@@ -1539,6 +1587,8 @@ private func dayLabel(_ days: Int) -> String { days == 1 ? "1 day" : "\(days) da
     if !enable {
         app.settings.setNotifyInbox(false)
         app.inbox.cancelPolling()
+        // The Worker's pushes stop too (and come back with the setting).
+        Task { await InstantPush.shared.sync() }
         return
     }
     if await !app.inbox.requestPermission() {
@@ -1546,27 +1596,12 @@ private func dayLabel(_ days: Int) -> String { days == 1 ? "1 day" : "\(days) da
         return
     }
     app.settings.setNotifyInbox(true)
+    Task { await InstantPush.shared.sync() }
     // Prime the "seen" set with current unread so turning this on doesn't fire a
     // notification for every pre-existing item, then start the periodic poll.
     _ = await app.inbox.pollInbox(notify: false)
     app.inbox.registerPolling()
-    nav.showSnackbar("Inbox notifications on. Reddit is checked about every \(InboxNotifications.intervalLabel(app.settings.value.inboxCheckMinutes)).")
-}
-
-@MainActor private func checkUpdatesNow() async {
-    let nav = app.navigator
-    nav.showSnackbar("Checking…")
-    guard let info = await UpdateChecker.check() else {
-        nav.showSnackbar("You're on the latest version (\(RedditConstants.appVersion)).")
-        return
-    }
-    // The release's notes as plain text: an alert can't show markdown (#266).
-    let notes = info.notes.map { n in
-        (try? AttributedString(markdown: n, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace))).map { String($0.characters) } ?? n
-    }
-    let download = await confirmDialog("Update available — v\(info.version)", "A newer version is available on GitHub." + (notes.map { "\n\n" + $0 } ?? ""), "Download", cancel: "Later")
-    // The release page: its .apk assets are Android's.
-    if download { nav.openInBrowser(info.url) }
+    nav.showSnackbar("Inbox notifications on. Reddit is checked at most every \(InboxNotifications.intervalLabel(app.settings.value.inboxCheckMinutes)), when iOS allows.")
 }
 
 @MainActor func restoreData(_ result: Result<URL, Error>) async {

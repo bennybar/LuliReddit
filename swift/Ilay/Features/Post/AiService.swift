@@ -79,11 +79,14 @@ enum AiService {
     /// [texts] translated into [language] (its English name), in order: the
     /// fallback for languages the phone can't translate (Translate.swift). Sent
     /// as JSON arrays, in batches so a long thread fits a reply.
-    static func translate(baseUrl: String, apiKey: String, model: String, texts: [String], language: String) async throws -> [String] {
+    static func translate(
+        baseUrl: String, apiKey: String, model: String, texts: [String], language: String,
+        onBatch: (_ batch: [String], _ translated: [String]) -> Void = { _, _ in }
+    ) async throws -> [String] {
         let system = "Translate each string in the JSON array the user sends into \(language). Keep Markdown, "
             + "links, line breaks, u/ and r/ names as they are. Reply with only a JSON array of the "
             + "translations: the same number of strings, in the same order."
-        return try await translateBatches(texts) { batch in
+        return try await translateBatches(texts, onBatch: onBatch) { batch in
             try await chat(baseUrl: baseUrl, apiKey: apiKey, model: model, messages: [("system", system), ("user", JsonElement.strings(batch).encoded())], feature: "translate")
         }
     }
@@ -91,8 +94,12 @@ enum AiService {
     /// `texts` in batches, one at a time, through `ask` (one request each). A batch whose
     /// reply doesn't hold its translations (a small model loses count on a long thread,
     /// #308) goes again in halves; a single text that still doesn't keeps its original,
-    /// so one odd comment doesn't fail the whole thread.
-    static func translateBatches(_ texts: [String], ask: ([String]) async throws -> String) async throws -> [String] {
+    /// so one odd comment doesn't fail the whole thread. `onBatch`: each batch as it's
+    /// done (the caller keeps it, so a later one failing doesn't lose it).
+    static func translateBatches(
+        _ texts: [String], onBatch: (_ batch: [String], _ translated: [String]) -> Void = { _, _ in },
+        ask: ([String]) async throws -> String
+    ) async throws -> [String] {
         func one(_ batch: [String]) async throws -> [String] {
             if let list = parseTranslations(try await ask(batch), count: batch.count) { return list }
             if batch.count == 1 { return batch }
@@ -101,7 +108,11 @@ enum AiService {
         }
         var out: [String] = []
         out.reserveCapacity(texts.count)
-        for batch in Translate.batches(texts, maxChars: 6_000, maxCount: 60) { out += try await one(batch) }
+        for batch in Translate.batches(texts, maxChars: 6_000, maxCount: 60) {
+            let done = try await one(batch)
+            onBatch(batch, done)
+            out += done
+        }
         return out
     }
 
@@ -178,9 +189,14 @@ enum AiService {
             Analytics.aiError(baseUrl: baseUrl, status: res.status, feature: feature)
             throw AppException(failureMessage(res.status, res.body))
         }
-        let content = data["choices"][0]["message"]["content"].content()
-        guard let out = content?.trimmed.nilIfEmpty else { throw AppException("The AI returned an empty answer.") }
+        guard let out = replyText(data) else { throw AppException("The AI returned an empty answer.") }
         return out
+    }
+
+    /// A reply's text: `choices[0].message.content` when it's a string. A provider's
+    /// `"content": null` read as the text "null": that's no answer.
+    static func replyText(_ data: JsonElement?) -> String? {
+        data["choices"][0]["message"]["content"].str()?.trimmed.nilIfEmpty
     }
 
     /// A failed request's message: the provider's own (an `{"error": …}` object, or the

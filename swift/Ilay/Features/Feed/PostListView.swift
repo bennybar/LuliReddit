@@ -17,6 +17,8 @@ struct PostListView<Header: View>: View {
 
     @Environment(\.scenePhase) private var scenePhase
     @State private var resumedOnce = false
+    /// This list is the one on screen, not under a pushed page or in another tab.
+    @State private var onScreen = false
 
     init(feedKey: String, postsTab: Bool = false, fabScroll: FabScroll? = nil, scrollTop: Int = 0, @ViewBuilder header: @escaping () -> Header) {
         self.feedKey = feedKey
@@ -52,7 +54,7 @@ struct PostListView<Header: View>: View {
         let dismissible = deckMode
         let visibility = FeedVisibility(
             posts: controller.ui.state?.posts ?? [],
-            seen: s.autoHideReadForYou && !homeMode ? app.history.ids : nil,
+            seen: s.autoHideReadForYou && !homeMode ? controller.ui.state?.readAtLoad ?? [] : nil,
             hiddenIds: app.hiddenPosts.ids,
             dismissedIds: dismissible ? app.dismissedPosts.ids : [],
             hiddenSubs: homeFeed ? app.hiddenHomeSubs.ids : [],
@@ -99,9 +101,13 @@ struct PostListView<Header: View>: View {
                 controller.reloadIfOld()
             }
             resumedOnce = true
+            onScreen = true
         }
+        .onDisappear { onScreen = false }
+        // Back in the app: only the list on screen. Every feed still on the stack used to
+        // check Reddit at once; the rest do when they're returned to (onAppear).
         .onChange(of: scenePhase) { _, phase in
-            if phase == .active { resume(controller) }
+            if phase == .active, onScreen { resume(controller) }
         }
     }
 
@@ -233,6 +239,10 @@ private enum FeedItem: Hashable {
     private var lastVisibility: FeedVisibility?
     private var lastUiLoading = true
     private var visiblePosts: [Post] = []
+    /// The post to bring to the top once the list shows without its read posts (#493).
+    private var afterHideRead: String?
+    /// Posts a rule left out, each once: a post repeated at a page boundary isn't hidden.
+    private var hiddenCount = 0
     private var lastStyle: Style
     private var lastSignal: Int
     private var refreshing = false
@@ -426,6 +436,7 @@ private enum FeedItem: Hashable {
         if new.visibility != lastVisibility {
             lastVisibility = new.visibility
             visiblePosts = new.visibility.visible()
+            hiddenCount = Set(new.visibility.posts.map(\.id)).count - visiblePosts.count
             visibleChanged = true
         }
         var reconfigure: [FeedItem] = []
@@ -460,6 +471,7 @@ private enum FeedItem: Hashable {
 
         if collectionView.window != nil || new.controller.browseMedia == nil {
             new.controller.browseMedia = { [weak self] in self?.openMediaBrowser() }
+            new.controller.fabAction = { [weak self] in self?.fabAction($0) }
         }
         browser?.feedChanged(visiblePosts, loaded: new.ui.state?.posts.count ?? 0)
         // Load-time stats: the first posts on screen since the app started (once).
@@ -471,9 +483,10 @@ private enum FeedItem: Hashable {
         // Stopped looking for posts to show (#492): the footer says so and offers more.
         footer.lookedAt = new.ui.state.map { $0.hasMore && $0.lookedEnough && visibleIds.count < 10 ? $0.lookedAt : 0 } ?? 0
         footer.showsNone = visibleIds.isEmpty
+        footer.retiredAll = new.controller.key.caseInsensitiveCompare("all") == .orderedSame
         footer.lookFurther = { [weak controller = new.controller] in controller?.lookFurther() }
         footer.retry = { [weak controller = new.controller] in controller?.loadMore() }
-        footer.hidden = new.visibility.posts.count - visibleIds.count
+        footer.hidden = hiddenCount
         footer.showWhy = { [visibility = new.visibility] in Task { await showHiddenPosts(visibility) } }
 
         // The list being replaced (sort / feed change): the new one starts at the top.
@@ -497,6 +510,12 @@ private enum FeedItem: Hashable {
         lastUiLoading = loading
 
         applySnapshot(reconfigure: reconfigure, reload: reload, wholesale: styleChanged || replacedController)
+        // After the Hide read posts button (#493): once the list shows without them, to the first
+        // post left below where it was. (Done straight away, the scroll used the old list's rows.)
+        if visibleChanged, let id = afterHideRead {
+            afterHideRead = nil
+            bringToTop(id)
+        }
         if styleChanged { collectionView.collectionViewLayout.invalidateLayout() }
         if replacedController {
             let c = collectionView
@@ -516,7 +535,7 @@ private enum FeedItem: Hashable {
         // posts looked through, read ones included (#492).
         // (Not after a failed page: that would retry in a loop. The footer offers Retry.)
         if let s = new.ui.state, visibleIds.count < 10, s.hasMore, !s.loadingMore, !s.moreFailed, !s.lookedEnough {
-            new.controller.loadMore()
+            new.controller.loadMore(catchUp: true)
         }
         // A new page arrived (or a cursor after an empty page) and the end is still in view.
         if new.ui.state?.moreFailed != true { loadMoreIfNearEnd() }
@@ -821,6 +840,7 @@ private enum FeedItem: Hashable {
             updateDwellTimer()
             // The feed's Browse media button opens from the list on screen (a feed can be open twice).
             model.controller.browseMedia = { [weak self] in self?.openMediaBrowser() }
+            model.controller.fabAction = { [weak self] in self?.fabAction($0) }
         }
     }
 
@@ -904,15 +924,54 @@ extension PostListCoordinator {
             return id
         }.first
         let browser = MediaBrowserModel(visible: visiblePosts, loaded: model.ui.state?.posts.count ?? 0, startId: topId, controller: model.controller) { [weak self] lastId in
-            guard let self, let lastId, let indexPath = dataSource.indexPath(for: .post(lastId)) else { return }
-            collectionView.scrollToItem(at: indexPath, at: .top, animated: false)
-            // The top sits under the floating chips: bring the card down by however much
-            // of the row is showing, so its header stays visible.
-            let chipsShowing = model.floatingChips ? chipsTracker.height + chipsTracker.shift : 0
-            if chipsShowing > 0 { collectionView.contentOffset.y -= chipsShowing }
+            if let lastId { self?.bringToTop(lastId) }
         }
         self.browser = browser
         browser.present()
+    }
+
+    /// The post's card to the top of the list: back from Browse media (#103), and after
+    /// Hide read posts (#493).
+    fileprivate func bringToTop(_ id: String) {
+        guard let indexPath = dataSource.indexPath(for: .post(id)) else { return }
+        collectionView.scrollToItem(at: indexPath, at: .top, animated: false)
+        // The top sits under the floating chips: bring the card down by however much
+        // of the row is showing, so its header stays visible.
+        let chipsShowing = model.floatingChips ? chipsTracker.height + chipsTracker.shift : 0
+        if chipsShowing > 0 { collectionView.contentOffset.y -= chipsShowing }
+    }
+
+    /// The feed's floating button, for the kinds that act on this list (#90).
+    fileprivate func fabAction(_ kind: HomeFab) {
+        switch kind {
+        case .scrollTop:
+            scrollToTop(animated: true)
+        case .refresh:
+            // To the top and refresh, with the spinner: at the top, a tab re-tap does just
+            // that. No list yet (loading / error): ignored.
+            guard model.ui.state != nil else { return }
+            scrollToTop(animated: false)
+            tabRetapped()
+        case .hideRead:
+            // Takes the posts you've read off the list, with Undo (#99).
+            // The first post card showing (none at the list's top: it just stays there).
+            let top: String? = if case let .post(id) = firstCardOnScreen()?.item { id } else { nil }
+            // The ones that are showing: a read post a filter already hid isn't one the button hides.
+            // Counted first: with none, nothing is taken out (they went with no Undo).
+            let read = app.history.ids
+            let hidden = visiblePosts.filter { read.contains($0.id) }.count
+            let controller = model.controller
+            guard hidden > 0, let before = controller.hideRead() else {
+                app.navigator.showSnackbar("No read posts here")
+                return
+            }
+            afterHideRead = firstLeftFrom(before, read: read, top: top)
+            app.navigator.showSnackbar("Hid \(hidden) read post\(hidden == 1 ? "" : "s")", actionLabel: "Undo") { controller.unhideRead(before) }
+        case .browseMedia:
+            openMediaBrowser()
+        case .off, .newPost, .search:
+            break
+        }
     }
 }
 

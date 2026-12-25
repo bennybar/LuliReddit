@@ -24,6 +24,7 @@ func ilaySubredditAction(signedIn: Bool, member: Bool) -> String { signedIn && !
     }
     do {
         try await app.repository.setSubscribed(ilaySubreddit, subscribe: true)
+        SubscriptionsViewModel.shared.changed()
         nav.showSnackbar("Joined r/\(ilaySubreddit)", actionLabel: "Open") { nav.push(.subreddit(name: ilaySubreddit)) }
     } catch {
         nav.showActionError("join r/\(ilaySubreddit)", error)

@@ -21,6 +21,8 @@ struct ThreadListContent {
     func sameAs(_ o: ThreadListContent) -> Bool {
         revision == o.revision && post?.id == o.post?.id && fresh == o.fresh && since == o.since && me == o.me
             && currentMatchId == o.currentMatchId && settings == o.settings
+            // Your own post's flairs arrive apart from the thread: without this, "Edit flair" could stay missing.
+            && headerThread == o.headerThread
     }
 }
 
@@ -762,6 +764,8 @@ final class CommentListController: UIViewController, UICollectionViewDelegate {
         guard let path = indexPaths.first, let id = dataSource.itemIdentifier(for: path), let row = rows[id], !row.comment.isMore else { return nil }
         // A long press on the name line collapses (see `CommentRowView.header`).
         if let cell = collectionView.cellForItem(at: path) as? CommentCell, collectionView.convert(point, to: cell).y < cell.headerBottom { return nil }
+        // A long press on a link is the link's own (#451, see `MdLinkArea`).
+        if collectionView.hitTest(point, with: nil) is MdLinkAreaView { return nil }
         let actions = actions
         return UIContextMenuConfiguration(identifier: id as NSString, previewProvider: nil) { _ in
             UIMenu(children: actions.menu(row.comment, isOwn: row.isOwn))

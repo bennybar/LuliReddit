@@ -1,6 +1,8 @@
 import SwiftUI
 
-private let draftKey = "compose_msg"
+/// The draft of a message with no recipient given (the only one there was before); one
+/// opened for someone is kept under "compose_msg_<name>".
+private let plainDraftKey = "compose_msg"
 
 /// A new private message, to `to` when given. The draft survives leaving the screen.
 /// Pushed from a route, or in a sheet (`onCancel` then closes it).
@@ -10,6 +12,9 @@ struct ComposeMessageScreen: View {
 
     @Environment(AppNavigator.self) private var nav
     @Environment(\.dismiss) private var dismiss
+    /// A message opened for someone has a draft of its own, so writing to one person doesn't
+    /// replace what was being written to another.
+    private let draftKey: String
     @State private var toField: String
     @State private var subject: String
     @State private var messageBody: String
@@ -23,11 +28,10 @@ struct ComposeMessageScreen: View {
     init(to: String?, onCancel: (() -> Void)? = nil) {
         self.to = to
         self.onCancel = onCancel
-        // Restore the saved draft, unless it was to someone else than `to`.
-        var draft = app.drafts.get(draftKey).flatMap(parseJsonOrNull)
-        let draftTo = draft["to"].str() ?? ""
-        if let to, !to.isEmpty, !draftTo.isEmpty, draftTo.lowercased() != to.lowercased() { draft = nil }
-        _toField = State(initialValue: to?.nilIfEmpty ?? draft["to"].str() ?? "")
+        let draftKey = (to?.nilIfEmpty).map { "\(plainDraftKey)_\($0.lowercased())" } ?? plainDraftKey
+        self.draftKey = draftKey
+        let draft = app.drafts.get(draftKey).flatMap(parseJsonOrNull)
+        _toField = State(initialValue: draft["to"].str()?.nilIfEmpty ?? to ?? "")
         _subject = State(initialValue: draft["subject"].str() ?? "")
         _messageBody = State(initialValue: draft["body"].str() ?? "")
     }
@@ -86,6 +90,10 @@ struct ComposeMessageScreen: View {
     }
 
     private func saveDraft() {
+        // Nothing written (the recipient it opened with isn't): no "(empty)" row in Drafts.
+        if subject.isBlank, messageBody.isBlank, toField.isBlank || toField.lowercased() == to?.lowercased() {
+            return app.drafts.clear(draftKey)
+        }
         let draft: JsonElement = ["to": .string(toField), "subject": .string(subject), "body": .string(messageBody)]
         var info = JsonObject()
         info["kind"] = .string("msg")
@@ -103,6 +111,7 @@ struct ComposeMessageScreen: View {
         }
         busy = true
         error = nil
+        let user = app.session.username
         Task {
             do {
                 if let attachment {
@@ -110,9 +119,12 @@ struct ComposeMessageScreen: View {
                     let url = try await uploadToCatbox(attachment.bytes, filename: attachment.filename)
                     text = text.isEmpty ? url : "\(text)\n\n\(url)"
                 }
+                // The repository follows the session: after an account switch it would go out as the other account.
+                if app.session.username != user { throw AppException("You switched accounts, so this wasn't sent") }
                 try await app.repository.composeMessage(to: recipient, subject: subj, text: text)
                 UINotificationFeedbackGenerator().notificationOccurred(.success)
-                app.drafts.clear(draftKey)
+                // The sender's draft, whoever is signed in by now.
+                app.drafts.clear(draftKey, user: user)
                 nav.showSnackbar("Message sent")
                 if let onCancel { onCancel() } else { dismiss() }
             } catch {

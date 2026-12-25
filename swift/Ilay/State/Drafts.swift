@@ -32,8 +32,19 @@ final class Drafts {
         self.username = username
     }
 
-    private func k(_ key: String) -> String { userScopedKey(prefs, username(), "draft_\(key)") }
-    private func infoKey(_ key: String) -> String { userScopedKey(prefs, username(), "draftinfo_\(key)") }
+    private func k(_ key: String, _ user: String? = nil) -> String { userScopedKey(prefs, user ?? username(), "draft_\(key)") }
+    private func infoKey(_ key: String, _ user: String? = nil) -> String { userScopedKey(prefs, user ?? username(), "draftinfo_\(key)") }
+
+    // Drafts on their way to Reddit, by stored key (in memory): one stays until its send
+    // ends, and a composer opened meanwhile must not bring it back to be sent twice.
+    @ObservationIgnored private var sending: Set<String> = []
+
+    func isSending(_ key: String) -> Bool { sending.contains(k(key)) }
+
+    /// `user`: the account that started the send (another may be signed in when it ends).
+    func setSending(_ key: String, user: String, _ on: Bool) {
+        if on { sending.insert(k(key, user)) } else { sending.remove(k(key, user)) }
+    }
 
     func get(_ key: String) -> String? { prefs.getString(k(key)) }
 
@@ -42,13 +53,17 @@ final class Drafts {
         prefs.setString(k(key), value)
         var stamped = info ?? JsonObject()
         stamped["at"] = .int(nowMillis())
+        // Whose it is: the key's ending alone can't tell bob's from big_bob's (`list`).
+        // (Not while nobody is signed in: an empty owner would hide it from everyone.)
+        if let user = username().lowercased().nilIfEmpty { stamped["user"] = .string(user) }
         prefs.setString(infoKey(key), stamped.encoded())
         changes += 1
     }
 
-    func clear(_ key: String) {
-        prefs.remove(k(key))
-        prefs.remove(infoKey(key))
+    /// `user`: whose draft, when a send that began as one account ends as another.
+    func clear(_ key: String, user: String? = nil) {
+        prefs.remove(k(key, user))
+        prefs.remove(infoKey(key, user))
         changes += 1
     }
 
@@ -62,6 +77,9 @@ final class Drafts {
                 let key = full.removePrefix("draft_").removeSuffix(suffix)
                 guard !key.isEmpty, let text = prefs.getString(full), !text.isBlank else { return nil }
                 let info = prefs.getString("draftinfo_\(key)\(suffix)").flatMap(parseJsonOrNull)
+                // big_bob's keys end in "_bob" too: a draft that names its owner shows only
+                // for them (one saved before owners were kept has none, and shows as before).
+                if let owner = info["user"].str()?.nilIfEmpty, owner != user.lowercased() { return nil }
                 return Draft(key: key, text: text, info: info, savedAt: info["at"].long() ?? 0)
             }
             .sorted { $0.savedAt > $1.savedAt }

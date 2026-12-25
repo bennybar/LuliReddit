@@ -290,6 +290,17 @@ final class ForYouReviewTests: XCTestCase {
         XCTAssertTrue(result.ranked.isEmpty, "Two previous copies should exclude a third")
     }
 
+    func testACommunitysOpenRateLiftIsWhatTheRankerCounts() {
+        var stats = OrderedMap<SubStatsStore.Entry>()
+        stats["ignored"] = (20, 0)
+        stats["liked"] = (20, 10)
+        stats["new"] = (2, 0)
+        let lifts = subLifts(stats)
+        XCTAssertEqual(lifts["ignored"], -1.5) // ln(0.168), held at the ranker's floor
+        XCTAssertEqual(lifts["liked"] ?? 0, 0.613, accuracy: 0.001)
+        XCTAssertNil(lifts["new"], "under three posts seen: no lift yet")
+    }
+
     func testDecayFactor() {
         XCTAssertEqual(decayFactor(nil, perDay: 0.5), 1.0)
         XCTAssertEqual(decayFactor(0, perDay: 0.5, now: 86_400_000), 0.5, accuracy: 0.0001)

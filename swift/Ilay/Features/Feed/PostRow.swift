@@ -363,9 +363,12 @@ struct PostRow: Identifiable, Equatable {
 /// compared, so it's only worked out again when one of them changes.
 struct FeedVisibility: Equatable {
     var posts: [Post]
-    /// Auto-hide already-read items in the For You feed (live: updates when history
-    /// changes). Only watched while the option is on. Not in Reddit Home: its
-    /// recommended posts carry Reddit's reason too, and opening one made it vanish on return.
+    /// Auto-hide already-read items in the For You feed. Not live: a post read while the
+    /// list is up (Mark read on scroll) stays until the next load, else every post vanished
+    /// once scrolled past and you couldn't scroll back up to it (#490): these are the ones
+    /// read before the list loaded them (`FeedState.readAtLoad`). Nil while the option is
+    /// off. Not in Reddit Home: its recommended posts carry Reddit's reason too, and opening
+    /// one made it vanish on return.
     var seen: Set<String>?
     /// Posts hidden (Hide / swipe-to-hide).
     var hiddenIds: Set<String>

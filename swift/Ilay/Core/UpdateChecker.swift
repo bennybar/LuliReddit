@@ -1,52 +1,16 @@
 import Foundation
 
-struct UpdateInfo: Sendable {
-    let version: String
-    let url: String // release page
-    let apkUrl: String? // direct .apk asset if present
-    var notes: String? = nil // the release's notes (markdown), shown in the update notice (#266)
-}
-
-/// Checks GitHub Releases for a newer version.
+/// Version comparison and release notes, as the Android app's update check uses them.
 ///
-/// GitHub releases are the Android app's: on iOS the Flutter build never checks
-/// on its own (`if (!Platform.isAndroid) return` at startup) and only answers
-/// Settings → Check for updates. Keep it that way: don't call this at launch.
-///
-/// A stable build only looks at the latest stable release. A prerelease build
-/// (e.g. 2.0.0-beta1) also considers newer prereleases, so beta testers get
-/// the next beta.
+/// GitHub releases are the Android app's (their assets are APKs), so iOS has no update
+/// check: not at launch, and no longer in Settings either. Updates come as new builds.
 enum UpdateChecker {
-    static func check(currentVersion: String = RedditConstants.appVersion) async -> UpdateInfo? {
-        let isPre = currentVersion.contains("-")
-        let url = "https://api.github.com/repos/\(RedditConstants.githubRepo)/releases" + (isPre ? "?per_page=20" : "/latest")
-        var req = URLRequest(url: URL(string: url)!)
-        req.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
-        guard let res = try? await Http.session.send(req), (200..<300).contains(res.status),
-              let json = try? AppJson.parse(res.body) else { return nil }
-        let releases = isPre ? json.arr() ?? [] : [json]
-        var best: JsonElement?
-        for r in releases where r["draft"].bool() != true {
-            if best == nil || compareVersions(tagOf(best!), tagOf(r)) < 0 { best = r }
-        }
-        guard let best else { return nil }
-        let tag = tagOf(best)
-        if tag.isEmpty || compareVersions(tag, currentVersion) <= 0 { return nil }
-        // The LARGEST .apk is the universal build; the smaller ones are per-ABI splits.
-        let apk = (best["assets"].arr() ?? [])
-            .filter { $0["name"].str()?.lowercased().hasSuffix(".apk") == true }
-            .max { ($0["size"].long() ?? 0) < ($1["size"].long() ?? 0) }?["browser_download_url"].str()
-        return UpdateInfo(version: tag, url: best["html_url"].str() ?? "https://github.com/\(RedditConstants.githubRepo)/releases", apkUrl: apk, notes: releaseNotes(best["body"].str()))
-    }
-
     /// A release's notes without the "Download `….apk`" footer, which the notice's button replaces.
     static func releaseNotes(_ body: String?) -> String? {
         guard let body else { return nil }
         let kept = body.components(separatedBy: "\n").filter { !$0.trimmingCharacters(in: .whitespaces).hasPrefix("Download `") }
         return kept.joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines).nilIfEmpty
     }
-
-    private static func tagOf(_ release: JsonElement) -> String { (release["tag_name"].str() ?? "").removePrefix("v").trimmed }
 
     /// Semver-ish: 1.0.51 < 2.0.0-beta1 < 2.0.0-beta2 < 2.0.0.
     /// A prerelease sorts before the same version without a suffix.

@@ -8,8 +8,17 @@ actor Redgifs {
 
     private let session = URLSession(configuration: Http.configuration(timeout: 8))
     private var token: String?
-    /// Resolved clips by id: (HD, SD), so a feed scrolled back and forth asks once.
-    private var resolved: [String: (hd: String?, sd: String?)] = [:]
+    /// Resolved clips by id: (HD, SD) and when, so a feed scrolled back and forth asks once.
+    /// Not for good: the addresses are signed for the token's network and stop working.
+    private var resolved: [String: (hd: String?, sd: String?, at: Date)] = [:]
+    private let keepSeconds: TimeInterval = 2 * 60 * 60
+
+    /// Drops `url`'s resolved addresses (they stopped playing), so the next `resolve` asks
+    /// again, with a new token: the old one may be for another network.
+    func forget(_ url: String) {
+        if let id = Redgifs.id(url) { resolved[id] = nil }
+        token = nil
+    }
 
     /// The clip id in a RedGifs URL (`/watch/<id>`, `/ifr/<id>`, `i.redgifs.com/i/<id>.jpg`).
     nonisolated static func id(_ url: String) -> String? {
@@ -25,8 +34,8 @@ actor Redgifs {
     func resolve(_ url: String, hd: Bool = true) async -> String? {
         guard let id = Redgifs.id(url) else { return nil }
         let r: (hd: String?, sd: String?)?
-        if let done = resolved[id] {
-            r = done
+        if let done = resolved[id], Date().timeIntervalSince(done.at) < keepSeconds {
+            r = (done.hd, done.sd)
         } else if let running = lookups[id] {
             r = await running.value
         } else {
@@ -38,6 +47,9 @@ actor Redgifs {
             lookups[id] = nil
         }
         guard let r else { return nil }
+        // Some HD files are more than a phone can decode ("format isn't supported", #469)
+        // while the feed plays the SD one: the players fall back to it, same sound.
+        if hd, let h = r.hd, let s = r.sd { VideoFallbacks.remember(h, [s]) }
         return hd ? r.hd ?? r.sd : r.sd ?? r.hd
     }
 
@@ -70,7 +82,7 @@ actor Redgifs {
                 let urls = try AppJson.parse(res.body)["gif"]["urls"]
                 let h = urls["hd"].str(), s = urls["sd"].str()
                 guard h != nil || s != nil else { return nil }
-                resolved[id] = (h, s)
+                resolved[id] = (h, s, Date())
                 return (h, s)
             } catch {
                 continue

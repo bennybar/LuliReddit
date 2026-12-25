@@ -11,8 +11,6 @@ final class MarkdownParityTests: XCTestCase {
 
     /// Inputs where Swift differs on purpose, and why.
     private static let intended: [String: String] = [
-        "`code ^sup` and `>!not spoiler!<` trailing": "Kotlin shows its private-use spoiler markers in code",
-        "```\n>!in fence!<\n^[x](y)\n```": "Kotlin shows its private-use spoiler markers in code",
         // cmark parses task lists and doesn't keep the checkbox's case; nobody writes this.
         "- [ ] open task\n- [x] done task\n- [X] Done caps": "`[X]` comes out as `[x]`",
     ]

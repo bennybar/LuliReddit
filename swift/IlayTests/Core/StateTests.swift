@@ -363,6 +363,28 @@ final class AiTranslateTests: XCTestCase {
         XCTAssertEqual(asked, [4, 2, 2, 1, 1])
     }
 
+    func testEachBatchIsHandedOverBeforeTheNextIsAsked() async {
+        let texts = (0..<61).map(String.init) // 60 a batch: two batches, the second fails
+        var kept: [String] = []
+        do {
+            _ = try await AiService.translateBatches(texts, onBatch: { _, done in kept += done }) { batch in
+                if batch.count == 1 { throw AppException("busy") }
+                return "[" + batch.map { "\"t\($0)\"" }.joined(separator: ", ") + "]"
+            }
+            XCTFail("the second batch throws")
+        } catch {}
+        XCTAssertEqual(kept, texts.prefix(60).map { "t\($0)" })
+    }
+
+    func testOnlyAStringIsAnAnswer() {
+        func reply(_ content: String) -> JsonElement? { parseJsonOrNull(#"{"choices": [{"message": {"content": \#(content)}}]}"#) }
+        XCTAssertEqual(AiService.replyText(reply(#"" Hi ""#)), "Hi")
+        // A refusal or a tool call: no text, not a summary reading "null".
+        XCTAssertNil(AiService.replyText(reply("null")))
+        XCTAssertNil(AiService.replyText(reply(#"[{"type": "text"}]"#)))
+        XCTAssertNil(AiService.replyText(nil))
+    }
+
     func testWaitsAsARateLimitAsks() {
         XCTAssertEqual(AiService.retryWait("7"), 7)
         XCTAssertEqual(AiService.retryWait("1.5s"), 1.5)

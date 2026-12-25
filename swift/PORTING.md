@@ -16,7 +16,8 @@ handled it on iOS (website login, notifications, app icons, share extensions).
 
 **Do not port the look.** Use Apple's patterns instead of Material:
 - System fonts and semantic colours (`.primary`, `.secondary`, `Color(.systemBackground)`,
-  `.tint`); the user's accent setting drives `.tint`.
+  `.tint`); the user's accent setting drives `.tint`: a preset or any colour (Kotlin's
+  Custom colour and hex field are the system's `ColorPicker`, same `customSeedColor` key).
 - Glass comes from the system: `TabView`, `NavigationStack` toolbars, `.toolbar`
   items, `.buttonStyle(.glass)` / `.glassProminent`, `.glassEffect()` on floating
   controls. Never hand-draw glass, and never put glass on content like post cards.
@@ -34,6 +35,18 @@ handled it on iOS (website login, notifications, app icons, share extensions).
   frames: the thread cards are pre-rendered Liquid Glass platter images per row in
   `CommentCell` (the system effect would also put its own edge on every row), and
   comment and feed-card pills use `GlassPillStyle`, an imitation of the post's glass.
+- Text selection: SwiftUI's takes a whole paragraph and its menu can't be added to, so
+  where Android adds Quote to a selection's menu (the post's body), a long press opens
+  the "Select text" sheet a comment's menu does, with Quote in it. A link's long press
+  (Copy / Share / Open in browser) is a UIKit view over the link (`MdLinkArea`).
+- Videos: a failed address tries the video's next one (`VideoFallbacks`, as Kotlin's), but
+  never Reddit's DASH manifest, which AVPlayer doesn't play: the HLS playlist, then the
+  plain mp4; RedGifs' HD file, then its SD one, then asked for again. The rotate button
+  holds the viewer's own orientation (`MediaViewerController.held`), which ends with it.
+- Browse media is a modal over the whole app, so a community, profile or thread opened
+  from it closes it first, and Back from that page doesn't reopen it as on Android. Not
+  ported yet: Browse media over search results and a profile's posts (Kotlin's
+  `SearchBrowse` / `PagedBrowse`); `MediaBrowserModel` only takes a `FeedController`.
 - Dropped as Material or Android only: FeedChip morphs, bounce shapes, dynamic
   colour, app font picker, volume keys, notification listener, Reddit app
   notification capture. Sort becomes a toolbar `Menu` or a native scrolling chip row with

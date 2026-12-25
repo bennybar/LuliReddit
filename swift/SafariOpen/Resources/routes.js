@@ -10,7 +10,7 @@ var ilay = {
     return segs.includes("comments") ||
       (segs[0] === "gallery" && segs.length >= 2) ||
       ((segs[0] === "r" || segs[0] === "u" || segs[0] === "user") && segs.length >= 2 &&
-        !["wiki", "about", "submit", "search"].includes(segs[2]));
+        !["wiki", "w", "about", "submit", "search"].includes(segs[2]));
   },
 
   open(url) {

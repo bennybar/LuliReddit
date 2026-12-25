@@ -470,6 +470,45 @@ private struct PostActionsSheet: View {
                             if seen { app.history.removeViewed(post.id) } else { app.history.markViewed(post) }
                         }
                     }
+                    // The post's image, gallery or video, without opening it (r/IlayFR).
+                    if post.type == .image || post.type == .gif || (post.type == .gallery && !post.gallery.isEmpty) || (post.type == .video && !isExternalVideo(post)) {
+                        let what = switch post.type {
+                        case .video: "video"
+                        case .gif: "GIF"
+                        case .gallery: post.gallery.count > 1 ? "all \(post.gallery.count) images" : "image"
+                        default: "image"
+                        }
+                        item("arrow.down.to.line", "Download \(what)") {
+                            switch post.type {
+                            case .image:
+                                await saveMediaToGallery(URL(string: post.url).map(isImageUrl) == true ? post.url : post.previewUrl ?? post.url, isVideo: false, title: post.title)
+                            case .gif:
+                                if let mp4 = post.gifMp4Url {
+                                    await saveMediaToGallery(mp4, isVideo: true, title: post.title)
+                                } else {
+                                    await saveMediaToGallery(post.url, isVideo: false, title: post.title)
+                                }
+                            // One dialog and one message for them all, and Cancel stops the rest (#416).
+                            case .gallery: await saveAllMedia(post.gallery.map(\.url), title: post.title)
+                            case .video:
+                                var download = post.fallbackVideoUrl ?? postVideoUrl(post)
+                                // RedGifs' own file whatever else Reddit sends with the post, as the viewer opens it (#469).
+                                if Redgifs.id(post.url) != nil, let own = await Redgifs.shared.resolve(post.url) { download = own }
+                                // As the viewer's Download: an HLS playlist only when it's Reddit's own (#261).
+                                if download.contains(".m3u8"), URL(string: download)?.host != "v.redd.it" {
+                                    snack("This video can't be downloaded")
+                                    return
+                                }
+                                await saveMediaToGallery(download, isVideo: true, title: post.title)
+                            default: break
+                            }
+                        }
+                    }
+                    // A saved post's reminder, also after the "Saved · Remind me" snackbar has gone.
+                    if app.postOverrides.effective(post).saved {
+                        let due = PostReminders.shared.pending[post.id]
+                        item("clock", due == nil ? "Remind me" : "Reminder", due.map { whenLabel($0) }) { PostReminders.manage(post) }
+                    }
                     item(
                         savedOffline ? "arrow.down.circle.fill" : "arrow.down.circle",
                         savedOffline ? "Remove offline copy" : "Save for offline",
@@ -496,7 +535,10 @@ private struct PostActionsSheet: View {
                     }
                     item("flag", "Report") { await showReportDialog(post.fullname, subreddit: post.subreddit) }
                     if post.author != "[deleted]" { item("paintpalette", "Colour \(userName(post.author, prefix: app.settings.value.subredditPrefix))") { await pickUserColor(post.author) } } // #407
-                    item("hand.raised", "Block \(userName(post.author, prefix: app.settings.value.subredditPrefix))", role: .destructive) { await confirmBlockUser(post.author) }
+                    // Not yourself, and not nobody.
+                    if post.author != "[deleted]", post.author.caseInsensitiveCompare(app.session.username) != .orderedSame {
+                        item("hand.raised", "Block \(userName(post.author, prefix: app.settings.value.subredditPrefix))", role: .destructive) { await confirmBlockUser(post.author) }
+                    }
                 }
                 if post.canModPost {
                     Section("Moderate") {
@@ -732,26 +774,33 @@ private struct CrosspostTarget {
 }
 
 @MainActor private func showCrosspostDialog(_ post: Post) async {
-    let target: CrosspostTarget? = await Overlays.show(detents: [.medium]) { done in CrosspostSheet(post: post, done: done) }
-    guard let target else { return }
-    do {
-        let id = try await app.repository.submitCrosspost(target.subreddit, title: target.title, crosspostFullname: post.fullname)
-        app.navigator.push(.post(subreddit: target.subreddit, postId: id))
-    } catch {
-        snack("Crosspost failed: \(errorText(error))")
+    // What was typed: the sheet comes back with it when the crosspost fails.
+    var typed = CrosspostTarget(subreddit: "", title: post.title)
+    while true {
+        let start = typed
+        let target: CrosspostTarget? = await Overlays.show(detents: [.medium]) { done in CrosspostSheet(start: start, done: done) }
+        guard let target else { return }
+        typed = target
+        do {
+            let id = try await app.repository.submitCrosspost(target.subreddit, title: target.title, crosspostFullname: post.fullname)
+            app.navigator.push(.post(subreddit: target.subreddit, postId: id))
+            return
+        } catch {
+            snack("Crosspost failed: \(errorText(error))")
+        }
     }
 }
 
 private struct CrosspostSheet: View {
-    let post: Post
     let done: (CrosspostTarget?) -> Void
-    @State private var subreddit = ""
+    @State private var subreddit: String
     @State private var title: String
 
-    init(post: Post, done: @escaping (CrosspostTarget?) -> Void) {
-        self.post = post
+    /// `start`: the post's title, or what was typed before a failed try.
+    init(start: CrosspostTarget, done: @escaping (CrosspostTarget?) -> Void) {
         self.done = done
-        _title = State(initialValue: post.title)
+        _subreddit = State(initialValue: start.subreddit)
+        _title = State(initialValue: start.title)
     }
 
     private var cleanSub: String { subreddit.trimmed.removePrefix("r/") }
@@ -788,7 +837,7 @@ private struct CrosspostSheet: View {
     if username.isEmpty || username == "[deleted]" { return }
     let ok = await Overlays.alert(
         "Block u/\(username)?",
-        message: "You won't see their posts, comments, or messages anymore. You can unblock them later in Reddit settings.",
+        message: "You won't see their posts, comments, or messages anymore. You can unblock them later on their profile.",
         buttons: [(title: "Block", role: ButtonRole?.some(.destructive), value: true), (title: "Cancel", role: ButtonRole?.some(.cancel), value: false)]
     )
     guard ok == true else { return }

@@ -49,6 +49,7 @@ private struct AddToCustomFeedSheet: View {
                     Loading().frame(maxWidth: .infinity)
                 case let .error(error):
                     Text("Couldn't load your custom feeds: \(friendlyError(error))")
+                    Button("Retry") { app.feed.loadMultireddits(force: true) }
                 case let .data(multis):
                     ForEach(multis, id: \.path) { multi in
                         let inIt = contains(multi)

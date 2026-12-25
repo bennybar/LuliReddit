@@ -61,7 +61,17 @@ struct RedditWebScreen: View {
                 if page.canGoBack {
                     Button("Previous page", systemImage: "chevron.backward") { page.web?.goBack() }
                 }
-                Button("Reload", systemImage: "arrow.clockwise") { page.web?.reload() }
+                Button("Reload", systemImage: "arrow.clockwise") {
+                    // After the web process died: the page shows again, loaded anew.
+                    if page.crashed {
+                        page.crashed = false
+                        if page.web?.url == nil, let start = URL(string: url) {
+                            page.web?.load(URLRequest(url: start))
+                            return
+                        }
+                    }
+                    page.web?.reload()
+                }
                 Button("Open in browser", systemImage: "arrow.up.right.square") {
                     nav.openInBrowser(page.web?.url?.absoluteString ?? url)
                 }

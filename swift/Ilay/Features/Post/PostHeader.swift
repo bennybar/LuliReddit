@@ -17,6 +17,8 @@ struct PostHeaderThread: Equatable {
     /// Bumped when [ownItems] changes (its flairs arrive).
     var ownVersion = 0
     @EquatableIgnored var ownItems: AnyView = AnyView(EmptyView())
+    /// The post page's reply-to-the-post with selected text quoted (#337).
+    @EquatableIgnored var onQuote: ((String) -> Void)? = nil
 }
 
 @propertyWrapper struct EquatableIgnored<Value>: Equatable {
@@ -130,7 +132,8 @@ struct PostHeaderView: View {
             PollOptionsView(post: post)
             // Gallery/image/link posts can carry a body too: show it whenever
             // there's selftext, not only for pure self-posts.
-            PostBodyView(post: post).padding(.top, post.type == .selfPost ? 10 : 0)
+            // Quote: none when signed out.
+            PostBodyView(post: post, onQuote: app.session.username.isEmpty ? nil : thread.onQuote).padding(.top, post.type == .selfPost ? 10 : 0)
             actionRow(score: score, likes: likes, saved: saved, numComments: numComments)
                 .padding(.top, 12)
             Text("\(compactNumber(numComments)) comments")
@@ -284,6 +287,7 @@ struct PostHeaderView: View {
                 Task {
                     do {
                         try await app.repository.setSubscribed(post.subreddit, subscribe: next)
+                        SubscriptionsViewModel.shared.changed()
                         // One tap leaves, so leaving can be undone (#383).
                         if !next {
                             nav.showSnackbar("Left \(label)", actionLabel: "Undo") {
@@ -291,6 +295,7 @@ struct PostHeaderView: View {
                                 Task {
                                     do {
                                         try await app.repository.setSubscribed(post.subreddit, subscribe: true)
+                                        SubscriptionsViewModel.shared.changed()
                                     } catch {
                                         model.joinedOverride = false
                                         nav.showActionError("join", error)
@@ -655,6 +660,7 @@ struct PollOptionsView: View {
 /// as comments do: they used to show as bare links.
 private struct PostBodyView: View {
     let post: Post
+    let onQuote: ((String) -> Void)?
     /// A spoiler's text stays covered until tapped (#204), as on reddit.com.
     @State private var shown = false
 
@@ -665,7 +671,7 @@ private struct PostBodyView: View {
             VStack(alignment: .leading, spacing: 8) {
                 ForEach(Array(bodySegments(post.selftext, post.bodyMedia, CommentBody.maxPostMedia).enumerated()), id: \.offset) { _, segment in
                     switch segment {
-                    case .text(let markdown): RedditMarkdown(text: markdown, media: post.bodyMedia, selectable: true)
+                    case .text(let markdown): RedditMarkdown(text: markdown, media: post.bodyMedia, selectable: true, onQuote: onQuote)
                     case .media(let uri): CommentMediaView(uri: uri)
                     }
                 }

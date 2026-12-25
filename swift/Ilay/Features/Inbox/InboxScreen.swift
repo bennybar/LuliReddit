@@ -108,6 +108,12 @@ struct InboxScreen: View {
                     if page.place != redditTab {
                         Button("Mark all read", systemImage: "envelope.open") {
                             Task {
+                                // Asked first: it's every tab's items, messages too, and one tap by the title.
+                                let ok = await Overlays.alert(
+                                    "Mark everything in your inbox as read?",
+                                    buttons: [(title: "Mark all read", role: nil, value: true), (title: "Cancel", role: .cancel, value: false)]
+                                )
+                                guard ok == true else { return }
                                 do {
                                     try await app.inbox.markAllRead(page.place)
                                 } catch {

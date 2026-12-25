@@ -151,7 +151,7 @@ struct HomeScreen: View {
         // Each time the home shell is created (app start, after signing in again):
         // What's new, then the one-time notifications suggestion. @State, so
         // coming back to it doesn't re-run it. (The GitHub update check is
-        // Android-only: its releases are APKs. Settings → Check for updates remains.)
+        // Android-only: its releases are APKs.)
         .task {
             if startupChecksDone { return }
             startupChecksDone = true
@@ -239,8 +239,9 @@ private struct EdgePan: UIGestureRecognizerRepresentable {
     }
 }
 
-/// The side bar (Settings › Navigation): the four tabs, then your stuff and
-/// Settings. `onPick` closes it, then runs the choice.
+/// The side bar (Settings › Navigation): the four tabs, then your stuff, Settings and
+/// subreddits, as Settings › Side bar entries orders them (#109). `onPick` closes it,
+/// then runs the choice.
 private struct SideBar: View {
     let selected: Int
     let unread: Int
@@ -298,29 +299,37 @@ private struct SideBar: View {
                     }
                 }
             }
-            Section {
-                // The Digest, while it's on: first, as it's a daily read.
-                if !anonymous && app.settings.value.digestEnabled && app.settings.value.digestPlace != 1 {
-                    moreRow("newspaper", "Digest", .digest)
+            // The Digest, while it's on: first, as it's a daily read.
+            let digest = !anonymous && app.settings.value.digestEnabled && app.settings.value.digestPlace != 1
+            ForEach(Array(entryGroups(anonymous: anonymous, recent: !recent.isEmpty, favorites: !favorites.isEmpty).enumerated()), id: \.offset) { i, group in
+                switch group.first {
+                case .recentlyVisited?:
+                    SideBarSubs(
+                        title: "Recently visited", subs: recent, onPick: onPick,
+                        empty: app.settings.value.trackHistory ? "Subreddits you open will show here" : nil,
+                        visits: app.recentSubreddits.state.map(\.visits),
+                        onRemove: { app.recentSubreddits.remove($0.name) }
+                    )
+                case .favorites?:
+                    SideBarSubs(title: "Favorites", subs: favorites, onPick: onPick)
+                default:
+                    if !group.isEmpty || digest {
+                        Section {
+                            if i == 0 && digest { moreRow("newspaper", "Digest", .digest) }
+                            ForEach(group, id: \.self) { item in
+                                switch item {
+                                case .saved: moreRow("bookmark", item.label, .saved)
+                                case .customFeeds: moreRow("rectangle.stack", item.label, .customFeeds)
+                                case .history: moreRow("clock.arrow.circlepath", item.label, .history)
+                                case .offline: moreRow("arrow.down.circle", item.label, .offline)
+                                case .drafts: moreRow("square.and.pencil", item.label, .drafts)
+                                default: moreRow("gearshape", item.label, .settings)
+                                }
+                            }
+                        }
+                    }
                 }
-                if !anonymous {
-                    moreRow("bookmark", "Saved", .saved)
-                    moreRow("rectangle.stack", "Custom feeds", .customFeeds)
-                }
-                moreRow("clock.arrow.circlepath", "History", .history)
-                moreRow("arrow.down.circle", "Read later", .offline)
-                moreRow("square.and.pencil", "Drafts", .drafts)
-                moreRow("gearshape", "Settings", .settings)
             }
-            if app.settings.value.showRecentlyVisited {
-                SideBarSubs(
-                    title: "Recently visited", subs: recent, onPick: onPick,
-                    empty: app.settings.value.trackHistory ? "Subreddits you open will show here" : nil,
-                    visits: app.recentSubreddits.state.map(\.visits),
-                    onRemove: { app.recentSubreddits.remove($0.name) }
-                )
-            }
-            SideBarSubs(title: "Favorites", subs: favorites, onPick: onPick)
         }
         .listStyle(.insetGrouped)
         .background(Color(.systemGroupedBackground))
@@ -362,6 +371,31 @@ private struct SideBar: View {
             Subreddit(name: saved[i], namePrefixed: "r/\(saved[i])", title: "", description: "", subscribers: 0,
                       iconUrl: saved[i + 1].isEmpty ? nil : saved[i + 1], userHasFavorited: true)
         }
+    }
+
+    /// The entries shown, as Settings › Side bar entries orders them (#109), in the list's
+    /// groups: rows next to each other share one, a subreddit list is its own (so a row
+    /// moved below a list is set apart from it). The first is the rows before any list,
+    /// where the Digest goes; it can be empty.
+    private func entryGroups(anonymous: Bool, recent: Bool, favorites: Bool) -> [[SideBarItem]] {
+        let s = app.settings.value
+        var groups: [[SideBarItem]] = [[]]
+        for entry in s.sideBarItems where entry.shown {
+            switch entry.item {
+            case .saved, .customFeeds: if anonymous { continue }
+            // Its switch in Data & storage hides it on Explore too.
+            case .recentlyVisited: if !s.showRecentlyVisited || !(recent || s.trackHistory) { continue }
+            case .favorites: if !favorites { continue }
+            default: break
+            }
+            let list = entry.item == .recentlyVisited || entry.item == .favorites
+            if list || groups.last?.first == .recentlyVisited || groups.last?.first == .favorites {
+                groups.append([entry.item])
+            } else {
+                groups[groups.count - 1].append(entry.item)
+            }
+        }
+        return groups
     }
 
     private func moreRow(_ systemImage: String, _ label: String, _ route: Route) -> some View {

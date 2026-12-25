@@ -102,9 +102,22 @@ private struct RestorePage: View {
             }
         }
         .fileImporter(isPresented: $importing, allowedContentTypes: [.json, .data, .text]) { result in
-            Task {
-                await restoreData(result)
-                if (try? result.get()) != nil { onRestored() }
+            Task { @MainActor in
+                // Settings' restoreData, except that only a restore that worked finishes the
+                // setup: after a failed one this page stays, to pick another file.
+                do {
+                    let file = try result.get()
+                    let scoped = file.startAccessingSecurityScopedResource()
+                    defer { if scoped { file.stopAccessingSecurityScopedResource() } }
+                    let n = try Backup.import(app.prefs, String(decoding: try Data(contentsOf: file), as: UTF8.self))
+                    reloadLocalData()
+                    await infoDialog("Restore complete", "Imported \(n) settings. Restart Ilay to apply everything.", close: "OK")
+                    onRestored()
+                } catch {
+                    if (error as? CocoaError)?.code != .userCancelled {
+                        app.navigator.showSnackbar("Restore failed: \(error.localizedDescription)")
+                    }
+                }
             }
         }
     }
@@ -145,7 +158,7 @@ private struct LookSection: View {
             .padding(.vertical, 6)
             ColorPicker("Any Colour", selection: Binding(
                 get: { Color(argb: s.seedColor) },
-                set: { app.settings.setSeedColor(argbOf($0)) }
+                set: { app.settings.setCustomSeedColor($0.argb) }
             ), supportsOpacity: false)
         }
         Section {
@@ -161,15 +174,6 @@ private struct LookSection: View {
         } header: {
             Text("Preview")
         }
-    }
-
-    /// An opaque ARGB int, as `seedColor` keeps it.
-    private func argbOf(_ color: Color) -> Int {
-        let c = UIColor(color).resolvedColor(with: UITraitCollection(userInterfaceStyle: .light))
-        var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
-        c.getRed(&r, green: &g, blue: &b, alpha: &a)
-        func byte(_ v: CGFloat) -> Int { Int((min(max(v, 0), 1) * 255).rounded()) }
-        return 0xFF00_0000 | byte(r) << 16 | byte(g) << 8 | byte(b)
     }
 }
 

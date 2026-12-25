@@ -151,10 +151,17 @@ final class CommentsViewModel {
     // The tree changed locally (vote, reply, edit, load more…) since the first
     // page: the full page then must not replace it.
     @ObservationIgnored private var touched = false
+    // Counts loads (a new sort, a refresh): "more replies" asked for before one belong to the thread it replaced.
+    @ObservationIgnored private var loadGeneration = 0
+    // The comments a refresh found on screen: they keep how you left them, collapsed or open.
+    @ObservationIgnored private var keptIds: Set<String> = []
     // The thread's language and every text translated so far, per target
     // language, kept while the original is shown.
     @ObservationIgnored private var language: String?
     @ObservationIgnored private var translations: [String: [String: String]] = [:]
+    // The language asked for last (nil: the original): a translation that ends after
+    // "Show original", or after another language was picked, is kept but not shown.
+    @ObservationIgnored private var wanted: String?
     @ObservationIgnored private var started = false
 
     /// Cheap and without side effects: SwiftUI can call it many times for one screen. [start] loads.
@@ -214,12 +221,17 @@ final class CommentsViewModel {
         let firstPage = t.comments
         Task { await app.authorAvatars.loadFor(postId: avatarPost, sort: avatarSort, comments: firstPage) }
         let comments = app.commentVotes.apply(arranged(t.comments))
-        let collapsed = startCollapsed(t.comments)
+        // A refresh (the thread is still on screen) keeps what you collapsed or opened by
+        // hand: only comments new to it start collapsed by the rules.
+        let old = ui.thread
+        keptIds = old.map { Set(CommentTree.flatten($0.comments, []).map(\.id)) } ?? []
+        let collapsed = (old?.collapsed ?? []).union(CommentsViewModel.startCollapsed(t.comments, rules: collapseRules, skip: keptIds))
         let (post, raw) = (t.post, t.comments)
         // Fetch the full page only when the first one was cut short (it ends in
-        // "load more" rows); a small thread is already complete.
+        // "load more" rows); a small thread is already complete. Not after GraphQL
+        // (its "more" rows hold a cursor): it takes no limit, so the same page would come again.
         return await Task.detached {
-            (PostThread(post: post, comments: comments, collapsed: collapsed), paged && CommentTree.flatten(raw, []).contains { $0.isMore })
+            (PostThread(post: post, comments: comments, collapsed: collapsed), paged && CommentTree.flatten(raw, []).contains { $0.isMore && $0.moreChildren.first?.hasPrefix(GQL_MORE) != true })
         }.value
     }
 
@@ -233,9 +245,9 @@ final class CommentsViewModel {
               !Task.isCancelled, let cur = ui.thread, !touched else { return }
         // New comments start collapsed by the same rules as on first load.
         let rules = collapseRules
-        let (shownComments, fullComments) = (cur.comments, full.comments)
+        let (shownComments, fullComments, kept) = (cur.comments, full.comments, keptIds)
         let autoMod = await Task.detached {
-            let known = Set(CommentTree.flatten(shownComments, []).map(\.id))
+            let known = Set(CommentTree.flatten(shownComments, []).map(\.id)).union(kept)
             return CommentsViewModel.startCollapsed(fullComments, rules: rules, skip: known)
         }.value
         guard !touched, !Task.isCancelled, let latest = ui.thread else { return }
@@ -252,6 +264,7 @@ final class CommentsViewModel {
 
     private func load(showLoading: Bool) {
         loadTask?.cancel()
+        loadGeneration += 1
         if showLoading {
             ui.loading = true
             ui.error = nil
@@ -335,14 +348,17 @@ final class CommentsViewModel {
         if let to {
             translate(to)
         } else {
+            wanted = nil
             ui.translation = nil
             ui.translatedTo = nil
+            ui.translating = false
         }
     }
 
     /// Shows the thread translated into [to], translating what isn't yet (the post, comments loaded since).
     private func translate(_ to: String) {
         guard let from = language, let t = ui.thread else { return }
+        wanted = to
         let done = translations[to] ?? [:]
         var keys: [String] = []
         var texts: [String] = []
@@ -356,6 +372,8 @@ final class CommentsViewModel {
             want(c.fullname, c.body)
         }
         if keys.isEmpty {
+            // Not translating: another language's request may still be running, and it won't say so.
+            ui.translating = false
             ui.translation = done
             ui.translatedTo = to
             return
@@ -366,19 +384,31 @@ final class CommentsViewModel {
             do {
                 out = try await Translate.translate(texts, from: from, to: to)
             } catch {
-                self?.ui.translating = false
+                guard let self, self.wanted == to else { return }
+                ui.translating = false
                 app.navigator.showSnackbar("Couldn't translate: \(error.localizedDescription)")
                 return
             }
             guard let self else { return }
-            guard let out else {
+            var all = translations[to] ?? [:]
+            if let out {
+                // A text edited while this ran isn't this one's to translate: the edit asked again.
+                let now = ui.thread
+                let bodies = Dictionary((now.map { CommentTree.flatten($0.comments, []) } ?? []).map { ($0.fullname, $0.body) }, uniquingKeysWith: { a, _ in a })
+                for (i, v) in zip(keys.indices, out) {
+                    let k = keys[i]
+                    let text = k == "title" ? now?.post.title : k == "body" ? now?.post.selftext : bodies[k]
+                    if text == texts[i] { all[k] = v }
+                }
+                translations[to] = all
+            }
+            // "Show original" (or another language) while this ran: kept for next time, not shown.
+            guard wanted == to else { return }
+            guard out != nil else {
                 ui.translating = false
                 app.navigator.showSnackbar("Couldn't translate this post")
                 return
             }
-            var all = translations[to] ?? [:]
-            for (k, v) in zip(keys, out) { all[k] = v }
-            translations[to] = all
             ui.translating = false
             ui.translation = all
             ui.translatedTo = to
@@ -479,6 +509,31 @@ final class CommentsViewModel {
         return collapsed.union([commentId])
     }
 
+    /// Opens every collapsed or folded comment above `fullname`, so its row is in the list (a search match in a collapsed chain).
+    func expandTo(_ fullname: String) {
+        edit { t in
+            let byName = Dictionary(CommentTree.flatten(t.comments, []).map { ($0.fullname, $0) }, uniquingKeysWith: { a, _ in a })
+            var next = t.collapsed
+            var parent = byName[fullname].flatMap { byName[$0.parentId] }
+            while let p = parent {
+                next.subtract([p.id, CommentTree.folded(p.id)])
+                parent = byName[p.parentId]
+            }
+            if next.count == t.collapsed.count { return t }
+            return t.with {
+                $0.collapsed = next
+                $0.flat = CommentTree.flatten(t.comments, next)
+            }
+        }
+    }
+
+    /// The untranslated text of a comment, or of the post (`fullname` its own): what its editor opens with.
+    func originalText(_ fullname: String) -> String? {
+        guard let t = ui.thread else { return nil }
+        if fullname == t.post.fullname { return t.post.selftext }
+        return CommentTree.flatten(t.comments, []).first { $0.fullname == fullname }?.body
+    }
+
     /// "Show N replies" under a folded comment.
     func unfold(_ commentId: String) {
         edit { t in
@@ -501,10 +556,6 @@ final class CommentsViewModel {
     private var collapseRules: CollapseRules {
         let s = app.settings.value
         return CollapseRules(collapseAutoMod: app.contentFilters.value.collapseAutoMod, below: s.collapseBelowScore, topLevel: s.collapseTopLevel, me: app.session.username)
-    }
-
-    private func startCollapsed(_ comments: [Comment]) -> Set<String> {
-        CommentsViewModel.startCollapsed(comments, rules: collapseRules)
     }
 
     /// The comments a thread opens with collapsed: AutoModerator's (content
@@ -540,6 +591,7 @@ final class CommentsViewModel {
     }
 
     func applyEdit(_ fullname: String, _ newBody: String) {
+        let key = fullname == ui.thread?.post.fullname ? "body" : fullname
         edit { t in
             if fullname == t.post.fullname {
                 touched = true
@@ -547,6 +599,11 @@ final class CommentsViewModel {
             }
             return withTree(t, CommentTree.update(t.comments, fullname) { $0.with { $0.body = newBody } })
         }
+        // Its translations are of the old text: dropped, and the new text translated when the thread is shown translated.
+        for to in translations.keys { translations[to]?[key] = nil }
+        if ui.translation?[key] != nil { ui.translation?[key] = nil }
+        if ui.commentTranslations[fullname] != nil { ui.commentTranslations[fullname] = nil }
+        if let to = ui.translatedTo { translate(to) }
     }
 
     /// The post's new flair (`flair` nil: none), in the header without a refresh.
@@ -570,10 +627,17 @@ final class CommentsViewModel {
         touched = true // the full page would drop this "more" row mid-load
         edit { $0.with { $0.loadingMore.insert(moreNode.fullname) } }
         let sort = currentSort // expanded replies follow the thread's sort
+        let generation = loadGeneration
         Task { [weak self] in
             do {
                 let flat = try await app.repository.getMoreComments(linkFullname: s.post.fullname, moreNode: moreNode, sort: sort)
                 guard let self else { return }
+                // The thread was loaded again meanwhile (a new sort, a refresh): these belong to the
+                // old one, and splicing them in would also keep the new one's full page out.
+                guard generation == loadGeneration else {
+                    edit { $0.with { $0.loadingMore.remove(moreNode.fullname) } }
+                    return
+                }
                 let current = ui.thread?.comments ?? s.comments
                 let voted = app.commentVotes.apply(flat)
                 let tree = await Task.detached { CommentTree.replaceMore(current, moreNode, voted) }.value

@@ -94,6 +94,17 @@ func routeForRedditUrl(_ uri: URL) -> Route? {
     // is a post, not the subreddit; /u/<name>/s/<code> a custom feed, not the user.
     if segs.count >= 4, segs[0] == "r" || segs[0] == "u" || segs[0] == "user", segs[2] == "s" { return nil }
 
+    // Search: /search?q=… or /r/<sub>/search?q=…
+    if segs.last == "search", segs.count == 1 || segs.count == 3 && segs[0] == "r" {
+        // "+" is a space in a query; URLComponents leaves it as it is.
+        let q = URLComponents(url: uri, resolvingAgainstBaseURL: false)?.percentEncodedQueryItems?
+            .first { $0.name == "q" }?.value?.replacingOccurrences(of: "+", with: " ").removingPercentEncoding
+        if let q, !q.isBlank { return .search(subreddit: segs.count == 3 ? segs[1] : nil, query: q) }
+        if segs.count == 1 { return nil }
+    }
+    // A community's pages Ilay has no screen for: the caller opens them on the web.
+    if segs.count >= 3, segs[0] == "r", ["wiki", "w", "about", "submit"].contains(segs[2]) { return nil }
+
     // Multireddit: /user/<name>/m/<multi>
     if segs.count >= 4, segs[0] == "user" || segs[0] == "u", segs[2] == "m" {
         return .multireddit(username: segs[1], name: segs[3])

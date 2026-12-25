@@ -108,9 +108,18 @@ actor SecureStore {
     /// Like [read] but never throws (a failure reads as nil).
     func readOrNull(_ key: String) async -> String? { try? await read(key) }
 
-    private func write(_ key: String, _ value: String?) async {
-        try? await retrying {
-            if let value { try backend.write(key, value) } else { try backend.delete(key) }
+    /// False when the keychain refused it (locked before the first unlock, say). Checked
+    /// only where a lost write loses what the user just did: a sign-in, a typed key.
+    @discardableResult
+    private func write(_ key: String, _ value: String?) async -> Bool {
+        do {
+            try await retrying {
+                if let value { try backend.write(key, value) } else { try backend.delete(key) }
+            }
+            return true
+        } catch {
+            print("SecureStore: couldn't write \(key): \(error)")
+            return false
         }
     }
 
@@ -127,17 +136,17 @@ actor SecureStore {
 
     /// OpenAI (or compatible) API key for AI thread summaries. Account-independent.
     func openaiKey() async -> String? { await readOrNull(Self.kOpenaiKey) }
-    func saveOpenaiKey(_ value: String?) async { await write(Self.kOpenaiKey, value?.nilIfEmpty) }
+    @discardableResult func saveOpenaiKey(_ value: String?) async -> Bool { await write(Self.kOpenaiKey, value?.nilIfEmpty) }
 
-    func saveGiphyKey(_ value: String?) async { await write(Self.kGiphyKey, value?.nilIfEmpty) }
+    @discardableResult func saveGiphyKey(_ value: String?) async -> Bool { await write(Self.kGiphyKey, value?.nilIfEmpty) }
 
     /// Azure Translator key (Settings → Translation service). Account-independent.
     func azureTranslatorKey() async -> String? { await readOrNull(Self.kAzureTranslatorKey) }
-    func saveAzureTranslatorKey(_ value: String?) async { await write(Self.kAzureTranslatorKey, value?.nilIfEmpty) }
+    @discardableResult func saveAzureTranslatorKey(_ value: String?) async -> Bool { await write(Self.kAzureTranslatorKey, value?.nilIfEmpty) }
 
     /// DeepL key (Settings → Translation service, #184). Account-independent.
     func deeplKey() async -> String? { await readOrNull(Self.kDeeplKey) }
-    func saveDeeplKey(_ value: String?) async { await write(Self.kDeeplKey, value?.nilIfEmpty) }
+    @discardableResult func saveDeeplKey(_ value: String?) async -> Bool { await write(Self.kDeeplKey, value?.nilIfEmpty) }
 
     /// Instant notifications (`InstantPush`): the Worker's address and key, as JSON.
     func instantPush() async -> String? { await readOrNull(Self.kInstantPush) }
@@ -165,12 +174,15 @@ actor SecureStore {
     func webCookie() async -> String? { await readOrNull(Self.kWebCookie) }
     func webModhash() async -> String? { await readOrNull(Self.kWebModhash) }
 
-    func saveWebSession(username: String, cookie: String, modhash: String?) async {
-        await write(Self.kAuthMode, "web")
-        await write(Self.kWebCookie, cookie)
-        await write(Self.kWebModhash, modhash)
-        await write(Self.kUsername, username)
+    /// False when any of it couldn't be written: the sign-in wouldn't outlive the app.
+    @discardableResult
+    func saveWebSession(username: String, cookie: String, modhash: String?) async -> Bool {
+        var saved = await write(Self.kAuthMode, "web")
+        saved = await write(Self.kWebCookie, cookie) && saved
+        saved = await write(Self.kWebModhash, modhash) && saved
+        saved = await write(Self.kUsername, username) && saved
         await delete(Self.kAccessToken, Self.kRefreshToken, Self.kTokenExpiry)
+        return saved
     }
 
     /// Browsing without an account: an app-only token, no user/refresh/cookie.
@@ -239,23 +251,24 @@ actor SecureStore {
 
     func clearAccounts() async { await delete(Self.kAccounts) }
 
-    /// Loads [username]'s stored credentials into the active slot. False if unknown.
+    /// Loads [username]'s stored credentials into the active slot. False if unknown,
+    /// or if they couldn't all be written.
     func activateAccount(_ username: String) async -> Bool {
         guard let acct = await accountsMap()[username] else { return false }
         let mode = acct["mode"].str() ?? "oauth"
-        await write(Self.kUsername, username)
+        var saved = await write(Self.kUsername, username)
         await delete(Self.kAccessToken, Self.kTokenExpiry)
         if mode == "web" {
-            await write(Self.kAuthMode, "web")
-            await write(Self.kWebCookie, acct["cookie"].str())
-            await write(Self.kWebModhash, acct["modhash"].str())
+            saved = await write(Self.kAuthMode, "web") && saved
+            saved = await write(Self.kWebCookie, acct["cookie"].str()) && saved
+            saved = await write(Self.kWebModhash, acct["modhash"].str()) && saved
             await delete(Self.kRefreshToken)
         } else {
-            await write(Self.kAuthMode, "oauth")
-            await write(Self.kRefreshToken, acct["rt"].str())
+            saved = await write(Self.kAuthMode, "oauth") && saved
+            saved = await write(Self.kRefreshToken, acct["rt"].str()) && saved
             await delete(Self.kWebCookie, Self.kWebModhash)
         }
-        return true
+        return saved
     }
 
     /// Clears the active session but keeps API credentials so re-login is quick.

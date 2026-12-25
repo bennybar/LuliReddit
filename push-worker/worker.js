@@ -12,7 +12,8 @@
 // bell's list: upvotes, trending, awards, community and mod notices), every 5
 // minutes, for the kinds the app turned on (`reddit`).
 //
-// HTTP: POST /register {deviceToken, userAgent, and refreshToken + clientId (API
+// HTTP: POST /register {deviceToken, userAgent, account (the username, for a
+// notification's Mark as read and Reply buttons), and refreshToken + clientId (API
 // sign-in) or cookie (website sign-in), reddit: [kinds]}, POST /unregister, POST /check (one run
 // now), POST /test (a sample notification), GET /status: each with `Authorization: Bearer <PAIR_KEY>`.
 
@@ -26,7 +27,7 @@ export default {
       const old = await device(env);
       await env.KV.put('device', JSON.stringify({
         deviceToken: r.deviceToken, refreshToken: r.refreshToken, clientId: r.clientId, cookie: r.cookie,
-        reddit: Array.isArray(r.reddit) ? r.reddit : [],
+        reddit: Array.isArray(r.reddit) ? r.reddit : [], account: r.account,
         userAgent: r.userAgent || 'web:ilay-push:1', sandbox: old?.deviceToken === r.deviceToken ? old.sandbox : undefined,
       }));
       // Another sign-in: its own token, and its unread list primes again (no burst of old items).
@@ -44,7 +45,8 @@ export default {
       const dev = await device(env);
       if (!dev) return Response.json({ result: 'not registered' });
       const sample = { name: `t4_test${Date.now()}`, author: 'Ilay', was_comment: false, subject: 'Instant notifications work', body: 'This came from your Cloudflare Worker.' };
-      return Response.json({ result: await push(env, dev, sample, Date.now()) });
+      // No buttons on it: there is nothing on Reddit to mark read or reply to.
+      return Response.json({ result: await send(env, dev, `inbox_${sample.name}`, notification(sample), Date.now()) });
     }
     if (request.method === 'POST' && path === '/check') {
       return Response.json({ result: await check(env, Date.now(), true) });
@@ -166,8 +168,10 @@ async function accessToken(env, dev, now) {
   return data.access_token;
 }
 
-// The app's notification for one inbox item (InboxModule.parseUnread).
-export function notification(d) {
+// The app's notification for one inbox item (InboxModule.parseUnread). With the
+// `account` it's for, it has the app's Mark as read and Reply buttons (its "inbox"
+// category), which act on `d.name` as that account.
+export function notification(d, account) {
   const author = d.author || 'Reddit';
   const subject = d.subject || '';
   const wasComment = d.was_comment === true;
@@ -187,13 +191,17 @@ export function notification(d) {
   } else if (!wasComment && d.name.startsWith('t4_')) {
     info = { 'ilay.inbox.target': 'message', 'ilay.inbox.message': d.first_message_name || d.name };
   }
-  return { aps: { alert, sound: 'default' }, ...info };
+  if (!account) return { aps: { alert, sound: 'default' }, ...info };
+  return {
+    aps: { alert, sound: 'default', category: 'inbox' }, ...info,
+    'ilay.inbox.action.fullname': d.name, 'ilay.inbox.action.account': account,
+  };
 }
 
 // One inbox item's push.
 function push(env, dev, d, now) {
   // The app's own notification for the same item has this id: no double.
-  return send(env, dev, `inbox_${d.name}`, notification(d), now);
+  return send(env, dev, `inbox_${d.name}`, notification(d, dev.account), now);
 }
 
 // One push; 'gone' when Apple says the app is no longer there.

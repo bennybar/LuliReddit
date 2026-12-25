@@ -580,11 +580,42 @@ final class SubStatsStore {
     func impression(_ sub: String) { add(sub, impr: 1.0, eng: 0.0) }
     func engaged(_ sub: String) { add(sub, impr: 0.0, eng: 1.0) }
 
+    /// Forgets one community's open rate (Manage For You's Reset: it cleared the interest
+    /// alone, and this penalty stayed). Works regardless of the track-history setting.
+    func reset(_ sub: String) {
+        let k = sub.lowercased()
+        guard value[k] != nil else { return }
+        var next = value
+        next.removeValue(forKey: k)
+        value = next
+        if ts == nil { ts = nowMillis() }
+        saveScheduled = true
+        flush()
+    }
+
     func clear() {
         saveScheduled = false
         value = OrderedMap()
         prefs.remove(key)
     }
+}
+
+/// Each community's open-rate lift, as `rankForYou` counts it into its affinity: your rate
+/// there against your rate everywhere (−1.5 … 1.5; none under three posts seen). For Manage
+/// For You, which showed nothing of it.
+func subLifts(_ stats: OrderedMap<SubStatsStore.Entry>) -> [String: Double] {
+    var seenAll = 0.0
+    var engAll = 0.0
+    for (_, v) in stats {
+        seenAll += v.seen
+        engAll += v.engaged
+    }
+    let globalCtr = (engAll + 1) / (seenAll + 6)
+    var out: [String: Double] = [:]
+    for (k, v) in stats where v.seen >= 3 {
+        out[k] = clamp(log((v.engaged + 1) / (v.seen + 6) / globalCtr), -1.5, 1.5)
+    }
+    return out
 }
 
 /// How many candidate titles each word appeared in (decayed), so learned

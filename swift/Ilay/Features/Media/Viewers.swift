@@ -5,6 +5,8 @@ import SwiftUI
     var drag: CGFloat = 0
     var zoomed = false
     var showControls = true
+    /// The viewer is wider than tall: what the rotate button (#496) turns it from.
+    var landscape = false
     @ObservationIgnored let close: () -> Void
 
     init(close: @escaping () -> Void) { self.close = close }
@@ -12,8 +14,8 @@ import SwiftUI
 
 /// The fade: gone at 500pt of drag.
 private let dismissFade: CGFloat = 500
-private let dismissDistance: CGFloat = 130
-private let dismissVelocity: CGFloat = 800
+let dismissDistance: CGFloat = 130
+let dismissVelocity: CGFloat = 800
 
 /// A viewer's content in UIKit, whose recognizers can decide from velocity whether a drag
 /// is a page or a dismiss. Moves `contentRoot` under the finger; `state.drag` fades the
@@ -50,6 +52,7 @@ class DismissableContentView: UIView, UIGestureRecognizerDelegate {
         // Through bounds and center, not frame: the transform may be set mid-rotation.
         contentRoot.bounds = bounds
         contentRoot.center = CGPoint(x: bounds.midX, y: bounds.midY)
+        if state.landscape != (bounds.width > bounds.height) { state.landscape = bounds.width > bounds.height }
     }
 
     /// True while a subclass's own vertical gesture (one-finger zoom) owns the drag.
@@ -281,7 +284,13 @@ final class MediaViewerController: UIHostingController<AnyView> {
 
     override var prefersStatusBarHidden: Bool { true }
     override var prefersHomeIndicatorAutoHidden: Bool { true }
-    override var supportedInterfaceOrientations: UIInterfaceOrientationMask { .allButUpsideDown }
+    override var supportedInterfaceOrientations: UIInterfaceOrientationMask { held ?? .allButUpsideDown }
+
+    /// What the rotate button (#496) holds the viewer to; nil turns with the phone again.
+    /// It ends with the viewer, so the screens beneath go back to how the phone is held.
+    var held: UIInterfaceOrientationMask? {
+        didSet { if held != oldValue { setNeedsUpdateOfSupportedInterfaceOrientations() } }
+    }
 
     override func viewDidDisappear(_ animated: Bool) {
         super.viewDidDisappear(animated)

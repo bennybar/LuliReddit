@@ -610,29 +610,54 @@ struct CommentMediaView: View {
     }
 
     var body: some View {
-        Button {
-            app.navigator.openLink(uri.absoluteString)
-        } label: {
-            if isVideoUrl(uri) {
-                video
-            } else {
-                image
-                    .overlay(alignment: .topTrailing) {
-                        if isGifUrl(uri) {
-                            Text(verbatim: "GIF")
-                                .font(.caption2.bold())
-                                .foregroundStyle(.white)
-                                .padding(.horizontal, 6)
-                                .padding(.vertical, 2)
-                                .background(.black.opacity(0.54), in: .rect(cornerRadius: 6))
-                                .padding(6)
-                        }
-                    }
+        // It plays in place as feed videos do (#441): muted, looping, one at a time, while on
+        // screen, per Settings › Autoplay media. A Reddit one once its shape is known, so
+        // the comment doesn't change height under it.
+        if isVideoUrl(uri), autoplayNow(app.settings.value), redditVideoId == nil || still != nil {
+            let height = still.map { min(260, width / min(max($0.aspect, 0.3), 3)) } ?? 200
+            let clip = redditVideoId.map { "https://v.redd.it/\($0)/HLSPlaylist.m3u8" }
+                ?? (uri.path.lowercased().hasSuffix(".gifv")
+                    ? uri.absoluteString.replacingOccurrences(of: ".gifv", with: ".mp4", options: .caseInsensitive)
+                    : uri.absoluteString)
+            ZStack {
+                if let frame = still?.frame {
+                    Image(uiImage: frame)
+                        .resizable()
+                        .scaledToFit()
+                        .frame(maxWidth: .infinity)
+                        .frame(height: height)
+                        .background(.black)
+                }
+                // Its own tap and mute button, so not inside the Button below.
+                InlineVideo(url: clip, height: height, silent: redditVideoId == nil) { app.navigator.openLink(uri.absoluteString) }
             }
+            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
+            .clipShape(.rect(cornerRadius: 12))
+        } else {
+            Button {
+                app.navigator.openLink(uri.absoluteString)
+            } label: {
+                if isVideoUrl(uri) {
+                    video
+                } else {
+                    image
+                        .overlay(alignment: .topTrailing) {
+                            if isGifUrl(uri) {
+                                Text(verbatim: "GIF")
+                                    .font(.caption2.bold())
+                                    .foregroundStyle(.white)
+                                    .padding(.horizontal, 6)
+                                    .padding(.vertical, 2)
+                                    .background(.black.opacity(0.54), in: .rect(cornerRadius: 6))
+                                    .padding(6)
+                            }
+                        }
+                }
+            }
+            .buttonStyle(.plain)
+            .clipShape(.rect(cornerRadius: 12))
+            .zoomSource()
         }
-        .buttonStyle(.plain)
-        .clipShape(.rect(cornerRadius: 12))
-        .zoomSource()
     }
 
     /// A Reddit-hosted video shows its first frame, in its own shape (#385); others, or
@@ -705,7 +730,7 @@ struct MoreRowView: View {
                 } else {
                     Image(systemName: c.moreChildren.isEmpty ? "arrow.turn.down.right" : "plus.circle")
                 }
-                Text(c.moreChildren.isEmpty ? "Continue thread" : "\(c.moreCount) more replies")
+                Text(c.moreChildren.isEmpty ? "Continue thread" : c.moreCount > 0 ? "\(c.moreCount) more replies" : "More replies")
             }
             .font(.footnote.weight(.medium))
             .foregroundStyle(.tint)

@@ -24,6 +24,7 @@ final class DigestModule: UserScoped {
     private(set) var chosen: [String]?
 
     @ObservationIgnored private var job: Task<Outcome, Never>?
+    @ObservationIgnored private var rebuilding = false // `job` is a rebuild
     @ObservationIgnored private var user = ""
 
     /// How a build or refresh went.
@@ -50,6 +51,8 @@ final class DigestModule: UserScoped {
         onPosts = false
         chosen = c.prefs.getStringList(subsKey())
         store.onUserChanged(username)
+        // Signed out, the daily reminder stops (it kept saying "Your digest is ready").
+        DigestNotifications.reschedule()
     }
 
     private func subsKey() -> String { userScopedKey(c.prefs, user, "digestSubs") }
@@ -74,22 +77,33 @@ final class DigestModule: UserScoped {
         return Array(list.prefix(Self.maxCommunities))
     }
 
-    func today() -> String {
-        let c = Calendar.current.dateComponents([.year, .month, .day], from: Date())
+    func today() -> String { Self.dayKey(Date()) }
+
+    /// yyyy-MM-dd, the local date. Gregorian whatever the phone's calendar: a Buddhist or
+    /// Hebrew one wrote "2569-12-25", which the screen reads as that year and Android never writes.
+    nonisolated static func dayKey(_ date: Date) -> String {
+        let c = Calendar(identifier: .gregorian).dateComponents([.year, .month, .day], from: date)
         return String(format: "%04d-%02d-%02d", c.year!, c.month!, c.day!)
     }
 
     /// Builds today's digest, or refreshes it: only posts not judged yet are judged
     /// (`mergeDigest`). `manual`: the user asked (pull to refresh), so one within
     /// `upToDateMs` of the last just shows what's there. `rebuild`: forget today's and
-    /// start over. One at a time: a second call while one runs gets its result.
+    /// start over. One at a time: a second call while one runs gets its result, except a
+    /// rebuild asked for during a plain build, which runs once that one is done (it got
+    /// the plain build's result, and the screen said "Rebuilt" without a rebuild).
     @discardableResult
     func refresh(manual: Bool, rebuild: Bool = false) async -> Outcome {
-        if let job { return await job.value }
+        while let running = job {
+            let out = await running.value
+            if !rebuild || rebuilding { return out }
+            if job == running { job = nil } // done; whoever started it may not have run yet
+        }
         let t = Task { await build(manual: manual, rebuild: rebuild) }
         job = t
+        rebuilding = rebuild
         let out = await t.value
-        job = nil
+        if job == t { job = nil }
         return out
     }
 

@@ -131,36 +131,48 @@ enum Translate {
         // the service isn't asked (or paid) again. Kept per service: each translates its own way.
         let cache = TranslationCache.shared
         let phone = await canTranslateOnPhone(from: from, to: to)
-        let service = phone ? device : app.settings.value.translateService
-        let cached = texts.map { cache.get(service, to, $0) }
+        let configured = app.settings.value.translateService
+        // What the phone failed at went to the service, and is kept under its name.
+        let cached = texts.map { phone ? cache.get(device, to, $0) ?? cache.get(configured, to, $0) : cache.get(configured, to, $0) }
         let missing = texts.indices.filter { cached[$0] == nil }
         if missing.isEmpty { return cached.map { $0! } }
-        guard let (by, fresh) = try await translateNow(missing.map { texts[$0] }, from: from, to: to, phone: phone) else { return nil }
+        guard let fresh = try await translateNow(missing.map { texts[$0] }, from: from, to: to, phone: phone) else { return nil }
         var out = cached
-        for (j, i) in missing.enumerated() {
-            out[i] = fresh[j]
-            // Text left as it was may be a failure: not kept.
-            if fresh[j] != texts[i] { cache.put(by, to, texts[i], fresh[j]) }
-        }
+        for (j, i) in missing.enumerated() { out[i] = fresh[j] }
         return out.map { $0! }
     }
 
     private static let device = "device"
 
-    /// [texts] translated, with who did it: the phone, else the translation service.
+    /// [texts] translated by the phone, else the translation service; kept in the cache under who did it.
     @MainActor
-    private static func translateNow(_ texts: [String], from: String, to: String, phone: Bool) async throws -> (String, [String])? {
-        if phone, let out = await onPhone(texts, from: from, to: to) { return (device, out) }
+    private static func translateNow(_ texts: [String], from: String, to: String, phone: Bool) async throws -> [String]? {
+        if phone, let out = await onPhone(texts, from: from, to: to) {
+            keep(device, to, texts, out)
+            return out
+        }
         if await !fallbackReady() { return nil }
         let s = app.settings.value
         if s.translateService == "azure" {
-            return (s.translateService, try await azure(texts, from: from, to: to, key: await app.secureStore.azureTranslatorKey()!, region: s.azureRegion))
+            return try await azure(texts, from: from, to: to, key: await app.secureStore.azureTranslatorKey()!, region: s.azureRegion)
         }
         if s.translateService == "deepl" {
-            return (s.translateService, try await deepl(texts, to: to, key: await app.secureStore.deeplKey()!))
+            return try await deepl(texts, to: to, key: await app.secureStore.deeplKey()!)
         }
         let base = s.aiUseCustomUrl ? s.aiBaseUrl : "https://api.openai.com"
-        return (s.translateService, try await AiService.translate(baseUrl: base, apiKey: await app.secureStore.openaiKey()!, model: s.aiModel, texts: texts, language: englishName(to)))
+        let service = s.translateService
+        return try await AiService.translate(baseUrl: base, apiKey: await app.secureStore.openaiKey()!, model: s.aiModel, texts: texts, language: englishName(to)) { batch, done in
+            keep(service, to, batch, done)
+        }
+    }
+
+    /// Keeps [translated] (of [texts], made by [service]) in the cache. Each batch as it
+    /// comes, so a later one failing loses nothing: trying again sends only what's missing.
+    private static func keep(_ service: String, _ to: String, _ texts: [String], _ translated: [String]) {
+        for (text, done) in zip(texts, translated) where done != text {
+            // Text left as it was may be a failure: not kept.
+            TranslationCache.shared.put(service, to, text, done)
+        }
     }
 
     /// [texts] translated in order, or nil. A language not downloaded yet goes
@@ -223,9 +235,9 @@ enum Translate {
             let res: (status: Int, body: Data, response: HTTPURLResponse)
             do {
                 res = try await Http.session.send(req)
-            } catch is URLError {
+            } catch let e as URLError {
                 Analytics.aiError(baseUrl: c.url!.absoluteString, status: 0, feature: "translate")
-                throw AppException("Couldn't reach Azure Translator: \(req.url?.host ?? "")")
+                throw AppException("Couldn't reach Azure Translator: \(e.localizedDescription)")
             }
             let json = try? AppJson.parse(res.body)
             if res.status != 200 {
@@ -233,7 +245,9 @@ enum Translate {
                 let text = String(decoding: res.body, as: UTF8.self)
                 throw AppException("Azure Translator refused it (\(res.status)): \(json["error"]["message"].str() ?? text)")
             }
-            for (i, t) in batch.enumerated() { out.append(json[i]["translations"][0]["text"].str() ?? t) }
+            let done = batch.enumerated().map { i, t in json[i]["translations"][0]["text"].str() ?? t }
+            keep("azure", to, batch, done)
+            out += done
         }
         return out
     }
@@ -258,9 +272,9 @@ enum Translate {
             let res: (status: Int, body: Data, response: HTTPURLResponse)
             do {
                 res = try await Http.session.send(req)
-            } catch is URLError {
+            } catch let e as URLError {
                 Analytics.aiError(baseUrl: host, status: 0, feature: "translate")
-                throw AppException("Couldn't reach DeepL")
+                throw AppException("Couldn't reach DeepL: \(e.localizedDescription)")
             }
             let json = try? AppJson.parse(res.body)
             if res.status != 200 { Analytics.aiError(baseUrl: host, status: res.status, feature: "translate") }
@@ -270,7 +284,9 @@ enum Translate {
             case 456: throw AppException("Your DeepL characters are used up")
             default: throw AppException("DeepL refused it (\(res.status)): \(json["message"].str() ?? String(decoding: res.body, as: UTF8.self))")
             }
-            for (i, t) in batch.enumerated() { out.append(json["translations"][i]["text"].str() ?? t) }
+            let done = batch.enumerated().map { i, t in json["translations"][i]["text"].str() ?? t }
+            keep("deepl", to, batch, done)
+            out += done
         }
         return out
     }

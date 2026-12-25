@@ -29,9 +29,13 @@ final class DigestStore {
 
     func today(_ day: String) -> DigestDay? { days.first { $0.day == day } }
 
-    /// Saves `d`, replacing its day; keeps the newest `keep`.
+    /// Saves `d`, replacing its day; keeps the newest `keep`. A day years later goes:
+    /// only today's is saved, so that one was written under the phone's own calendar
+    /// ("2569-12-25", before days were always Gregorian), and would stay above every real
+    /// day, pushing today's out. (Next year's stays: 1 Jan, then 31 Dec again flying west.)
     func put(_ d: DigestDay) {
-        days = Array(([d] + days.filter { $0.day != d.day }).sorted { $0.day > $1.day }.prefix(Self.keep))
+        let latest = (Int(d.day.prefix(4)) ?? 9998) + 1
+        days = Array(([d] + days.filter { $0.day != d.day && (Int($0.day.prefix(4)) ?? 0) <= latest }).sorted { $0.day > $1.day }.prefix(Self.keep))
         save()
     }
 
@@ -68,10 +72,11 @@ final class DigestStore {
         }
     }
 
+    // The repository's copy first, the file's when it has none: the file's came first, so
+    // after a restart the day showed the points and comments from when a post was first seen.
     private func rawFor(_ id: String) -> JsonElement? {
-        if let r = rawCache[id] { return r }
-        let r = raw(id)
-        if let r { rawCache[id] = r }
+        guard let r = raw(id) else { return rawCache[id] }
+        rawCache[id] = r
         return r
     }
 

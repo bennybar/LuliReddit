@@ -63,7 +63,7 @@ struct InlineChoice<T: Hashable>: View {
                                 .padding(.horizontal, 14)
                                 // At least 44pt to tap.
                                 .frame(minHeight: 44)
-                                .foregroundStyle(on ? Color.white : Color.primary)
+                                .foregroundStyle(on ? IlayTheme.onAccent : Color.primary)
                                 .background(on ? AnyShapeStyle(IlayTheme.accent) : AnyShapeStyle(Color(.tertiarySystemFill)), in: .capsule)
                             }
                             .buttonStyle(.plain)

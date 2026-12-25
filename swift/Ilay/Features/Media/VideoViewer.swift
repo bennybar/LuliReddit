@@ -8,6 +8,8 @@ import SwiftUI
     let title: String?
     let downloadUrl: String?
     let externalUrl: String?
+    /// A GIF's mp4, which has no sound: the audio session is left alone, and no mute button (#323).
+    let gif: Bool
     let dismiss: DismissState
     @ObservationIgnored let player: AVPlayer
     /// The feed card's own player (see `InlineVideoPool.borrow`): given back on close, not torn down.
@@ -33,14 +35,19 @@ import SwiftUI
     @ObservationIgnored private var switchingSession = false
     @ObservationIgnored private var observations: [NSKeyValueObservation] = []
     @ObservationIgnored private var observers: [NSObjectProtocol] = []
-    /// Reddit's plain mp4 has been tried after its stream failed (#371).
-    @ObservationIgnored private var triedFallback = false
+    /// The address playing now: the video's other ones are tried in turn when it fails (#371).
+    @ObservationIgnored private var playingSrc: String
+    /// A RedGifs clip's address was asked for again after it failed: once (and once more per Retry).
+    @ObservationIgnored private var reresolved = false
+    @ObservationIgnored private var released = false
 
     init(url: String, title: String?, downloadUrl: String?, externalUrl: String?, gif: Bool = false, close: @escaping () -> Void) {
         self.url = url
         self.title = title
         self.downloadUrl = downloadUrl
         self.externalUrl = externalUrl
+        self.gif = gif
+        playingSrc = url
         dismiss = DismissState(close: close)
         // Settings › Open videos without controls (#365): just the video until a tap.
         dismiss.showControls = !app.settings.value.viewerControlsHidden
@@ -73,7 +80,7 @@ import SwiftUI
         }
         player.isMuted = muted
         // Muted, it leaves the audio session alone, so the user's music keeps playing.
-        VideoAudio.shared.setAudible(!muted)
+        VideoAudio.shared.setAudible(!muted && !gif)
         observe()
         if borrowed {
             player.play()
@@ -87,6 +94,9 @@ import SwiftUI
     /// Starts `source` from `startAt`; false if it isn't a playable address.
     @discardableResult private func load(_ source: String, startAt: CMTime?) -> Bool {
         guard let asset = videoAsset(source) else { return false }
+        playingSrc = source
+        // Not ready again until this address is: that's when it's moved to `startAt`.
+        ready = false
         let item = AVPlayerItem(asset: asset)
         observations.append(item.observe(\.status) { [weak self] item, _ in
             DispatchQueue.main.async { MainActor.assumeIsolated { self?.itemStatusChanged(item, startAt: startAt) } }
@@ -116,22 +126,45 @@ import SwiftUI
             }
         })
         observers.append(observeAudioInterruptions(
-            muted: { [weak self] in self?.muted ?? true },
+            muted: { [weak self] in self.map { $0.muted || $0.gif } ?? true },
             resume: { [weak self] in
                 if self?.wanted == true { self?.player.play() }
             }
         ))
     }
 
+    /// The error screen's Retry: from its first address again (a RedGifs one is asked for
+    /// again if it still fails).
+    func retry() {
+        error = nil
+        reresolved = false
+        let at = player.currentTime()
+        if !load(url, startAt: at.isNumeric && at.seconds > 0 ? at : nil) { error = videoErrorText(nil) }
+    }
+
     private func itemStatusChanged(_ item: AVPlayerItem, startAt: CMTime?) {
         switch item.status {
         case .failed:
             Analytics.mediaError(host: (item.asset as? AVURLAsset)?.url.host, type: "video")
+            // From where it stopped, when it failed part way through.
+            let played = player.currentTime()
+            let at = played.isNumeric && played.seconds > 0 ? played : startAt
             // Reddit refused its stream (#371, an HLS playlist answering 403): its plain
-            // mp4 of the same video, silent but better than nothing, before giving up.
-            if !triedFallback, let fallback = downloadUrl, fallback != url, item === player.currentItem {
-                triedFallback = true
-                if load(fallback, startAt: startAt) { return }
+            // mp4 of the same video, silent but better than nothing; RedGifs' SD file when
+            // the HD one is more than the phone can decode (#469). Then giving up.
+            if item === player.currentItem, let next = VideoFallbacks.next(url, playingSrc), load(next, startAt: at) { return }
+            if !reresolved, let page = externalUrl, Redgifs.id(page) != nil, item === player.currentItem {
+                // RedGifs' addresses stop working after a while, or on another network:
+                // ask for them again, once, before giving up.
+                reresolved = true
+                Task { [weak self] in
+                    await Redgifs.shared.forget(page)
+                    let fresh = await Redgifs.shared.resolve(page)
+                    guard let self, !self.released else { return }
+                    if let fresh, self.load(fresh, startAt: at) { return }
+                    self.error = videoErrorText(item.error)
+                }
+                return
             }
             error = videoErrorText(item.error)
         case .readyToPlay where !ready:
@@ -212,6 +245,7 @@ import SwiftUI
 
     /// The viewer is gone.
     func release() {
+        released = true
         observations.removeAll()
         observers.forEach(NotificationCenter.default.removeObserver)
         observers.removeAll()
@@ -227,11 +261,12 @@ import SwiftUI
     }
 }
 
-private extension Double {
+extension Double {
     var finiteOrZero: Double { isFinite ? self : 0 }
 }
 
-private func fmt(_ seconds: Double) -> String {
+/// "01:05", "1:02:03": a clip's position and length, in the viewer and Browse media.
+func videoTime(_ seconds: Double) -> String {
     let total = Int(max(seconds, 0))
     let (h, m, s) = (total / 3600, total / 60 % 60, total % 60)
     return h > 0 ? String(format: "%d:%02d:%02d", h, m, s) : String(format: "%02d:%02d", m, s)
@@ -345,9 +380,11 @@ struct VideoViewer: View {
             Text(model.error ?? videoErrorText(nil))
                 .multilineTextAlignment(.center)
                 .foregroundStyle(.white.opacity(0.7))
-            Button("Open in browser", systemImage: "safari") { openExternally(link) }
+            Button("Retry", systemImage: "arrow.clockwise") { model.retry() }
                 .buttonStyle(.glassProminent)
                 .padding(.top, 6)
+            Button("Open in browser", systemImage: "safari") { openExternally(link) }
+                .buttonStyle(.glass)
         }
         .padding(28)
     }
@@ -367,16 +404,20 @@ struct VideoViewer: View {
     /// Bottom: time + draggable scrubber + mute.
     private var bottomBar: some View {
         HStack(spacing: 10) {
-            Text(fmt(model.position)).monospacedDigit()
+            Text(videoTime(model.position)).monospacedDigit()
             Scrubber(position: model.position, duration: model.duration, buffered: model.buffered) { model.seek(to: $0) }
-            Text(fmt(model.duration)).monospacedDigit()
+            Text(videoTime(model.duration)).monospacedDigit()
             SpeedMenu(speed: model.speed, onPick: model.setSpeed)
-            Button(action: model.toggleMute) {
-                Image(systemName: model.muted ? "speaker.slash.fill" : "speaker.wave.2.fill")
-                    .frame(width: 32, height: 32)
-                    .contentShape(Rectangle())
+            // A GIF has no sound to turn on (#323).
+            if !model.gif {
+                Button(action: model.toggleMute) {
+                    Image(systemName: model.muted ? "speaker.slash.fill" : "speaker.wave.2.fill")
+                        .frame(width: 32, height: 32)
+                        .contentShape(Rectangle())
+                }
+                .accessibilityLabel(model.muted ? "Unmute" : "Mute")
             }
-            .accessibilityLabel(model.muted ? "Unmute" : "Mute")
+            RotateButton(state: state) { model.hideTick += 1 }
         }
         .font(.caption)
         .foregroundStyle(.white)
@@ -386,6 +427,28 @@ struct VideoViewer: View {
         .glassEffect(.regular, in: .capsule)
         .padding(.horizontal, 16)
         .padding(.bottom, 12)
+    }
+}
+
+/// Turns the clip to landscape and back (#496): the viewer's and Browse media's controls.
+/// Landscape from portrait, so a wide clip fills the screen with the phone's rotation
+/// locked; portrait from landscape, also when the phone turned it, so the button always
+/// does something. The viewer holds it there (`MediaViewerController.held`) until it
+/// closes, so the rest of the app never stays stuck in landscape.
+struct RotateButton: View {
+    let state: DismissState
+    var onTap: () -> Void = {}
+
+    var body: some View {
+        Button {
+            (topViewController() as? MediaViewerController)?.held = state.landscape ? .portrait : .landscape
+            onTap()
+        } label: {
+            Image(systemName: state.landscape ? "iphone" : "rotate.right")
+                .frame(width: 32, height: 32)
+                .contentShape(Rectangle())
+        }
+        .accessibilityLabel(state.landscape ? "Back to portrait" : "Rotate")
     }
 }
 
@@ -425,6 +488,124 @@ struct SpeedMenu: View {
     }
 }
 
+/// A clip's surface. Pinch zooms, one finger pans while zoomed. A double tap on the left or
+/// right third seeks 10 s back or forward (#379, the full-screen viewer, which sets
+/// `onSeek`); in the middle, and anywhere in Browse media (#494), it zooms in or back out.
+class VideoSurfaceView: DismissableContentView {
+    let playerLayer = AVPlayerLayer()
+    var onShowControls: () -> Void = {}
+    var seekFlash: () -> SeekFlash? = { nil }
+    var onSeek: ((TapZone) -> Void)?
+    let zoomView = UIView()
+    private let pinch = UIPinchGestureRecognizer()
+    private let zoomPan = UIPanGestureRecognizer()
+    private let doubleTap = UITapGestureRecognizer()
+    private var scale: CGFloat = 1
+    private var offset = CGPoint.zero
+    /// What this clip last told `state`: Browse media's pages share one, and a page laid
+    /// out beside a zoomed one mustn't call it whole again.
+    private var zoomed = false
+
+    override init(state: DismissState) {
+        super.init(state: state)
+        contentRoot.addSubview(zoomView)
+        zoomView.layer.addSublayer(playerLayer)
+        pinch.addTarget(self, action: #selector(pinched))
+        pinch.delegate = self
+        addGestureRecognizer(pinch)
+        zoomPan.addTarget(self, action: #selector(zoomPanned))
+        zoomPan.delegate = self
+        addGestureRecognizer(zoomPan)
+        doubleTap.numberOfTapsRequired = 2
+        doubleTap.addTarget(self, action: #selector(doubleTapped))
+        addGestureRecognizer(doubleTap)
+        singleTap.require(toFail: doubleTap)
+    }
+
+    required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        zoomView.bounds = contentRoot.bounds
+        zoomView.center = CGPoint(x: contentRoot.bounds.midX, y: contentRoot.bounds.midY)
+        playerLayer.frame = zoomView.bounds
+        CATransaction.commit()
+        applyZoom()
+    }
+
+    override func tappedContent() {
+        // Another tap right after a seek, on its side, seeks again.
+        let zone = TapZone(x: singleTap.location(in: self).x, width: bounds.width)
+        if scale <= 1, let onSeek, continuesSeek(seekFlash(), zone, now: Date()) {
+            onSeek(zone)
+            return
+        }
+        super.tappedContent()
+        if state.showControls { onShowControls() }
+    }
+
+    /// Keeps the zoomed video covering the screen: it pans at most to its edges.
+    private func applyZoom() {
+        let maxX = bounds.width * (scale - 1) / 2, maxY = bounds.height * (scale - 1) / 2
+        offset = CGPoint(x: min(max(offset.x, -maxX), maxX), y: min(max(offset.y, -maxY), maxY))
+        zoomView.transform = CGAffineTransform(translationX: offset.x, y: offset.y).scaledBy(x: scale, y: scale)
+        if zoomed != (scale > 1) {
+            zoomed = scale > 1
+            state.zoomed = zoomed
+        }
+    }
+
+    /// Back to whole: Browse media's clip, once paged away from.
+    func resetZoom() {
+        scale = 1
+        offset = .zero
+        applyZoom()
+    }
+
+    @objc private func pinched(_ g: UIPinchGestureRecognizer) {
+        scale = min(max(scale * g.scale, 1), 5)
+        g.scale = 1
+        if scale <= 1 { offset = .zero }
+        applyZoom()
+    }
+
+    @objc private func zoomPanned(_ g: UIPanGestureRecognizer) {
+        let t = g.translation(in: self)
+        g.setTranslation(.zero, in: self)
+        offset = CGPoint(x: offset.x + t.x, y: offset.y + t.y)
+        applyZoom()
+    }
+
+    @objc private func doubleTapped(_ g: UITapGestureRecognizer) {
+        let zone = TapZone(x: g.location(in: self).x, width: bounds.width)
+        if scale <= 1, zone != .middle, let onSeek {
+            onSeek(zone)
+            return
+        }
+        if scale > 1 {
+            scale = 1
+            offset = .zero
+        } else {
+            scale = 2.5
+            let at = g.location(in: self)
+            offset = CGPoint(x: (bounds.midX - at.x) * (scale - 1), y: (bounds.midY - at.y) * (scale - 1))
+        }
+        UIView.animate(springDuration: 0.3) { applyZoom() }
+    }
+
+    override func gestureRecognizerShouldBegin(_ gesture: UIGestureRecognizer) -> Bool {
+        // One finger only pans once zoomed in, so it doesn't take the swipe to close.
+        if gesture === zoomPan { return scale > 1 || zoomPan.numberOfTouches > 1 }
+        return super.gestureRecognizerShouldBegin(gesture)
+    }
+
+    @objc func gestureRecognizer(_ a: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith b: UIGestureRecognizer) -> Bool {
+        (a === pinch && b === zoomPan) || (a === zoomPan && b === pinch)
+    }
+}
+
 private struct VideoSurface: UIViewRepresentable {
     let player: AVPlayer
     let state: DismissState
@@ -432,112 +613,8 @@ private struct VideoSurface: UIViewRepresentable {
     let seekFlash: () -> SeekFlash?
     let onSeek: (TapZone) -> Void
 
-    /// Pinch zooms, one finger pans while zoomed. A double tap on the left or right third
-    /// seeks 10 s back or forward (#379); in the middle it zooms in or back out.
-    final class Surface: DismissableContentView {
-        let playerLayer = AVPlayerLayer()
-        var onShowControls: () -> Void = {}
-        var seekFlash: () -> SeekFlash? = { nil }
-        var onSeek: (TapZone) -> Void = { _ in }
-        private let zoomView = UIView()
-        private let pinch = UIPinchGestureRecognizer()
-        private let zoomPan = UIPanGestureRecognizer()
-        private let doubleTap = UITapGestureRecognizer()
-        private var scale: CGFloat = 1
-        private var offset = CGPoint.zero
-
-        override init(state: DismissState) {
-            super.init(state: state)
-            contentRoot.addSubview(zoomView)
-            zoomView.layer.addSublayer(playerLayer)
-            pinch.addTarget(self, action: #selector(pinched))
-            pinch.delegate = self
-            addGestureRecognizer(pinch)
-            zoomPan.addTarget(self, action: #selector(zoomPanned))
-            zoomPan.delegate = self
-            addGestureRecognizer(zoomPan)
-            doubleTap.numberOfTapsRequired = 2
-            doubleTap.addTarget(self, action: #selector(doubleTapped))
-            addGestureRecognizer(doubleTap)
-            singleTap.require(toFail: doubleTap)
-        }
-
-        required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
-
-        override func layoutSubviews() {
-            super.layoutSubviews()
-            CATransaction.begin()
-            CATransaction.setDisableActions(true)
-            zoomView.bounds = contentRoot.bounds
-            zoomView.center = CGPoint(x: contentRoot.bounds.midX, y: contentRoot.bounds.midY)
-            playerLayer.frame = zoomView.bounds
-            CATransaction.commit()
-            applyZoom()
-        }
-
-        override func tappedContent() {
-            // Another tap right after a seek, on its side, seeks again.
-            let zone = TapZone(x: singleTap.location(in: self).x, width: bounds.width)
-            if scale <= 1, continuesSeek(seekFlash(), zone, now: Date()) {
-                onSeek(zone)
-                return
-            }
-            super.tappedContent()
-            if state.showControls { onShowControls() }
-        }
-
-        /// Keeps the zoomed video covering the screen: it pans at most to its edges.
-        private func applyZoom() {
-            let maxX = bounds.width * (scale - 1) / 2, maxY = bounds.height * (scale - 1) / 2
-            offset = CGPoint(x: min(max(offset.x, -maxX), maxX), y: min(max(offset.y, -maxY), maxY))
-            zoomView.transform = CGAffineTransform(translationX: offset.x, y: offset.y).scaledBy(x: scale, y: scale)
-            if state.zoomed != (scale > 1) { state.zoomed = scale > 1 }
-        }
-
-        @objc private func pinched(_ g: UIPinchGestureRecognizer) {
-            scale = min(max(scale * g.scale, 1), 5)
-            g.scale = 1
-            if scale <= 1 { offset = .zero }
-            applyZoom()
-        }
-
-        @objc private func zoomPanned(_ g: UIPanGestureRecognizer) {
-            let t = g.translation(in: self)
-            g.setTranslation(.zero, in: self)
-            offset = CGPoint(x: offset.x + t.x, y: offset.y + t.y)
-            applyZoom()
-        }
-
-        @objc private func doubleTapped(_ g: UITapGestureRecognizer) {
-            let zone = TapZone(x: g.location(in: self).x, width: bounds.width)
-            if scale <= 1, zone != .middle {
-                onSeek(zone)
-                return
-            }
-            if scale > 1 {
-                scale = 1
-                offset = .zero
-            } else {
-                scale = 2.5
-                let at = g.location(in: self)
-                offset = CGPoint(x: (bounds.midX - at.x) * (scale - 1), y: (bounds.midY - at.y) * (scale - 1))
-            }
-            UIView.animate(springDuration: 0.3) { applyZoom() }
-        }
-
-        override func gestureRecognizerShouldBegin(_ gesture: UIGestureRecognizer) -> Bool {
-            // One finger only pans once zoomed in, so it doesn't take the swipe to close.
-            if gesture === zoomPan { return scale > 1 || zoomPan.numberOfTouches > 1 }
-            return super.gestureRecognizerShouldBegin(gesture)
-        }
-
-        @objc func gestureRecognizer(_ a: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith b: UIGestureRecognizer) -> Bool {
-            (a === pinch && b === zoomPan) || (a === zoomPan && b === pinch)
-        }
-    }
-
-    func makeUIView(context: Context) -> Surface {
-        let view = Surface(state: state)
+    func makeUIView(context: Context) -> VideoSurfaceView {
+        let view = VideoSurfaceView(state: state)
         view.playerLayer.player = player
         view.playerLayer.videoGravity = .resizeAspect
         view.onShowControls = onShowControls
@@ -546,11 +623,11 @@ private struct VideoSurface: UIViewRepresentable {
         return view
     }
 
-    func updateUIView(_ view: Surface, context: Context) {}
+    func updateUIView(_ view: VideoSurfaceView, context: Context) {}
 }
 
 /// An ~8pt thick progress bar you can tap or drag to seek.
-private struct Scrubber: View {
+struct Scrubber: View {
     let position: Double
     let duration: Double
     let buffered: Double

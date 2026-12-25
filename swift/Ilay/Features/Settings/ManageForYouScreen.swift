@@ -18,8 +18,11 @@ struct ManageForYouScreen: View {
             .sorted { abs($0.value) * df.idf($0.key) > abs($1.value) * df.idf($1.key) }
             .prefix(20))
         let weights = m.interest.value
-        let less = weights.filter { $0.value < 0 }.sorted { $0.value < $1.value }
         let more = weights.filter { $0.value >= 3 }.sorted { $0.value > $1.value }
+        // Also the communities you open under half as often as the rest (a lift of −0.7 or
+        // less): that demotes them as much as downvotes do, and nothing here showed or undid it.
+        let less = weights.filter { $0.value < 0 }.sorted { $0.value < $1.value }.map(\.key) +
+            subLifts(m.subStats.value).filter { $0.value <= -0.7 && (0..<3.0).contains(weights[$0.key] ?? 0) }.keys.sorted()
         let empty = explicit.isEmpty && muted.isEmpty && topics.isEmpty && less.isEmpty && more.isEmpty
 
         List {
@@ -62,7 +65,7 @@ struct ManageForYouScreen: View {
                         row(e.value > 0 ? "chart.line.uptrend.xyaxis" : "chart.line.downtrend.xyaxis", "“\(e.key)”") {
                             HStack(spacing: 14) {
                                 Button("Reset") { m.keywords.reset(e.key) }
-                                Button("Block") {
+                                Button("Less") { // it demotes, as "Less about this" (it said Block)
                                     m.keywords.reset(e.key)
                                     m.explicit.setTopic(e.key, -1)
                                 }
@@ -73,9 +76,12 @@ struct ManageForYouScreen: View {
             }
             if !less.isEmpty {
                 section("Showing less", "Learned from what you skip or downvote") {
-                    ForEach(less, id: \.key) { e in
-                        row("hand.thumbsdown", subredditName(e.key)) {
-                            Button("Reset") { m.interest.reset(e.key) }
+                    ForEach(less, id: \.self) { sub in
+                        row("hand.thumbsdown", subredditName(sub)) {
+                            Button("Reset") {
+                                m.interest.reset(sub)
+                                m.subStats.reset(sub)
+                            }
                         }
                     }
                 }
@@ -84,7 +90,10 @@ struct ManageForYouScreen: View {
                 section("Showing more", "Learned favourites — reset to forget") {
                     ForEach(more, id: \.key) { e in
                         row("hand.thumbsup", subredditName(e.key)) {
-                            Button("Reset") { m.interest.reset(e.key) }
+                            Button("Reset") {
+                                m.interest.reset(e.key)
+                                m.subStats.reset(e.key)
+                            }
                         }
                     }
                 }

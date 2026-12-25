@@ -497,12 +497,15 @@ struct ExploreTab: View {
 
     /// The star toggle: favouriting reorders the list, so reload it after.
     private func toggleFavorite(_ s: Subreddit) {
+        let next = !s.userHasFavorited
+        SubscriptionsViewModel.shared.setFavorite(s.name, next)
         Task {
             do {
-                try await app.repository.setSubredditFavorite(s.name, favorite: !s.userHasFavorited)
+                try await app.repository.setSubredditFavorite(s.name, favorite: next)
                 SubscriptionsViewModel.shared.load()
             } catch {
-                app.navigator.showActionError(s.userHasFavorited ? "unfavorite" : "favorite", error)
+                SubscriptionsViewModel.shared.setFavorite(s.name, !next)
+                app.navigator.showActionError(next ? "favorite" : "unfavorite", error)
             }
         }
     }

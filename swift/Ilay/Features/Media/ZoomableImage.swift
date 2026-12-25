@@ -31,9 +31,12 @@ final class ZoomableImage: UIScrollView, UIScrollViewDelegate {
     private(set) var isZoomed = false
     var onZoomChanged: (Bool) -> Void = { _ in }
 
-    /// `maxPixelSize`: decode to fit it (0: full size). `placeholder`: a smaller copy to
+    /// `maxPixelSize`: decode to fit it (0: full size, up to 8192). `placeholder`: a smaller copy to
     /// show until the image is in (a picture's circle, #287).
     init(url: String, maxPixelSize: Int = 0, placeholder: String? = nil) {
+        // Full size, but no more than 8192 px a side: a huge scan decoded whole can use
+        // more memory than the app is allowed.
+        let maxPixelSize = maxPixelSize > 0 ? maxPixelSize : 8192
         super.init(frame: .zero)
         delegate = self
         contentInsetAdjustmentBehavior = .never

@@ -292,6 +292,15 @@ struct ComposeFile: Equatable, Identifiable, Sendable {
 
     func delete() { try? FileManager.default.removeItem(at: url) }
 
+    /// Deletes the copies none of `drafts` (saved post drafts' JSON) names, as Kotlin's
+    /// `ComposeMedia.purge`: a file's name is its id, which a draft that keeps it holds.
+    static func purge(keeping drafts: [String]) {
+        let named = drafts.joined(separator: "\n")
+        for name in (try? FileManager.default.contentsOfDirectory(atPath: directory.path)) ?? [] where !named.contains(name) {
+            try? FileManager.default.removeItem(at: directory.appendingPathComponent(name))
+        }
+    }
+
     var json: JsonElement { ["id": .string(id), "mime": .string(mimeType), "caption": .string(caption), "link": .string(link)] }
 
     static func from(_ j: JsonElement?) -> ComposeFile? {
@@ -353,6 +362,13 @@ struct PostDraft: Equatable {
             guard !id.isEmpty, !id.contains("/"), !id.contains("..") else { continue }
             try? FileManager.default.removeItem(at: ComposeFile.directory.appendingPathComponent(id))
         }
+    }
+
+    /// Deletes every file the draft keeps (the draft deleted, or given up for another).
+    func deleteFiles() {
+        images.forEach { $0.delete() }
+        video?.delete()
+        deleteInlineCopies()
     }
 
     /// Something worth keeping (the community alone isn't).

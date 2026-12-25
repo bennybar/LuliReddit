@@ -10,6 +10,9 @@ struct SubmitScreen: View {
     @State private var draft: PostDraft
     /// Where the draft is kept now (nil: nothing kept yet).
     @State private var storedKey: String?
+    /// The key whose kept draft is another New post screen's (it was being sent as this one
+    /// opened, or moved there): this post is never saved over it.
+    @State private var heldKey: String?
     /// The community the flairs, rules and draft key belong to (the field once it's left).
     @State private var committed = ""
     @State private var selection: TextSelection?
@@ -23,24 +26,38 @@ struct SubmitScreen: View {
     @State private var videoPick: PhotosPickerItem?
     @State private var adding = false
     @State private var busy = false
+    /// What a long send is doing ("Uploading 2 of 5…"), under the title.
+    @State private var busyLabel: String?
+    /// "You have a draft for r/x" is up: nothing is saved until it's answered.
+    @State private var askingDraft = false
     @State private var error: String?
     /// Where the alert's error is, for its "fix" button and the field's red line.
     @State private var errorField: PostProblem.Field?
     @State private var flairs: [Flair] = []
     @State private var flair: Flair?
     @State private var flairsLoading = false
+    /// The flairs couldn't be loaded (not: the community has none).
+    @State private var flairsFailed = false
     @State private var rules: PostRules?
     @State private var communityMissing = false
     @State private var showPreview = false
     @FocusState private var subredditFocused: Bool
+    /// This screen, for a send that outlives it: two New post screens are equal routes,
+    /// so the stack's top can't tell which one a finished post belongs to.
+    @State private var presence = Presence()
+
+    private final class Presence {
+        var gone = false
+    }
 
     init(subreddit: String?) {
         let given = subreddit?.trimmed.removePrefix("r/").nilIfEmpty
         // Each community has its own draft: opening New post from r/B never brings
         // r/A's half-written post along.
         var key = given.map(PostDraftKey.of) ?? PostDraftKey.none
-        var loaded = PostDraft.decode(app.drafts.get(key))
-        if loaded == nil, let given, let old = PostDraft.decode(app.drafts.get(PostDraftKey.none)),
+        // Not one that's being sent right now (New post opened again meanwhile): Post would send it twice.
+        var loaded = app.drafts.isSending(key) ? nil : PostDraft.decode(app.drafts.get(key))
+        if loaded == nil, let given, !app.drafts.isSending(PostDraftKey.none), let old = PostDraft.decode(app.drafts.get(PostDraftKey.none)),
            old.subreddit.trimmed.removePrefix("r/").caseInsensitiveCompare(given) == .orderedSame {
             // A draft from before there was one per community.
             loaded = old
@@ -50,6 +67,7 @@ struct SubmitScreen: View {
         if let given { d.subreddit = given }
         _draft = State(initialValue: d)
         _storedKey = State(initialValue: loaded == nil ? nil : key)
+        _heldKey = State(initialValue: loaded == nil && app.drafts.isSending(key) ? key : nil)
     }
 
     private var name: String { draft.subreddit.trimmed.removePrefix("r/") }
@@ -94,13 +112,13 @@ struct SubmitScreen: View {
         // Dragging the form down closes the keyboard (it covered the buttons under the text).
         .scrollDismissesKeyboard(.interactively)
         .navigationTitle("New post")
-        .navigationSubtitle(storedKey != nil && draft.hasContent && !busy ? "Draft saved" : "")
+        .navigationSubtitle(busyLabel ?? (storedKey != nil && draft.hasContent && !busy ? "Draft saved" : ""))
         .navigationBarTitleDisplayMode(.inline)
-        // Leaving while a file is still being added or uploaded: asked first.
-        .navigationBarBackButtonHidden(working)
+        // Leaving while a file is still being added or uploaded, or the post is being sent: asked first.
+        .navigationBarBackButtonHidden(working || busy)
         .toolbar(.hidden, for: .tabBar)
         .toolbar {
-            if working {
+            if working || busy {
                 ToolbarItem(placement: .topBarLeading) {
                     Button("Back", systemImage: "chevron.backward", action: leave)
                 }
@@ -129,7 +147,13 @@ struct SubmitScreen: View {
         .onChange(of: videoPick) { _, item in if let item { addVideo(item) } }
         .onChange(of: inlineItem) { _, item in if let item { addInline(item) } }
         .photosPicker(isPresented: $showInlinePicker, selection: $inlineItem, matching: .any(of: [.images, .videos]))
-        .task { commitCommunity() }
+        .onAppear { presence.gone = false }
+        .onDisappear { presence.gone = true }
+        .task {
+            commitCommunity()
+            // Kept copies no post draft names any more (posted, deleted, a draft given up).
+            ComposeFile.purge(keeping: app.prefs.keys().filter { $0.hasPrefix("draft_\(PostDraftKey.none)") }.compactMap { app.prefs.getString($0) })
+        }
     }
 
     // MARK: - Sections
@@ -172,7 +196,7 @@ struct SubmitScreen: View {
 
     @ViewBuilder private var flairRow: some View {
         let required = rules?.flairRequired == true
-        if !flairs.isEmpty || required {
+        if !flairs.isEmpty || flairsFailed || required {
             // One row that opens a searchable picker (#87): a menu of every flair was too crowded in big subs.
             Button {
                 if flairs.isEmpty { loadFlairs(name) } else { pickFlair() }
@@ -188,8 +212,11 @@ struct SubmitScreen: View {
                             FlairTemplateLabel(flair: flair)
                         } else if flairsLoading {
                             ProgressView()
+                        } else if flairsFailed {
+                            Text("Couldn't load the flairs · Tap to try again").foregroundStyle(.tint)
                         } else if flairs.isEmpty {
-                            Text("Couldn't load · Retry").foregroundStyle(.tint)
+                            // Required, and the community has none to pick (Reddit has the last word).
+                            Text("None here").foregroundStyle(.secondary)
                         } else {
                             Text("None (\(flairs.count))").foregroundStyle(.secondary)
                         }
@@ -342,18 +369,23 @@ struct SubmitScreen: View {
         let n = name
         if n.caseInsensitiveCompare(committed) == .orderedSame {
             // The same one: only a failed flair load is tried again.
-            if !n.isEmpty, flairs.isEmpty, !flairsLoading { loadFlairs(n) }
+            if !n.isEmpty, flairsFailed, !flairsLoading { loadFlairs(n) }
             return
         }
+        let from = committed
+        let oldFlair = flair
         committed = n
         // The old community's flair never goes to the new one, even while its list loads.
         let keepFlair = draft.flairId
         flair = nil
         flairs = []
+        flairsFailed = false
         rules = nil
         communityMissing = false
+        switchDraft(to: n, from: from, flair: oldFlair)
+        // The draft moves with it now, not at its next change (nothing while it's asked which to keep).
+        if let storedKey, storedKey != PostDraftKey.of(n) { saveDraft() }
         guard !n.isEmpty else { return }
-        switchDraft(to: n)
         loadFlairs(n, restoring: keepFlair)
         Task {
             let (r, missing) = await app.repository.getPostRules(n)
@@ -370,11 +402,15 @@ struct SubmitScreen: View {
 
     private func loadFlairs(_ n: String, restoring id: String? = nil) {
         flairsLoading = true
+        flairsFailed = false
         Task {
-            let list = await app.repository.getLinkFlairs(n)
+            // nil: the request failed, which shows and can be tried again (no flairs is an empty list).
+            let loaded = try? await app.repository.loadLinkFlairs(n)
             // Typing A then B quickly: A's slower answer doesn't replace B's.
             guard committed.caseInsensitiveCompare(n) == .orderedSame else { return }
             flairsLoading = false
+            flairsFailed = loaded == nil
+            let list = loaded ?? []
             flairs = list
             if let id = id ?? draft.flairId, flair == nil, var match = list.first(where: { $0.id == id }) {
                 if match.editable, let text = draft.flairText?.nilIfEmpty { match.text = text }
@@ -389,35 +425,53 @@ struct SubmitScreen: View {
         }
     }
 
-    /// Another community's draft: this one moves there, or that one opens instead.
-    private func switchDraft(to n: String) {
+    /// Another community's draft: it opens when nothing is written yet; else it's asked which
+    /// of the two to keep, and Cancel puts the post back in the community it was in (`from`,
+    /// with its `flair`).
+    private func switchDraft(to n: String, from: String, flair oldFlair: Flair?) {
         let key = PostDraftKey.of(n)
-        guard key != storedKey, let other = PostDraft.decode(app.drafts.get(key)), other.hasContent else { return }
+        guard key != storedKey, !app.drafts.isSending(key), let other = PostDraft.decode(app.drafts.get(key)), other.hasContent else { return }
         if !draft.hasContent {
             if let storedKey { app.drafts.clear(storedKey) }
             draft = other
             draft.subreddit = n
             storedKey = key
+            heldKey = nil
             return
         }
+        askingDraft = true
         Task {
-            let open = await Overlays.alert(
-                "You have a draft for r/\(n)",
-                message: "Open that draft, or replace it with this post?",
-                buttons: [(title: "Open that draft", role: nil, value: true), (title: "Replace it", role: .destructive, value: false)]
+            let choice = await Overlays.alert(
+                n.isEmpty ? "You have a draft with no community" : "You have a draft for r/\(n)",
+                message: "Open that draft and drop this post, or replace it with this post?",
+                buttons: [
+                    (title: "Open that draft", role: nil, value: "open"),
+                    (title: "Replace it", role: .destructive, value: "replace"),
+                    (title: "Cancel", role: .cancel, value: "cancel"),
+                ]
             )
-            if open == true {
+            askingDraft = false
+            switch choice {
+            case "open":
+                // This post is given up: its draft goes, and its files with it.
+                if let storedKey { app.drafts.clear(storedKey) }
+                draft.deleteFiles()
                 draft = other
                 draft.subreddit = n
                 storedKey = key
+                heldKey = nil
                 let flairId = other.flairId
                 flair = nil
-                loadFlairs(n, restoring: flairId)
-            } else {
-                other.images.forEach { $0.delete() }
-                other.video?.delete()
-                other.deleteInlineCopies()
+                if !n.isEmpty { loadFlairs(n, restoring: flairId) }
+            case "replace":
+                other.deleteFiles()
+                heldKey = nil
                 saveDraft()
+            default:
+                // Both drafts stay: the post goes back to the community it was in.
+                draft.subreddit = from
+                commitCommunity()
+                flair = oldFlair
             }
         }
     }
@@ -425,11 +479,23 @@ struct SubmitScreen: View {
     // MARK: - Draft
 
     private func saveDraft() {
+        // Not while it's asked which draft to keep, nor once it's sending or sent (the
+        // screen going away mustn't keep the post again).
+        if askingDraft || busy { return }
         var d = draft
         d.flairId = flair?.id
         d.flairText = flair?.text
-        // Kept under the community it was last placed in (typing a name doesn't move it each letter).
+        // Kept under the community it was last placed in (typing a name doesn't move it each
+        // letter), and as that community's: the name being typed isn't one yet.
+        d.subreddit = committed
         let key = PostDraftKey.of(committed)
+        // Another screen's post is going out under this key: this one stays in memory, and
+        // is kept once that draft is gone (sent; one that failed stays, as it's the one kept).
+        if app.drafts.isSending(key) { heldKey = key }
+        if heldKey == key {
+            if app.drafts.isSending(key) || app.drafts.get(key) != nil { return }
+            heldKey = nil
+        }
         if let storedKey, storedKey != key { app.drafts.clear(storedKey) }
         if d.hasContent {
             var info = JsonObject()
@@ -519,30 +585,34 @@ struct SubmitScreen: View {
     private func submit() {
         let t = draft.title.trimmed
         let body = draft.body.trimmed
-        var check: PostProblem?
+        // Everything in the way at once, as Android lists it, not one a try.
+        var all: [PostProblem] = []
         if name.isEmpty {
-            check = PostProblem(field: .community, message: "Choose a community to post in.")
+            all.append(PostProblem(field: .community, message: "Choose a community to post in."))
         } else if communityMissing {
-            check = PostProblem(field: .community, message: "There's no community r/\(name).")
-        } else if t.isEmpty {
-            check = PostProblem(field: .title, message: "Add a title.")
-        } else if redditLength(t) > TextLimit.title {
-            check = PostProblem(field: .title, message: "The title is too long: the most Reddit takes is \(TextLimit.title) characters.")
-        } else if redditLength(body) > TextLimit.postBody {
-            check = PostProblem(field: .body, message: "The text is too long: the most Reddit takes is \(TextLimit.postBody) characters.")
-        } else if draft.kind == .link, draft.url.isBlank {
-            check = PostProblem(field: .url, message: "Enter a URL for a link post.")
-        } else if draft.kind == .images, draft.images.isEmpty {
-            check = PostProblem(field: .media, message: "Pick an image, or several for a gallery.")
-        } else if draft.kind == .video, draft.video == nil {
-            check = PostProblem(field: .media, message: "Pick a video to upload.")
-        } else {
-            check = problems.first
+            all.append(PostProblem(field: .community, message: "There's no community r/\(name)."))
         }
-        if let check {
-            errorField = check.field
-            error = check.message
-            if check.field == .flair, !flairs.isEmpty { error = nil; pickFlair() }
+        if t.isEmpty {
+            all.append(PostProblem(field: .title, message: "Add a title."))
+        } else if redditLength(t) > TextLimit.title {
+            all.append(PostProblem(field: .title, message: "The title is too long: the most Reddit takes is \(TextLimit.title) characters."))
+        }
+        if redditLength(body) > TextLimit.postBody {
+            all.append(PostProblem(field: .body, message: "The text is too long: the most Reddit takes is \(TextLimit.postBody) characters."))
+        }
+        if draft.kind == .link, draft.url.isBlank {
+            all.append(PostProblem(field: .url, message: "Enter a URL for a link post."))
+        } else if draft.kind == .images, draft.images.isEmpty {
+            all.append(PostProblem(field: .media, message: "Pick an image, or several for a gallery."))
+        } else if draft.kind == .video, draft.video == nil {
+            all.append(PostProblem(field: .media, message: "Pick a video to upload."))
+        }
+        // The community's own rules: one a field, so a too-long title isn't said twice.
+        for p in problems where !all.contains(where: { $0.field == p.field }) { all.append(p) }
+        if let first = all.first {
+            errorField = first.field
+            error = all.count == 1 ? first.message : "Fix these first:\n" + all.map { "• \($0.message)" }.joined(separator: "\n")
+            if all.count == 1, first.field == .flair, !flairs.isEmpty { error = nil; pickFlair() }
             return
         }
         error = nil
@@ -552,40 +622,70 @@ struct SubmitScreen: View {
         let d = draft
         let flair = flair
         let n = name
+        // Read now: the screen may be gone when the send ends (Back, asked first), and its
+        // state and environment with it.
+        let key = storedKey
+        let ocAllowed = rules?.ocEnabled == true
+        let nav = app.navigator
+        // This screen: popped at the end only if it's still there.
+        let screen = presence
+        let user = app.session.username
+        if let key { app.drafts.setSending(key, user: user, true) }
+        // Before every request: `repo` follows the session, so after an account switch the
+        // rest of the post would go out as the other account.
+        func sameAccount() throws {
+            if app.session.username != user { throw AppException("You switched accounts, so this wasn't sent") }
+        }
         Task {
+            defer { if let key { app.drafts.setSending(key, user: user, false) } }
             do {
                 var id: String?
                 var ocSent = false
                 switch d.kind {
                 case .text:
                     // Photos or videos in it: Reddit takes the body as richtext only.
+                    try sameAccount()
                     let richtext = InlineMedia.contains(body) ? try await repo.richtextJson(body) : nil
+                    try sameAccount()
                     id = try await repo.submitPost(n, title: t, kind: "self", text: body, nsfw: d.nsfw, spoiler: d.spoiler, sendReplies: d.sendReplies, flair: flair, richtextJson: richtext)
                 case .link:
+                    try sameAccount()
                     id = try await repo.submitPost(n, title: t, kind: "link", text: body, url: d.url.trimmed, nsfw: d.nsfw, spoiler: d.spoiler, sendReplies: d.sendReplies, flair: flair)
                 case .images where d.images.count == 1:
                     let img = try d.images[0].read()
+                    busyLabel = "Uploading…"
+                    try sameAccount()
                     let uploaded = try await repo.uploadImage(img.bytes, filename: img.filename, mimeType: img.mimeType)
+                    try sameAccount()
                     id = try await repo.submitPost(n, title: t, kind: "image", text: body, url: uploaded, nsfw: d.nsfw, spoiler: d.spoiler, sendReplies: d.sendReplies, flair: flair)
                 case .images:
                     var items: [RedditRepository.GalleryItem] = []
                     for (i, file) in d.images.enumerated() {
                         let img = try file.read()
+                        busyLabel = "Uploading \(i + 1) of \(d.images.count)…"
+                        try sameAccount()
                         let asset = try await repo.uploadMediaAsset(img.bytes, filename: "image\(i).\(img.filename.substringAfter(".", missing: "jpg"))", mimeType: img.mimeType)
                         items.append(.init(mediaId: asset.assetId, caption: String(file.caption.trimmed.prefix(180)), link: file.link.trimmed))
                     }
-                    id = try await repo.submitGalleryPost(n, title: t, items: items, text: body, nsfw: d.nsfw, spoiler: d.spoiler, oc: d.oc, sendReplies: d.sendReplies, flair: flair)
+                    busyLabel = nil
+                    try sameAccount()
+                    id = try await repo.submitGalleryPost(n, title: t, items: items, text: body, nsfw: d.nsfw, spoiler: d.spoiler, oc: d.oc && ocAllowed, sendReplies: d.sendReplies, flair: flair)
                     ocSent = true
                 case .video:
                     let v = try d.video!.read()
+                    busyLabel = "Uploading video…"
                     let posterBytes = await posterFrame(v.bytes)
+                    try sameAccount()
                     let uploaded = try await repo.uploadMediaAsset(v.bytes, filename: v.filename, mimeType: "video/mp4")
+                    try sameAccount()
                     let poster = try await repo.uploadMediaAsset(posterBytes, filename: "poster.jpg", mimeType: "image/jpeg")
+                    try sameAccount()
                     id = try await repo.submitVideoPost(n, title: t, videoUrl: uploaded.url, posterUrl: poster.url, text: body, nsfw: d.nsfw, spoiler: d.spoiler, sendReplies: d.sendReplies, flair: flair)
                 }
+                busyLabel = nil
                 UINotificationFeedbackGenerator().notificationOccurred(.success)
-                // Posted: nothing left to keep.
-                if let storedKey { app.drafts.clear(storedKey) }
+                // Posted: nothing left to keep (the poster's draft, whoever is signed in by now).
+                if let key { app.drafts.clear(key, user: user) }
                 storedKey = nil
                 d.images.forEach { $0.delete() }
                 d.video?.delete()
@@ -593,36 +693,60 @@ struct SubmitScreen: View {
                 // Image posts (and at times galleries and videos) come back without their id:
                 // the post is found among yours, so it still opens.
                 var postId = id?.nilIfEmpty
-                if postId == nil { postId = await repo.findMyNewPost(subreddit: n, title: t) }
-                if d.oc, !ocSent, let postId { try? await repo.setOriginalContent(postId, subreddit: n) }
-                nav.pop()
-                if let postId {
-                    nav.push(.post(subreddit: n, postId: postId))
-                } else {
-                    nav.showSnackbar("Posted to r/\(n)")
+                if postId == nil {
+                    busyLabel = "Opening your post…"
+                    postId = await repo.findMyNewPost(subreddit: n, title: t)
                 }
-            } catch let e as SubmitError {
-                UINotificationFeedbackGenerator().notificationOccurred(.error)
-                busy = false
-                errorField = e.target
-                error = e.errorDescription
+                // The OC tag only where the community has it, as Kotlin; refused, it says so.
+                var ocRefused = false
+                if d.oc, ocAllowed, !ocSent, let postId {
+                    do { try await repo.setOriginalContent(postId, subreddit: n) } catch { ocRefused = true }
+                }
+                // The screen is still there: on to the post. Left meanwhile: only the word that it went up.
+                if nav.showingHome, !screen.gone {
+                    nav.pop()
+                    if let postId { nav.push(.post(subreddit: n, postId: postId)) }
+                    if ocRefused {
+                        nav.showSnackbar("Posted, but Reddit didn't take the OC tag")
+                    } else if postId == nil {
+                        nav.showSnackbar("Posted to r/\(n)")
+                    }
+                } else {
+                    nav.showSnackbar(ocRefused ? "Posted, but Reddit didn't take the OC tag" : "Posted to r/\(n)")
+                }
             } catch {
                 UINotificationFeedbackGenerator().notificationOccurred(.error)
                 busy = false
-                errorField = nil
-                self.error = errorText(error)
+                busyLabel = nil
+                let reddit = error as? SubmitError
+                errorField = reddit?.target
+                self.error = reddit?.errorDescription ?? errorText(error)
+                // Left meanwhile: the alert has no screen to show on.
+                if !nav.showingHome || screen.gone {
+                    nav.showSnackbar("Your post wasn't sent, and is kept as a draft: \(reddit?.errorDescription ?? errorText(error))")
+                } else if app.session.username == user {
+                    // What was changed while it was sending (nothing is saved meanwhile).
+                    // Its send has ended by now: the draft is this screen's own again.
+                    if let key { app.drafts.setSending(key, user: user, false) }
+                    saveDraft()
+                }
             }
         }
     }
 
     private func leave() {
+        // Read now: the post may finish while the question is up, and the screen go with it.
+        let sending = busy
+        let nav = app.navigator
+        let screen = presence
         Task {
             let ok = await Overlays.alert(
-                inlineTask != nil ? "Stop the upload?" : "Leave while adding?",
-                message: "Your post is kept as a draft; the file being added isn't.",
+                sending ? "Leave while it's posting?" : inlineTask != nil ? "Stop the upload?" : "Leave while adding?",
+                message: sending ? "Your post is still being sent, and will go up if Reddit takes it." : "Your post is kept as a draft; the file being added isn't.",
                 buttons: [(title: "Stay", role: .cancel, value: false), (title: "Leave", role: .destructive, value: true)]
             )
-            if ok == true {
+            // Posted meanwhile: the screen has gone by itself.
+            if ok == true, !screen.gone {
                 inlineTask?.cancel()
                 nav.pop()
             }

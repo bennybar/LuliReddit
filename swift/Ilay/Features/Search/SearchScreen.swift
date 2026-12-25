@@ -209,6 +209,8 @@ struct SearchScreen: View {
     /// in the field the same way.
     @State private var flair: String?
     @State private var tab = "Posts"
+    /// The search the page was opened with has run.
+    @State private var started = false
     /// Communities named like what's being typed (#190), asked once typing pauses.
     @State private var suggestions: [Subreddit] = []
     /// The page's width: the bar's field spans it (a bar item only takes what it asks for).
@@ -463,7 +465,9 @@ struct SearchScreen: View {
         }
         .task {
             app.savedSearches.refresh()
-            if vm.query.isEmpty {
+            // The opening query runs once: back here after clearing it, the field stays empty.
+            if vm.query.isEmpty && !started {
+                started = true
                 if initialSort != nil || initialTime != nil {
                     vm.setFilters(sort: initialSort ?? vm.sort, time: initialTime ?? vm.time)
                 }

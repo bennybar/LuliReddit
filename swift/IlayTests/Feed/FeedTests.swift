@@ -98,6 +98,25 @@ private func config(_ display: PostDisplay, width: CGFloat = 402, carousel: Bool
         XCTAssertEqual(source.state.items, ["a"])
         XCTAssertNil(source.state.error)
     }
+
+    func testARefreshThatFailsKeepsTheRowsTheErrorViewIsForAnEmptyList() async {
+        var fail = false
+        let source = PagedSource<String> { @MainActor _ in
+            if fail { throw URLError(.notConnectedToInternet) }
+            return Listing(items: ["a"], after: nil)
+        }
+        source.start()
+        await eventually { !source.state.loading }
+        fail = true
+        await source.load().value
+        XCTAssertEqual(source.state.items, ["a"])
+        XCTAssertNil(source.state.error)
+        XCTAssertFalse(source.state.loading)
+
+        let empty = PagedSource<String> { @MainActor _ in throw URLError(.notConnectedToInternet) }
+        await empty.load().value
+        XCTAssertNotNil(empty.state.error)
+    }
 }
 
 /// SwipeActionsTest.kt tested a hand-made gesture state machine. Swipes are UIKit's list
@@ -186,6 +205,49 @@ final class FeedVisibilityTests: XCTestCase {
 
     func testAPageBoundaryRepeatingAPostKeepsIdsUnique() {
         XCTAssertEqual(visible([post("a"), post("b"), post("a")]), ["a", "b"])
+    }
+}
+
+/// Port of HideReadTest.kt: For You hides read posts at the next load (#490); the Hide read posts button (#493).
+final class HideReadTests: XCTestCase {
+    private func ids(_ s: String...) -> [Post] { s.map { id in post(id) { $0.feedReason = "For you" } } }
+
+    private func shown(_ state: FeedState) -> [String] {
+        let v = FeedVisibility(posts: state.posts, seen: state.readAtLoad, hiddenIds: [], dismissedIds: [], hiddenSubs: [], filters: ContentFilters(), viewing: nil)
+        return state.posts.filter { v.why($0) == nil }.map(\.id)
+    }
+
+    func testAPostReadAfterTheListLoadedStaysUntilTheNextLoad() {
+        var loaded = FeedState(posts: ids("a", "b", "c"), sort: .hot, time: .day, readAtLoad: ["a"])
+        // b read meanwhile (Mark read on scroll): still there.
+        XCTAssertEqual(shown(loaded), ["b", "c"])
+        // The next load sees it read.
+        loaded.readAtLoad = ["a", "b"]
+        XCTAssertEqual(shown(loaded), ["c"])
+    }
+
+    func testANewPageHidesItsReadPostsButNotOnesAlreadyInTheList() {
+        let loaded = FeedState(posts: ids("a", "b", "c"), sort: .hot, time: .day, after: "t3_c")
+        // b and d read by now; b was shown before, d is new; c comes again at the page boundary.
+        let more = loaded.plusPage(ids("c", "d", "e"), after: "t3_e", read: ["b", "c", "d"])
+        XCTAssertEqual(more.readAtLoad, ["d"])
+        XCTAssertEqual(shown(more), ["a", "b", "c", "c", "e"])
+        XCTAssertEqual(more.after, "t3_e")
+    }
+
+    func testHidingReadPostsGoesToTheFirstPostLeftBelowTheOneOnTop() {
+        // The issue's example: 1–3 read, 3 on top; 4 onward unread.
+        let before = ids("1", "2", "3", "4", "5", "6", "7")
+        XCTAssertEqual(firstLeftFrom(before, read: ["1", "2", "3"], top: "3"), "4")
+        // Read posts below the top are skipped too.
+        XCTAssertEqual(firstLeftFrom(before, read: ["3", "4", "5"], top: "3"), "6")
+    }
+
+    func testNoScrollWhenTheTopPostStaysIsUnknownOrNothingIsLeftBelow() {
+        let before = ids("1", "2", "3")
+        XCTAssertNil(firstLeftFrom(before, read: ["1"], top: "2"))
+        XCTAssertNil(firstLeftFrom(before, read: ["1"], top: nil))
+        XCTAssertNil(firstLeftFrom(before, read: ["2", "3"], top: "2"))
     }
 }
 
@@ -312,12 +374,14 @@ final class FeedVisibilityTests: XCTestCase {
         var cached: Listing<Post>?
         var cachedIsOld = false // saved longer ago than any age limit asked for
         var calls: [String?] = []
+        var limits: [Int] = []
         var gate: CheckedContinuation<Void, Never>?
         var holdNext = false
 
         var source: FeedSource {
             FeedSource(
-                posts: { @MainActor [self] _, _, after in
+                posts: { @MainActor [self] _, _, after, limit in
+                    limits.append(limit)
                     calls.append(after)
                     if holdNext {
                         holdNext = false
@@ -353,8 +417,8 @@ final class FeedVisibilityTests: XCTestCase {
         stub.cached = Listing(items: [post("old")])
         stub.pages[nil] = .failure(URLError(.notConnectedToInternet))
         let c = FeedController(key: "cats", source: stub.source)
-        c.start()
-        await eventually { !c.isBuilding }
+        // A pull, not start(): that one waits 3 s and 10 s between its tries (#393).
+        await c.refresh()
         XCTAssertEqual(stub.calls.count, 2)
         XCTAssertEqual(ids(c), ["old"])
     }
@@ -406,8 +470,9 @@ final class FeedVisibilityTests: XCTestCase {
         let stub = Stub()
         stub.pages[nil] = .failure(URLError(.notConnectedToInternet))
         let c = FeedController(key: "cats", source: stub.source)
-        c.start()
-        await eventually { c.ui.isError }
+        // A pull, not start(): that one waits 3 s and 10 s between its tries (#393).
+        await c.refresh()
+        XCTAssertTrue(c.ui.isError)
     }
 
     func testAPageInFlightForTheOldListIsDropped() async {
@@ -475,6 +540,72 @@ final class FeedVisibilityTests: XCTestCase {
         c.refreshIfStale(maxAgeMillis: 0)
         await eventually { stub.calls.count == 2 }
         try? await Task.sleep(for: .milliseconds(20))
+        XCTAssertEqual(c.ui.state?.hasPending, false)
+    }
+
+    // A page was loading when a quiet reload began and then failed: the list stays, without
+    // the spinner of the page that was dropped, and pages again.
+    func testAReloadThatFailsClearsTheSpinnerOfThePageItDropped() async {
+        let stub = Stub()
+        stub.pages[nil] = .success(Listing(items: [post("a")], after: "p2"))
+        stub.pages["p2"] = .success(Listing(items: [post("b")], after: nil))
+        let c = FeedController(key: "cats", source: stub.source)
+        await c.refresh()
+        stub.holdNext = true
+        c.loadMore()
+        await eventually { stub.gate != nil }
+        XCTAssertEqual(c.ui.state?.loadingMore, true)
+        stub.pages[nil] = .failure(URLError(.notConnectedToInternet))
+        await c.refresh()
+        XCTAssertEqual(ids(c), ["a"])
+        XCTAssertEqual(c.ui.state?.loadingMore, false)
+        stub.gate?.resume()
+        try? await Task.sleep(for: .milliseconds(20))
+        XCTAssertEqual(ids(c), ["a"])
+        c.loadMore()
+        await eventually { ids(c) == ["a", "b"] }
+    }
+
+    // The saved page painted for one sort isn't what a failed load of another sort falls back to.
+    func testASortChangeOverThePaintedSavedPageDoesNotKeepItsPosts() async {
+        let stub = Stub()
+        stub.cached = Listing(items: [post("old")], after: "c")
+        stub.holdNext = true
+        let c = FeedController(key: "cats", source: stub.source)
+        c.start()
+        await eventually { ids(c) == ["old"] && stub.gate != nil }
+        stub.cached = nil // the new sort has no saved page
+        stub.pages[nil] = .failure(URLError(.notConnectedToInternet))
+        c.changeSort(.top, time: .week)
+        await eventually { c.ui.isError }
+        XCTAssertEqual(ids(c), [])
+        stub.gate?.resume()
+    }
+
+    // #408: a list showing few of its posts asks for the next ones 100 at a time.
+    func testCatchingUpAsksForBigPages() async {
+        let stub = Stub()
+        stub.pages[nil] = .success(Listing(items: [post("a")], after: "p2"))
+        stub.pages["p2"] = .success(Listing(items: [post("b")], after: "p3"))
+        let c = FeedController(key: "cats", source: stub.source)
+        await c.refresh()
+        c.loadMore(catchUp: true)
+        await eventually { ids(c) == ["a", "b"] }
+        XCTAssertEqual(stub.limits, [25, 100])
+    }
+
+    // A page staged behind "New posts" doesn't keep an old list from loading anew.
+    func testAnOldListWithAStagedPageStillLoadsAnew() async {
+        let stub = Stub()
+        stub.pages[nil] = .success(Listing(items: [post("a")], after: "p2"))
+        let c = FeedController(key: "cats", source: stub.source)
+        await c.refresh()
+        stub.pages[nil] = .success(Listing(items: [post("new"), post("a")], after: "q2"))
+        c.refreshIfStale(maxAgeMillis: 0)
+        await eventually { c.ui.state?.hasPending == true }
+        stub.pages[nil] = .success(Listing(items: [post("newer")], after: "r2"))
+        c.reloadIfOld(maxAgeMillis: 0)
+        await eventually { ids(c) == ["newer"] }
         XCTAssertEqual(c.ui.state?.hasPending, false)
     }
 

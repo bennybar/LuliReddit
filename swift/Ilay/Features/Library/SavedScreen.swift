@@ -78,10 +78,11 @@ import SwiftUI
     }
 
     /// A type filter or unsaving can leave too few rows to scroll (or none):
-    /// keep fetching, within a bound, until there's a screenful.
+    /// keep fetching, within a bound, until there's a screenful. Not after a failed
+    /// page: that would ask again at once, forever; the footer offers Retry.
     func fillIfShort() {
         let s = source.state
-        if s.items.count < 10 && s.hasMore && !s.loading && !s.loadingMore && loaded.count < 500 {
+        if s.items.count < 10 && s.hasMore && !s.loading && !s.loadingMore && !s.moreFailed && loaded.count < 500 {
             source.loadMore()
         }
     }
@@ -96,7 +97,16 @@ import SwiftUI
                 app.navigator.showSnackbar("Removed from Saved", actionLabel: "Undo") { [self] in
                     setRemoved(fullname, false)
                     if let post { app.postOverrides.setSaved(post, saved: true) }
-                    Task { try? await app.repository.setSaved(fullname, saved: true) }
+                    Task {
+                        do {
+                            try await app.repository.setSaved(fullname, saved: true)
+                        } catch {
+                            // Not saved again after all: out of the list, as Reddit has it.
+                            setRemoved(fullname, true)
+                            if let post { app.postOverrides.setSaved(post, saved: false) }
+                            app.navigator.showActionError("save", error)
+                        }
+                    }
                 }
             } catch {
                 setRemoved(fullname, false)
