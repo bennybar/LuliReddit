@@ -16,8 +16,9 @@ import kotlinx.coroutines.flow.update
 
 /**
  * Commenters' profile pictures (#133), by lowercased name. Reddit's comments .json has
- * none. They come by account id, 100 a request, for at most 200 new commenters at a
- * time (#185): the first page, the full page and loaded "more replies" (#217). With the
+ * none. They come by account id, 100 a request, for every new commenter (#519: at most
+ * 200 at a time, the rest marked asked anyway, left a long thread's later commenters
+ * without one): the first page, the full page and loaded "more replies" (#217). With the
  * website sign-in too, on the API host as the session (#501): it used to read pictures
  * from extra GraphQL comment pages, a few at most, so later replies went without.
  * Kept here for this thread and the next ones. In memory only.
@@ -44,17 +45,20 @@ class AuthorAvatars {
         val known = _icons.value
         val ids = CommentTree.flatten(comments, emptySet())
             .filter { it.authorFullname.startsWith("t2_") && it.author.lowercase() !in known }
-            .map { it.authorFullname }.distinct().filter { askedIds.add(it) }.take(200)
-        if (ids.isEmpty()) return
-        val found = try {
-            HashMap<String, String>().apply { for (batch in ids.chunked(100)) putAll(app.repository.getUserIcons(batch)) }
-        } catch (e: CancellationException) {
-            throw e
-        } catch (_: Exception) {
-            askedIds.removeAll(ids.toSet())
-            return
+            .map { it.authorFullname }.distinct().filter { askedIds.add(it) }
+        // Each batch shows as it comes; a failed one and those after it are asked again next time.
+        ids.chunked(100).forEachIndexed { i, batch ->
+            val found = try {
+                app.repository.getUserIcons(batch)
+            } catch (e: CancellationException) {
+                askedIds.removeAll(ids.drop(i * 100).toSet())
+                throw e
+            } catch (_: Exception) {
+                askedIds.removeAll(ids.drop(i * 100).toSet())
+                return
+            }
+            add(found)
         }
-        add(found)
     }
 
     /** Posters waiting to be asked for, by account id. Main thread only. */

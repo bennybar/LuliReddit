@@ -498,6 +498,17 @@ fun PostDetailScreen(subreddit: String, postId: String, focusCommentId: String?)
         if (currentMatchId == id && !barSearch.open) currentMatchId = null
         revealId = null
     }
+    // A link to one comment (#520): its thread opens on the post, often a long way above
+    // it, so go to the comment once it's in, the same way. Once per opening.
+    var focusShown by rememberSaveable { mutableStateOf(false) }
+    if (focusCommentId != null && !focusShown) {
+        LaunchedEffect(Unit) {
+            val id = "t1_$focusCommentId"
+            withTimeoutOrNull(20_000) { snapshotFlow { latestFlat.any { it.fullname == id } }.first { it } } ?: return@LaunchedEffect
+            focusShown = true
+            revealId = id
+        }
+    }
 
     val fab = rememberFabScroll()
     // Settings › Hide thread buttons while scrolling (#210): from a finger's drag until

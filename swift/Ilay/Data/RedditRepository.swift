@@ -814,6 +814,12 @@ final class RedditRepository: Sendable {
         // no author, body or timestamp. Fill those in from what was sent, or
         // the new comment shows up blank (it looked like the reply vanished).
         if !c.body.isEmpty, c.author != "[deleted]" { return c }
+        // The comment as Reddit has it, by its id: your flair in the community too, which
+        // the filled-in copy below can't know (#521).
+        if let info = try? await client.getApi("/api/info", [("id", c.fullname)])["data"]["children"][0] {
+            let full = Comment.fromChild(info, depth)
+            if !full.body.isEmpty { return full }
+        }
         let username = await app.session.username
         return c.with {
             $0.author = username

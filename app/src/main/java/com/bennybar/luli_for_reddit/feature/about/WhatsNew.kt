@@ -55,6 +55,15 @@ class Release(val version: String, val date: String, val highlights: List<String
  */
 val CHANGELOG = listOf(
     Release(
+        "2.0.201", "Dec 25, 2026",
+        listOf(
+            "A link to a comment opens on that comment, highlighted for a moment, instead of at the top of the post (#520)",
+            "With the website sign-in, a comment you post shows your flair in that community straight away (#521)",
+            "In long threads, every commenter's profile picture loads, not only the first 200 (#519)",
+            "The Posts tab and menus use Material's current rounded home icon (#518)",
+        ),
+    ),
+    Release(
         "2.0.200", "Dec 24, 2026",
         listOf(
             "A hidden spoiler covers its emojis too, and spoilers are drawn as rounded boxes (#517)",

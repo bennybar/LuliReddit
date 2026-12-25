@@ -748,6 +748,15 @@ class RedditRepository(val client: RedditClient) {
         // no author, body or timestamp. Fill those in from what was sent, or
         // the new comment shows up blank (it looked like the reply vanished).
         if (c.body.isNotEmpty() && c.author != "[deleted]") return c
+        // The comment as Reddit has it, by its id: your flair in the community too, which
+        // the filled-in copy below can't know (#521).
+        try {
+            val info = client.getApi("/api/info", mapOf("id" to c.fullname))["data"]["children"][0]
+            if (info != null) Comment.fromChild(info, depth).takeIf { it.body.isNotEmpty() }?.let { return it }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+        }
         return c.copy(
             author = app.session.username,
             body = text,

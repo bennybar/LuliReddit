@@ -17,7 +17,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.key
 import androidx.lifecycle.viewmodel.compose.viewModel
-import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ModalBottomSheet
@@ -686,7 +685,7 @@ private suspend fun showFavoritesSheet(mainTitle: String, favorites: List<HomeFa
                 Column(Modifier.navigationBarsPadding()) {
                     MenuLabel("Show on Home")
                     MenuGroup {
-                        item(mainTitle, Icons.Rounded.Home, selected = selected == null) { done("") }
+                        item(mainTitle, com.bennybar.luli_for_reddit.ui.HomeFilledIcon, selected = selected == null) { done("") }
                         for (f in favorites) {
                             item(
                                 favoriteLabel(f),

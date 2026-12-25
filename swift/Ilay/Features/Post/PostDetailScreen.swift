@@ -24,6 +24,9 @@ struct PostDetailScreen: View {
     @State private var currentMatchId: String?
     // A reply just posted: once it's in the list, scroll to it and highlight it for a moment.
     @State private var revealId: String?
+    // A link to one comment (#520): its thread opens on the post, often a long way above it,
+    // so it goes to the comment once it's in, as `revealId` does. Once per opening.
+    @State private var focusShown = false
     // Your own post's sub's post flairs: "Edit flair" only shows where there are some (#88).
     @State private var ownPostFlairs: [Flair] = []
     // Where you left this thread (#179): it reopens there once the comments are in. Once a
@@ -130,6 +133,11 @@ struct PostDetailScreen: View {
             .onChange(of: app.contentFilters.value) { _, _ in vm.refilter() }
             .task { await app.contentFilters.syncBlocked() }
             .onChange(of: revealId) { _, id in if let id { reveal(id) } }
+            .onChange(of: flat.count, initial: true) { _, _ in
+                guard let focusCommentId, !focusShown, flat.contains(where: { $0.fullname == "t1_\(focusCommentId)" }) else { return }
+                focusShown = true
+                revealId = "t1_\(focusCommentId)"
+            }
             .task(id: thread.flatMap { !username.isEmpty && $0.post.author == username ? $0.post.subreddit : nil }) {
                 if let post = thread?.post, !username.isEmpty, post.author == username {
                     ownPostFlairs = await app.repository.getLinkFlairs(post.subreddit)

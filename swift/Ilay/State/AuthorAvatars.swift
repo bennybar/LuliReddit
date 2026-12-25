@@ -1,8 +1,9 @@
 import Foundation
 
 /// Commenters' profile pictures (#133), by lowercased name. Reddit's comments .json has
-/// none. They come by account id, 100 a request, for at most 200 new commenters at a
-/// time (#185): the first page, the full page and loaded "more replies" (#217). With the
+/// none. They come by account id, 100 a request, for every new commenter (#519: at most
+/// 200 at a time used to leave a long thread's later commenters without one): the first
+/// page, the full page and loaded "more replies" (#217). With the
 /// website sign-in too, on the API host as the session (#501): it used to read pictures
 /// from extra GraphQL comment pages, a few at most, so later replies went without.
 /// Kept here for this thread and the next ones. In memory only.
@@ -28,20 +29,19 @@ import Foundation
         guard app.settings.value.showsCommentPictures else { return }
         var ids: [String] = []
         for c in CommentTree.flatten(comments, []) where c.authorFullname.hasPrefix("t2_") && icons[c.author.lowercased()] == nil {
-            if ids.count < 200, askedIds.insert(c.authorFullname).inserted { ids.append(c.authorFullname) }
+            if askedIds.insert(c.authorFullname).inserted { ids.append(c.authorFullname) }
         }
-        var found: [String: String] = [:]
+        // Each batch shows as it comes; a failed one and those after it are asked again next time.
         var start = 0
         while start < ids.count {
             let batch = Array(ids[start..<min(start + 100, ids.count)])
             guard let icons = try? await app.repository.getUserIcons(batch) else {
-                askedIds.subtract(ids)
+                askedIds.subtract(ids[start...])
                 return
             }
-            found.merge(icons) { _, new in new }
+            add(icons)
             start += 100
         }
-        add(found)
     }
 
     /// Posters waiting to be asked for, by account id.

@@ -83,7 +83,6 @@ import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.DynamicFeed
 import androidx.compose.material.icons.rounded.FilterList
 import androidx.compose.material.icons.rounded.LocalFireDepartment
-import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.StarBorder
@@ -329,7 +328,7 @@ internal fun ExploreTab(selected: Boolean = true) {
                                 shape = shape,
                                 interactionSource = press,
                             ) {
-                                Icon(if (postsAll) Icons.Rounded.Home else Icons.Rounded.Public, null, Modifier.size(18.dp))
+                                Icon(if (postsAll) com.bennybar.luli_for_reddit.ui.HomeFilledIcon else Icons.Rounded.Public, null, Modifier.size(18.dp))
                                 Spacer(Modifier.width(8.dp))
                                 Text(if (postsAll) "Frontpage" else "All")
                             }

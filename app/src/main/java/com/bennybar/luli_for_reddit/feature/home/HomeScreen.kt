@@ -106,11 +106,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AccountCircle
 import androidx.compose.material.icons.outlined.Explore
-import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.NotificationsActive
 import androidx.compose.material.icons.rounded.AccountCircle
 import androidx.compose.material.icons.rounded.Explore
-import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Mail
 import androidx.compose.material.icons.rounded.MailOutline
 import androidx.compose.material3.AlertDialog
@@ -168,7 +166,7 @@ private const val NOTIF_PROMPTED_PREF = "notifyInboxPrompted"
 private class NavItem(val off: ImageVector, val on: ImageVector, val label: String)
 
 private val navItems = listOf(
-    NavItem(Icons.Outlined.Home, Icons.Rounded.Home, "Posts"),
+    NavItem(com.bennybar.luli_for_reddit.ui.HomeOutlinedIcon, com.bennybar.luli_for_reddit.ui.HomeFilledIcon, "Posts"),
     NavItem(Icons.Outlined.Explore, Icons.Rounded.Explore, "Explore"),
     NavItem(Icons.Rounded.MailOutline, Icons.Rounded.Mail, "Inbox"),
     NavItem(Icons.Outlined.AccountCircle, Icons.Rounded.AccountCircle, "Profile"),
