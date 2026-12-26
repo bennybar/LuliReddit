@@ -16,13 +16,16 @@ struct ContentFilters: Equatable, Sendable, Copyable {
     var users: [String]
     /// Users you've blocked, as Reddit last listed them plus any blocked here since (#453): lowercase.
     var blocked: [String]
+    /// [hideNsfw] in search too (#471); off: only in feeds.
+    var hideNsfwInSearch: Bool
+    var hidesNsfwInSearch: Bool { hideNsfw && hideNsfwInSearch }
 
     /// All keywords as one whole-word, any-script pattern ("cat" doesn't hide
     /// "vacation"), compiled once per filter set — it used to be compiled per
     /// keyword per post, each time a feed list was recomputed.
     private var keywordRegex: Re?
 
-    init(keywords: [String] = [], domains: [String] = [], flairs: [String] = [], subreddits: [String] = [], hideNsfw: Bool = false, collapseAutoMod: Bool = false, users: [String] = [], blocked: [String] = []) {
+    init(keywords: [String] = [], domains: [String] = [], flairs: [String] = [], subreddits: [String] = [], hideNsfw: Bool = false, collapseAutoMod: Bool = false, users: [String] = [], blocked: [String] = [], hideNsfwInSearch: Bool = true) {
         self.keywords = keywords
         self.domains = domains
         self.flairs = flairs
@@ -31,6 +34,7 @@ struct ContentFilters: Equatable, Sendable, Copyable {
         self.collapseAutoMod = collapseAutoMod
         self.users = users
         self.blocked = blocked
+        self.hideNsfwInSearch = hideNsfwInSearch
         keywordRegex = ContentFilters.regex(keywords)
     }
 
@@ -44,6 +48,7 @@ struct ContentFilters: Equatable, Sendable, Copyable {
     static func == (a: ContentFilters, b: ContentFilters) -> Bool {
         a.keywords == b.keywords && a.domains == b.domains && a.flairs == b.flairs && a.subreddits == b.subreddits
             && a.hideNsfw == b.hideNsfw && a.collapseAutoMod == b.collapseAutoMod && a.users == b.users && a.blocked == b.blocked
+            && a.hideNsfwInSearch == b.hideNsfwInSearch
     }
 
     var isEmpty: Bool { keywords.isEmpty && domains.isEmpty && flairs.isEmpty && subreddits.isEmpty && blocked.isEmpty && !hideNsfw }
@@ -100,7 +105,7 @@ final class ContentFiltersStore: UserScoped {
             return
         }
         func g(_ k: String) -> [String] { m[k].arr()?.compactMap { $0.content() } ?? [] }
-        value = ContentFilters(keywords: g("keywords"), domains: g("domains"), flairs: g("flairs"), subreddits: g("subreddits"), hideNsfw: m["hideNsfw"].isTrue(), collapseAutoMod: m["collapseAutoMod"].isTrue(), users: g("users"), blocked: g("blocked"))
+        value = ContentFilters(keywords: g("keywords"), domains: g("domains"), flairs: g("flairs"), subreddits: g("subreddits"), hideNsfw: m["hideNsfw"].isTrue(), collapseAutoMod: m["collapseAutoMod"].isTrue(), users: g("users"), blocked: g("blocked"), hideNsfwInSearch: m["hideNsfwInSearch"].bool() ?? true)
     }
 
     private func set(_ next: ContentFilters) {
@@ -108,7 +113,7 @@ final class ContentFiltersStore: UserScoped {
         let json: JsonElement = [
             "keywords": .strings(next.keywords), "domains": .strings(next.domains),
             "flairs": .strings(next.flairs), "subreddits": .strings(next.subreddits),
-            "hideNsfw": .bool(next.hideNsfw), "collapseAutoMod": .bool(next.collapseAutoMod),
+            "hideNsfw": .bool(next.hideNsfw), "hideNsfwInSearch": .bool(next.hideNsfwInSearch), "collapseAutoMod": .bool(next.collapseAutoMod),
             "users": .strings(next.users), "blocked": .strings(next.blocked),
         ]
         prefs.setString(key, json.encoded())
@@ -149,6 +154,7 @@ final class ContentFiltersStore: UserScoped {
 
     func remove(_ type: String, _ v: String) { set(withList(type, list(type).filter { $0 != v })) }
     func setHideNsfw(_ v: Bool) { set(value.with { $0.hideNsfw = v }) }
+    func setHideNsfwInSearch(_ v: Bool) { set(value.with { $0.hideNsfwInSearch = v }) }
     func setCollapseAutoMod(_ v: Bool) { set(value.with { $0.collapseAutoMod = v }) }
 
     /// The account [syncBlocked] last ran for: once per account a run, so threads don't each ask.

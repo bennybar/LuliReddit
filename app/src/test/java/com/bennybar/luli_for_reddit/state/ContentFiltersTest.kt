@@ -61,6 +61,13 @@ class ContentFiltersTest {
     }
 
     @Test
+    fun hideNsfwCoversSearchUnlessTurnedOff() {
+        assertTrue(ContentFilters(hideNsfw = true).hidesNsfwInSearch)
+        assertFalse(ContentFilters(hideNsfw = true, hideNsfwInSearch = false).hidesNsfwInSearch)
+        assertFalse(ContentFilters().hidesNsfwInSearch)
+    }
+
+    @Test
     fun hideNsfw() {
         assertTrue(ContentFilters(hideNsfw = true).hides(post("x", nsfw = true)))
         assertFalse(ContentFilters().hides(post("x", nsfw = true)))

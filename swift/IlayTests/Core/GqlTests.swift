@@ -275,13 +275,16 @@ final class GqlSearchTests: XCTestCase {
     func testAFeedPagesPostIdsSkipAdsItsCursorIsTheLastPost() {
         let data = json(#"""
         {"subredditV3":{"elements":{"edges":[
-           {"node":{"__typename":"CellGroup","groupId":"t3_a","id":"x"}},
+           {"node":{"__typename":"CellGroup","groupId":"t3_a","id":"x","cells":[{"__typename":"TitleCell"},{"__typename":"MetadataCell","detailsString":"r/Pics"}]}},
            {"node":{"__typename":"CellGroup","groupId":"t3_ad","adPayload":{"impressionId":"1"}}},
            {"node":{"__typename":"CellGroup","groupId":"t3_a"}},
            {"node":{"__typename":"CellGroup","id":"t3_b"}},
+           {"node":{"__typename":"CellGroup","groupId":"t3_c","cells":[{"__typename":"TitleCell"},{"__typename":"MetadataCell","detailsString":"u/Spez"}]}},
            {"node":{"__typename":"CellGroup","groupId":"carousel_1"}}]}}}
         """#).obj()!
-        XCTAssertEqual(gqlFeedPostIds(data), ["t3_a", "t3_b"])
+        let posts = gqlFeedPosts(data)
+        XCTAssertEqual(posts.map(\.id), ["t3_a", "t3_b", "t3_c"])
+        XCTAssertEqual(posts.map(\.community), ["pics", nil, "u_spez"])
         let q = gqlFeedQuery("pics", .top, .week, "t3_b")!
         XCTAssertEqual(q.operation, "SubredditFeedSdui")
         XCTAssertEqual(q.variables["subredditName"].str(), "pics")

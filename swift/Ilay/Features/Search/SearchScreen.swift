@@ -19,7 +19,7 @@ struct SearchFetcher {
             posts: {
                 var page = try await repo.searchPosts($0, subreddit: $1, after: $2, sort: $3, time: $4)
                 // "Hide NSFW posts" (Content filters) applies to results too (#94).
-                if await MainActor.run(body: { app.contentFilters.value.hideNsfw }) { page.items = page.items.filter { !$0.over18 } }
+                if await MainActor.run(body: { app.contentFilters.value.hidesNsfwInSearch }) { page.items = page.items.filter { !$0.over18 } }
                 return page
             },
             subreddits: { try await repo.searchSubreddits($0) },
@@ -443,7 +443,7 @@ struct SearchScreen: View {
             guard !restricted, authorTokens.isEmpty, flair == nil, t.count >= 2, t != vm.query else { suggestions = []; return }
             try? await Task.sleep(for: .milliseconds(350))
             if Task.isCancelled { return }
-            let hideNsfw = app.contentFilters.value.hideNsfw
+            let hideNsfw = app.contentFilters.value.hidesNsfwInSearch
             // Not once these words were searched while it was asked.
             if let found = try? await app.repository.subredditSuggestions(t), t != vm.query {
                 suggestions = found.filter { !(hideNsfw && $0.over18) }
@@ -501,7 +501,7 @@ struct SearchScreen: View {
                 }
             case "Subreddits":
                 // "Hide NSFW posts" (Content filters) keeps NSFW communities out too (#94).
-                let subs = app.contentFilters.value.hideNsfw ? vm.subs.filter { !$0.over18 } : vm.subs
+                let subs = app.contentFilters.value.hidesNsfwInSearch ? vm.subs.filter { !$0.over18 } : vm.subs
                 tabResults(error: vm.subsError, empty: subs.isEmpty) {
                     ForEach(subs, id: \.name) { s in
                         ResultRow(name: s.name, iconUrl: s.iconUrl, title: subredditName(s.namePrefixed), subtitle: "\(compactNumber(s.subscribers)) members", route: .subreddit(name: s.name)) {

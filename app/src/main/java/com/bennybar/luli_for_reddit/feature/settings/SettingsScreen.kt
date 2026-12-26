@@ -304,7 +304,7 @@ private const val CUSTOM_MODEL = "\u0000custom"
 // what's read or hidden, how things look, how you get around, then threads and media.
 private val SETTINGS_CATEGORIES = listOf(
     listOf(
-        Triple("Feed", "Posts tab feed, For You, sort", Icons.Outlined.DynamicFeed),
+        Triple("Feed", "Home tab feed, For You, sort", Icons.Outlined.DynamicFeed),
         Triple("Read & hidden", "Read posts, history, filters, NSFW", Icons.Outlined.VisibilityOff),
         Triple("Digest", "The day's notable posts from your communities", Icons.Outlined.Newspaper),
     ),
@@ -461,7 +461,7 @@ fun SettingsList(
             pickOption(PostSort.entries.map { PickOption(it, it.label) }, s.defaultSort)?.let(ctrl::setDefaultSort)
         })
         switch(
-            "Posts tab shows r/all", "Instead of your frontpage, which Explore's All button opens then. For You, Blend and Reddit Home don't apply. Reddit has retired r/all: with the website sign-in it stays empty.",
+            "Home tab shows r/all", "Instead of your frontpage, which Explore's All button opens then. For You, Blend and Reddit Home don't apply. Reddit has retired r/all: with the website sign-in it stays empty.",
             Icons.Rounded.Public, s.postsTabAll, ctrl::setPostsTabAll,
         )
         // Which feed the Posts tab shows: the same choice as the chips at its top, and
@@ -482,8 +482,8 @@ fun SettingsList(
             add(PickOption("subs", "Subscriptions", "Your subscriptions, sorted ${s.defaultSort.label}"))
         }
         tile(
-            "Posts tab feed",
-            if (s.postsTabAll) "r/all, while Posts tab shows r/all is on" else feedOptions.first { it.value == feedNow }.label,
+            "Home tab feed",
+            if (s.postsTabAll) "r/all, while Home tab shows r/all is on" else feedOptions.first { it.value == feedNow }.label,
             Icons.Rounded.AutoAwesome,
             onClick = launch {
                 val pick = pickOption(feedOptions, feedNow) ?: return@launch
@@ -732,9 +732,15 @@ fun SettingsList(
         ) { showHiddenSubsDialog() }
         // Content filters' switch, here too: beside the blur is where people look for it (#94).
         switch(
-            "Hide NSFW posts", "Remove them from feeds and search instead of blurring",
+            "Hide NSFW posts", "Remove them from feeds instead of blurring",
             Icons.Rounded.NoAdultContent, filters.hideNsfw, app.contentFilters::setHideNsfw,
         )
+        if (filters.hideNsfw) {
+            switch(
+                "Also in search", "Hide NSFW posts and communities from search results too",
+                Icons.Rounded.NoAdultContent, filters.hideNsfwInSearch, app.contentFilters::setHideNsfwInSearch,
+            )
+        }
         divider("read")
 
         // ---------------------------------------------------------------- Appearance
@@ -1039,11 +1045,11 @@ fun SettingsList(
             )
         }
         switch(
-            "Back scrolls Posts to top", "On the Posts tab, back scrolls the feed to the top",
+            "Back scrolls Home to top", "On the Home tab, back scrolls the feed to the top",
             Icons.Rounded.VerticalAlignTop, s.backScrollsToTop, ctrl::setBackScrollsToTop,
         )
         switch(
-            "Back leaves the app", "On the Posts tab, once there's nothing else for back to do. Off: back never leaves the app",
+            "Back leaves the app", "On the Home tab, once there's nothing else for back to do. Off: back never leaves the app",
             Icons.AutoMirrored.Rounded.ExitToApp, s.backLeavesApp, ctrl::setBackLeavesApp,
         )
         divider("navigation-bar")

@@ -4,6 +4,7 @@ import com.bennybar.luli_for_reddit.app
 import androidx.compose.runtime.Immutable
 import com.bennybar.luli_for_reddit.core.AppJson
 import com.bennybar.luli_for_reddit.core.arr
+import com.bennybar.luli_for_reddit.core.bool
 import com.bennybar.luli_for_reddit.core.get
 import com.bennybar.luli_for_reddit.core.isTrue
 import com.bennybar.luli_for_reddit.core.storage.Prefs
@@ -34,7 +35,11 @@ data class ContentFilters(
     val users: List<String> = emptyList(),
     /** Users you've blocked, as Reddit last listed them plus any blocked here since (#453): lowercase. */
     val blocked: List<String> = emptyList(),
+    /** [hideNsfw] in search too (#471); off: only in feeds. */
+    val hideNsfwInSearch: Boolean = true,
 ) {
+    val hidesNsfwInSearch: Boolean get() = hideNsfw && hideNsfwInSearch
+
     val isEmpty: Boolean
         get() = keywords.isEmpty() && domains.isEmpty() && flairs.isEmpty() && subreddits.isEmpty() && blocked.isEmpty() && !hideNsfw
 
@@ -103,7 +108,7 @@ class ContentFiltersStore(private val prefs: Prefs) : UserScoped {
             fun g(k: String) = m[k].arr()?.map { it.jsonPrimitive.content } ?: emptyList()
             ContentFilters(
                 g("keywords"), g("domains"), g("flairs"), g("subreddits"), m["hideNsfw"].isTrue(), m["collapseAutoMod"].isTrue(),
-                g("users"), g("blocked"),
+                g("users"), g("blocked"), m["hideNsfwInSearch"].bool() ?: true,
             )
         }.getOrDefault(ContentFilters())
     }
@@ -116,7 +121,7 @@ class ContentFiltersStore(private val prefs: Prefs) : UserScoped {
             buildJsonObject {
                 put("keywords", arr(next.keywords)); put("domains", arr(next.domains))
                 put("flairs", arr(next.flairs)); put("subreddits", arr(next.subreddits))
-                put("hideNsfw", next.hideNsfw); put("collapseAutoMod", next.collapseAutoMod)
+                put("hideNsfw", next.hideNsfw); put("hideNsfwInSearch", next.hideNsfwInSearch); put("collapseAutoMod", next.collapseAutoMod)
                 put("users", arr(next.users)); put("blocked", arr(next.blocked))
             }.toString(),
         )
@@ -151,6 +156,7 @@ class ContentFiltersStore(private val prefs: Prefs) : UserScoped {
 
     fun remove(type: String, v: String) = set(withList(type, list(type) - v))
     fun setHideNsfw(v: Boolean) = set(value.copy(hideNsfw = v))
+    fun setHideNsfwInSearch(v: Boolean) = set(value.copy(hideNsfwInSearch = v))
     fun setCollapseAutoMod(v: Boolean) = set(value.copy(collapseAutoMod = v))
 
     /** The account [syncBlocked] last ran for: once per account a run, so threads don't each ask. */

@@ -125,7 +125,7 @@ struct ManageMultiredditScreen: View {
                     Button("Delete feed", systemImage: "trash", role: .destructive) {
                         guard let multi = loaded else { return }
                         Task {
-                            guard await confirmDialog("Delete \"\(name)\"?", "This custom feed will be removed.", "Delete", destructive: true) else { return }
+                            guard await confirmDialog("Delete \"\(multi.displayName.isEmpty ? name : multi.displayName)\"?", "This custom feed will be removed.", "Delete", destructive: true) else { return }
                             do {
                                 try await repo.deleteMultireddit(multi.path)
                                 app.feed.loadMultireddits(force: true)

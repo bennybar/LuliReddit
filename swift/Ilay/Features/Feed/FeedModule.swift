@@ -48,6 +48,14 @@ import Observation
     @ObservationIgnored private var multisLoading = false
     @ObservationIgnored private var multisLoaded = false
 
+    /// [username]'s custom feed's name as shown: a renamed feed keeps [name] in its address (#527).
+    func multiName(_ username: String, _ name: String) -> String {
+        guard case let .data(mine) = multireddits,
+              let multi = mine.first(where: { $0.name == name && $0.owner().lowercased() == username.lowercased() }),
+              !multi.displayName.isEmpty else { return name }
+        return multi.displayName
+    }
+
     /// Loads the user's custom feeds once (or again with `force`).
     @discardableResult
     func loadMultireddits(force: Bool = false) -> Task<Void, Never>? {

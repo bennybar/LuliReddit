@@ -12,6 +12,12 @@ struct Release: Identifiable {
 /// 2.0 (the native app, with Reddit Home). Add the new release at the top
 /// with every release.
 let CHANGELOG = [
+    Release(version: "2.0.204", date: "Dec 26, 2026", highlights: [
+        "Best on the Frontpage, with the website sign-in, loads a proper batch of posts at a time instead of a few that trickle in (#531)",
+        "A renamed custom feed shows its new name when you open it (#527)",
+        "The first tab is called Home, and Saved is called Saved in the Profile menu (#530)",
+        "Hide NSFW posts has its own switch for search: turn off \"Also in search\" to hide them only in feeds (#471)",
+    ]),
     Release(version: "2.0.203", date: "Dec 25, 2026", highlights: [
         "\"Look further back\" looks twice as far with each tap (1,000, 2,000, then 4,000 posts), and shows how many posts it has looked through (#492)",
         "Usernames on comments are bolder in the Calm style (#524)",

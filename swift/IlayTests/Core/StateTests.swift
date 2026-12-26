@@ -29,6 +29,9 @@ final class ContentFiltersTests: XCTestCase {
 
     func testHideNsfw() {
         XCTAssertTrue(ContentFilters(hideNsfw: true).hides(post(title: "x", nsfw: true)))
+        // In search too, unless that's turned off (#471).
+        XCTAssertTrue(ContentFilters(hideNsfw: true).hidesNsfwInSearch)
+        XCTAssertFalse(ContentFilters(hideNsfw: true, hideNsfwInSearch: false).hidesNsfwInSearch)
         XCTAssertFalse(ContentFilters().hides(post(title: "x", nsfw: true)))
     }
 

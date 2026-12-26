@@ -287,7 +287,7 @@ final class FlutterPrefsCompatTests: XCTestCase {
         let filters = ContentFiltersStore(prefs: p)
         filters.onUserChanged("bob")
         XCTAssertEqual(filters.value.keywords, ["cat"])
-        XCTAssertTrue(filters.value.hideNsfw && filters.value.collapseAutoMod)
+        XCTAssertTrue(filters.value.hidesNsfwInSearch && filters.value.collapseAutoMod)
         let (client, _, _, _) = stubClient([:])
         let offline = OfflineStore(prefs: p, repo: RedditRepository(client: client), filesDir: tempDir())
         offline.onUserChanged("bob")

@@ -119,7 +119,7 @@ fun ManageMultiredditScreen(username: String, name: String) {
                             val ok = Overlays.show<Boolean> { done ->
                                 AlertDialog(
                                     onDismissRequest = { done(null) },
-                                    title = { Text("Delete \"$name\"?") },
+                                    title = { Text("Delete \"${multi.displayName.ifEmpty { name }}\"?") },
                                     text = { Text("This custom feed will be removed.") },
                                     dismissButton = { TextButton(onClick = { done(false) }) { Text("Cancel") } },
                                     confirmButton = { Button(onClick = { done(true) }) { Text("Delete") } },

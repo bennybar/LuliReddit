@@ -10,7 +10,8 @@ struct MultiredditScreen: View {
         let nav = app.navigator
         let me = app.session.username
         PostListView(feedKey: "m::\(username)::\(name)", fabScroll: fab)
-            .navigationTitle(name)
+            .navigationTitle(app.feed.multiName(username, name))
+            .task { app.feed.loadMultireddits() }
             .navigationBarTitleDisplayMode(.large)
             .toolbar {
                 ToolbarItemGroup(placement: .topBarTrailing) {

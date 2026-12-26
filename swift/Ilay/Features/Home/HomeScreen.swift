@@ -10,7 +10,7 @@ private struct NavItem {
 }
 
 private let navItems = [
-    NavItem(systemImage: "house", label: "Posts"),
+    NavItem(systemImage: "house", label: "Home"),
     NavItem(systemImage: "safari", label: "Explore"),
     NavItem(systemImage: "envelope", label: "Inbox"),
     NavItem(systemImage: "person.crop.circle", label: "Profile"),

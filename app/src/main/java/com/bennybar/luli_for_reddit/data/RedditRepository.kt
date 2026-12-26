@@ -261,14 +261,25 @@ class RedditRepository(val client: RedditClient) {
             val joined = if (subreddit == null && sort == PostSort.BEST) {
                 runCatching { getSubscribedSubreddits() }.getOrNull()?.map { it.name.lowercase() }?.toSet()?.takeIf { it.isNotEmpty() }
             } else null
+            // The recommended ones are dropped by the community named in the feed, before their posts
+            // are asked for, and pages are gathered until there's a screenful (#531): a page of 6
+            // or 24 mostly recommended left a post or two, two requests each time. Not for long:
+            // a slow connection shows the few it has.
+            val started = System.currentTimeMillis()
+            var ids = emptyList<String>()
             // PostsByIds drops removed posts, so a page can come back empty
             // while the feed goes on: skip ahead a few pages, not end it there.
             for (i in 0 until 5) {
                 val (operation, hash, vars) = gqlFeedQuery(subreddit, sort, time, cursor) ?: throw RedditApiException(403)
-                val ids = gqlFeedPostIds(client.gql(operation, hash, vars))
-                val posts = getPostsByIds(ids).let { all -> if (joined == null) all else all.filter { it.subreddit.lowercase() in joined } }
-                cursor = ids.lastOrNull()
+                val page = gqlFeedPosts(client.gql(operation, hash, vars))
+                ids = ids + page.filter { (_, community) -> joined == null || community == null || community in joined }.map { it.first }
+                cursor = page.lastOrNull()?.first
+                if (joined != null && cursor != null && i < 4 && ids.size < 10 &&
+                    (ids.isEmpty() || System.currentTimeMillis() - started < 3_000)
+                ) continue
+                val posts = getPostsByIds(ids.distinct()).let { all -> if (joined == null) all else all.filter { it.subreddit.lowercase() in joined } }
                 if (posts.isNotEmpty() || cursor == null) return@orGql Listing(posts, cursor)
+                ids = emptyList()
             }
             Listing(emptyList(), null)
         }

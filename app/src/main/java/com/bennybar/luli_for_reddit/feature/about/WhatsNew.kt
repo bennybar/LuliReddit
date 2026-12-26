@@ -55,6 +55,17 @@ class Release(val version: String, val date: String, val highlights: List<String
  */
 val CHANGELOG = listOf(
     Release(
+        "2.0.204", "Dec 26, 2026",
+        listOf(
+            "Best on the Frontpage, with the website sign-in, loads a proper batch of posts at a time instead of a few that trickle in (#531)",
+            "Going back from a post on a user's page returns to where you were in the list, not the top (#529)",
+            "A renamed custom feed shows its new name when you open it (#527)",
+            "The floating button opens and folds faster, with a bounce both ways (#528)",
+            "The first tab is called Home, and Saved is called Saved in the Profile menu (#530)",
+            "Hide NSFW posts has its own switch for search: turn off \"Also in search\" to hide them only in feeds (#471)",
+        ),
+    ),
+    Release(
         "2.0.203", "Dec 25, 2026",
         listOf(
             "Swiping back while a page is still opening goes back cleanly, without the two pages trading places (#525)",

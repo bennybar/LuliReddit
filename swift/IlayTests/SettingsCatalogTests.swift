@@ -31,7 +31,7 @@ final class SettingsCatalogTests: XCTestCase {
         XCTAssertEqual(found("no such setting anywhere"), [])
         // One from each category.
         for (query, section) in [
-            ("posts tab feed", "Feed"), ("content filters", "Read & hidden"), ("accent", "Appearance"),
+            ("home tab feed", "Feed"), ("content filters", "Read & hidden"), ("accent", "Appearance"),
             ("top bar", "Navigation"), ("default comment sort", "Posts & comments"),
             // With Appearance's sample thread (#400), as on Android (settingsMoves).
             ("comment style", "Appearance"),
@@ -45,7 +45,7 @@ final class SettingsCatalogTests: XCTestCase {
 
     func testACategoryShowsOnlyItsOwnSettings() {
         let feed = titles(section: "Feed")
-        XCTAssertTrue(feed.contains("Posts tab feed"))
+        XCTAssertTrue(feed.contains("Home tab feed"))
         XCTAssertFalse(feed.contains("Post display"))
         XCTAssertFalse(feed.contains("Top bar"))
     }

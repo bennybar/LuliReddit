@@ -5,15 +5,17 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import com.bennybar.luli_for_reddit.ui.pressMorphCorner
 import com.bennybar.luli_for_reddit.ui.SearchIcon
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
+import androidx.compose.foundation.layout.wrapContentWidth
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import kotlin.math.roundToInt
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.layout.Row
@@ -35,7 +37,6 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Edit
@@ -81,37 +82,43 @@ fun rememberFabScroll(): FabScroll {
 /**
  * A floating button with a label, or just its icon once scrolled, like Gmail's
  * Compose. Its own animation, not ExtendedFloatingActionButton's, which looked odd
- * beside Gmail's: it overshot and clipped the label (#65). Opening springs with a
- * little bounce, as Material 3 Expressive's motion; folding settles without one, so
- * the label never clips (#177). Corners as Material 3 Expressive's FAB, 16dp (#177); pressed,
- * they round out (#392), as the app's other buttons' press shapes.
+ * beside Gmail's: it clipped the label (#65). The button's width springs, quickly and with a
+ * bounce both ways, as Material 3 Expressive's motion (#528): the label keeps its own width
+ * under it and only fades, so it never squeezes (#177). Corners as Material 3 Expressive's
+ * FAB, 16dp (#177); pressed, they round out (#392), as the app's other buttons' press shapes.
  */
 @Composable
 fun CollapsingFab(icon: ImageVector, label: String, expanded: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
     val cs = MaterialTheme.colorScheme
     val press = remember { MutableInteractionSource() }
+    // 0: just the icon, 1: with the label; the spring goes a little past both.
+    val open = animateFloatAsState(if (expanded) 1f else 0f, spring(dampingRatio = 0.6f, stiffness = 800f), label = "fab")
     FloatingActionButton(
         onClick = onClick,
-        modifier = modifier,
+        modifier = modifier.layout { measurable, constraints ->
+            val folded = 56.dp.roundToPx()
+            val whole = measurable.maxIntrinsicWidth(constraints.maxHeight)
+            val width = (folded + (whole - folded) * open.value).roundToInt().coerceIn(0, constraints.maxWidth)
+            val p = measurable.measure(constraints.copy(minWidth = width, maxWidth = width))
+            layout(p.width, p.height) { p.place(0, 0) }
+        },
         shape = RoundedCornerShape(pressMorphCorner(press, rest = 16.dp, pressed = 28.dp)),
         interactionSource = press,
         containerColor = cs.primaryContainer,
         contentColor = cs.onPrimaryContainer,
     ) {
-        Row(Modifier.padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(
+            Modifier.wrapContentWidth(Alignment.Start, unbounded = true).padding(horizontal = 16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
             Icon(icon, if (expanded) null else label)
-            AnimatedVisibility(
-                expanded,
-                enter = expandHorizontally(spring(dampingRatio = 0.7f, stiffness = Spring.StiffnessMediumLow), Alignment.Start) +
-                    fadeIn(tween(220, delayMillis = 60)),
-                exit = shrinkHorizontally(spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMediumLow), Alignment.Start) +
-                    fadeOut(tween(180)),
-            ) {
-                Row {
-                    Spacer(Modifier.width(12.dp))
-                    Text(label, maxLines = 1, softWrap = false, overflow = TextOverflow.Clip)
-                }
-            }
+            Spacer(Modifier.width(12.dp))
+            Text(
+                label,
+                Modifier.graphicsLayer { alpha = open.value.coerceIn(0f, 1f) }
+                    .then(if (expanded) Modifier else Modifier.clearAndSetSemantics {}),
+                maxLines = 1, softWrap = false,
+            )
         }
     }
 }

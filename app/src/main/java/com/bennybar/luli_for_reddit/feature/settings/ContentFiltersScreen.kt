@@ -100,8 +100,14 @@ fun ContentFiltersScreen() {
             item("gap") { Spacer(Modifier.height(12.dp)) }
             item("nsfw") {
                 SwitchTile(
-                    "Hide NSFW posts", "Remove them from feeds and search instead of blurring", Icons.Rounded.NoAdultContent,
+                    "Hide NSFW posts", "Remove them from feeds instead of blurring", Icons.Rounded.NoAdultContent,
                     filters.hideNsfw, onChange = store::setHideNsfw,
+                )
+            }
+            if (filters.hideNsfw) item("nsfwSearch") {
+                SwitchTile(
+                    "Also in search", "Hide NSFW posts and communities from search results too", Icons.Rounded.NoAdultContent,
+                    filters.hideNsfwInSearch, onChange = store::setHideNsfwInSearch,
                 )
             }
         }

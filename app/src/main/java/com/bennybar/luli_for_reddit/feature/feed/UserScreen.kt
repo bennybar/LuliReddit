@@ -252,7 +252,7 @@ fun UserProfileBody(
     onSwitchAccount: (() -> Unit)? = null,
     // How far the header is slid away (0 = all shown, only at a list's top): the Profile
     // tab's big title opens again only then (#247).
-    headerOffsetState: MutableFloatState = remember { mutableFloatStateOf(0f) },
+    headerOffsetState: MutableFloatState = rememberSaveable { mutableFloatStateOf(0f) },
     // The community page's header (#293): the banner under the status bar, this bar's
     // buttons over it. Null: the plain header under the screen's own bar.
     bannerBar: BannerBar? = null,
@@ -428,7 +428,8 @@ fun UserProfileBody(
                         repo.getUserPosts(username, after = a, sort = sort, time = sortTime)
                             .let { if (hideNsfw) it.copy(items = it.items.filter { p -> !p.over18 }) else it }
                     }.also { posts?.source = it },
-                    listState = posts?.let { p -> remember(sortKey, hideNsfw) { LazyListState().also { p.listState = it } } },
+                    // Saved, so the list is where it was on the way back from a post (#529).
+                    listState = posts?.let { p -> rememberSaveable(sortKey, hideNsfw, saver = LazyListState.Saver) { LazyListState() }.also { p.listState = it } },
                     itemKey = Post::id,
                     listModifier = listModifier,
                     scrollTop = toTop,

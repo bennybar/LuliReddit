@@ -409,7 +409,7 @@ fun SearchScreen(subreddit: String?, query: String?, sort: String? = null, time:
     // While typing (#190): communities named like it, asked once typing pauses. One small
     // request a pause; none inside a subreddit's search.
     val typing = !restricted && author == null && flair == null && text.trim().length >= 2 && text.trim() != state.query
-    val hideNsfw = app.contentFilters.state.collectAsStateWithLifecycle().value.hideNsfw
+    val hideNsfw = app.contentFilters.state.collectAsStateWithLifecycle().value.hidesNsfwInSearch
     val suggestions by produceState(emptyList<Subreddit>(), text, typing) {
         if (!typing) {
             value = emptyList()
@@ -564,7 +564,7 @@ fun SearchScreen(subreddit: String?, query: String?, sort: String? = null, time:
                             ErrorView(state.subsError, onRetry = { vm.search(state.query, saveRecent = false) })
                         } else {
                             // "Hide NSFW posts" (Content filters) keeps NSFW communities out too (#94).
-                            val hideNsfw = app.contentFilters.state.collectAsStateWithLifecycle().value.hideNsfw
+                            val hideNsfw = app.contentFilters.state.collectAsStateWithLifecycle().value.hidesNsfwInSearch
                             val subs = if (hideNsfw) state.subs.filter { !it.over18 } else state.subs
                             RefreshableResults(subs.isEmpty(), "No subreddits found", vm, state.query) {
                                 // One grouped container, its rows pressing as the app's others (#452).
@@ -790,7 +790,7 @@ private fun ResultTile(name: String, iconUrl: String?, title: String, subtitle: 
 private fun PostsTab(state: SearchState, vm: SearchViewModel) {
     var refreshing by remember { mutableStateOf(false) }
     // "Hide NSFW posts" (Content filters) applies to results too (#94).
-    val hideNsfw = app.contentFilters.state.collectAsStateWithLifecycle().value.hideNsfw
+    val hideNsfw = app.contentFilters.state.collectAsStateWithLifecycle().value.hidesNsfwInSearch
     val posts = remember(state.posts, hideNsfw) { if (hideNsfw) state.posts.filter { !it.over18 } else state.posts }
     val scope = rememberCoroutineScope()
     val nav = LocalNavigator.current

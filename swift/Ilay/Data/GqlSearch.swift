@@ -127,15 +127,21 @@ func gqlFeedQuery(_ subreddit: String?, _ sort: PostSort, _ time: TopTime, _ aft
     return (operation, hash, o)
 }
 
-/// The post ids (t3_…) on a page of a feed. The feed itself is server-driven
+/// The posts on a page of a feed: each one's id (t3_…) and its community as Post.subreddit has
+/// it, lowercase (nil if the page doesn't say). The feed itself is server-driven
 /// UI: each post comes as cells named by its id, among ads and other cells.
-func gqlFeedPostIds(_ data: JsonObject) -> [String] {
-    (data.values.first["elements"]["edges"].arr() ?? []).compactMap { e -> String? in
+func gqlFeedPosts(_ data: JsonObject) -> [(id: String, community: String?)] {
+    var seen = Set<String>()
+    return (data.values.first["elements"]["edges"].arr() ?? []).compactMap { e -> (id: String, community: String?)? in
         guard let n = e["node"].obj() else { return nil }
         if let ad = n["adPayload"], ad != .null { return nil }
-        guard let id = n["groupId"].str() ?? n["id"].str(), id.hasPrefix("t3_") else { return nil }
-        return id
-    }.uniqued()
+        guard let id = n["groupId"].str() ?? n["id"].str(), id.hasPrefix("t3_"), seen.insert(id).inserted else { return nil }
+        let name = n["cells"].arr()?.first { $0["__typename"].str() == "MetadataCell" }?["detailsString"].str()?.lowercased()
+        guard let name else { return (id, nil) }
+        if name.hasPrefix("r/") { return (id, String(name.dropFirst(2))) }
+        if name.hasPrefix("u/") { return (id, "u_" + name.dropFirst(2)) } // a post on a profile
+        return (id, nil)
+    }
 }
 
 // "2026-10-04T00:26:11.575000+0000": up to 9 fraction digits, offset with or without a colon.

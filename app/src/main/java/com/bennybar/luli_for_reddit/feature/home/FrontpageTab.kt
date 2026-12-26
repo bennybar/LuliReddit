@@ -136,7 +136,7 @@ internal fun FrontpageTab(selected: Boolean) {
     val nav = LocalNavigator.current
     val username = currentUsername()
     val settings by app.settings.state.collectAsStateWithLifecycle()
-    // Settings → "Posts tab shows r/all": plain r/all here, and Explore's All button opens the frontpage.
+    // Settings → "Home tab shows r/all": plain r/all here, and Explore's All button opens the frontpage.
     val postsAll = settings.postsTabAll
     val mainKey = settings.postsTabKey
     val forYou = !postsAll && settings.forYouFeed

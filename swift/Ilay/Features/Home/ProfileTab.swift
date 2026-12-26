@@ -120,7 +120,7 @@ struct ProfileTab: View {
                 Button("Read later", systemImage: "arrow.down.circle") { nav.push(.offline) }
                 Button(drafts == 0 ? "Drafts" : "Drafts · \(drafts)", systemImage: "square.and.pencil") { nav.push(.drafts) }
                 Button("Summaries", systemImage: "sparkles") { nav.push(.summaries) }
-                Button("Search saved", systemImage: "bookmark") { nav.push(.saved) }
+                Button("Saved", systemImage: "bookmark") { nav.push(.saved) }
             }
         }
     }

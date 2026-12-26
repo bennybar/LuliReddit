@@ -146,15 +146,23 @@ internal fun gqlFeedQuery(subreddit: String?, sort: PostSort, time: TopTime, aft
 }
 
 /**
- * The post ids (t3_…) on a page of a feed. The feed itself is server-driven
+ * The posts on a page of a feed: each one's id (t3_…) and its community as Post.subreddit has
+ * it, lowercase (null if the page doesn't say). The feed itself is server-driven
  * UI: each post comes as cells named by its id, among ads and other cells.
  */
-internal fun gqlFeedPostIds(data: JsonObject): List<String> =
+internal fun gqlFeedPosts(data: JsonObject): List<Pair<String, String?>> =
     (data.values.firstOrNull()["elements"]["edges"].arr() ?: emptyList()).mapNotNull { e ->
         val n = e["node"].obj() ?: return@mapNotNull null
         if (n["adPayload"].let { it != null && it !is JsonNull }) return@mapNotNull null
-        (n["groupId"].str() ?: n["id"].str())?.takeIf { it.startsWith("t3_") }
-    }.distinct()
+        val id = (n["groupId"].str() ?: n["id"].str())?.takeIf { it.startsWith("t3_") } ?: return@mapNotNull null
+        val name = n["cells"].arr()?.firstOrNull { it["__typename"].str() == "MetadataCell" }["detailsString"].str()?.lowercase()
+        id to when {
+            name == null -> null
+            name.startsWith("r/") -> name.drop(2)
+            name.startsWith("u/") -> "u_" + name.drop(2) // a post on a profile
+            else -> null
+        }
+    }.distinctBy { it.first }
 
 /** A GraphQL time in epoch seconds, or 0. */
 internal fun gqlSeconds(iso: String?): Double =

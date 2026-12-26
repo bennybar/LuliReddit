@@ -16,7 +16,7 @@ struct FrontpageTab: View {
     var body: some View {
         let zoom = homeZoom ?? ownZoom
         let settings = app.settings.value
-        // Settings → "Posts tab shows r/all": plain r/all here, and Explore's All button opens the frontpage.
+        // Settings → "Home tab shows r/all": plain r/all here, and Explore's All button opens the frontpage.
         let postsAll = settings.postsTabAll
         let engines = app.feed.engines
         let hasEngines = !postsAll && engines != nil

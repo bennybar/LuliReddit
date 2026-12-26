@@ -158,13 +158,14 @@ class GqlSearchTest {
     fun `a feed page's post ids skip ads, its cursor is the last post`() {
         val data = AppJson.parseToJsonElement(
             """{"subredditV3":{"elements":{"edges":[
-               {"node":{"__typename":"CellGroup","groupId":"t3_a","id":"x"}},
+               {"node":{"__typename":"CellGroup","groupId":"t3_a","id":"x","cells":[{"__typename":"TitleCell"},{"__typename":"MetadataCell","detailsString":"r/Pics"}]}},
                {"node":{"__typename":"CellGroup","groupId":"t3_ad","adPayload":{"impressionId":"1"}}},
                {"node":{"__typename":"CellGroup","groupId":"t3_a"}},
                {"node":{"__typename":"CellGroup","id":"t3_b"}},
+               {"node":{"__typename":"CellGroup","groupId":"t3_c","cells":[{"__typename":"TitleCell"},{"__typename":"MetadataCell","detailsString":"u/Spez"}]}},
                {"node":{"__typename":"CellGroup","groupId":"carousel_1"}}]}}}""",
         ).jsonObject
-        assertEquals(listOf("t3_a", "t3_b"), gqlFeedPostIds(data))
+        assertEquals(listOf("t3_a" to "pics", "t3_b" to null, "t3_c" to "u_spez"), gqlFeedPosts(data))
         val (operation, _, vars) = gqlFeedQuery("pics", PostSort.TOP, TopTime.WEEK, "t3_b")!!
         assertEquals("SubredditFeedSdui", operation)
         assertEquals("pics", vars["subredditName"].str())

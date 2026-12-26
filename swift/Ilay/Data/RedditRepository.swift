@@ -346,15 +346,27 @@ final class RedditRepository: Sendable {
                let subs = try? await self.getSubscribedSubreddits(), !subs.isEmpty {
                 joined = Set(subs.map { $0.name.lowercased() })
             }
+            // The recommended ones are dropped by the community named in the feed, before their posts
+            // are asked for, and pages are gathered until there's a screenful (#531): a page of 6
+            // or 24 mostly recommended left a post or two, two requests each time. Not for long:
+            // a slow connection shows the few it has.
+            let started = nowMillis()
+            var ids: [String] = []
             // PostsByIds drops removed posts, so a page can come back empty
             // while the feed goes on: skip ahead a few pages, not end it there.
-            for _ in 0..<5 {
+            for i in 0..<5 {
                 guard let q = gqlFeedQuery(subreddit, sort, time, cursor) else { throw RedditApiException(statusCode: 403) }
-                let ids = gqlFeedPostIds(try await self.client.gql(q.operation, q.hash, q.variables))
+                let page = gqlFeedPosts(try await self.client.gql(q.operation, q.hash, q.variables))
+                for p in page where !ids.contains(p.id) {
+                    if let joined, let community = p.community, !joined.contains(community) { continue }
+                    ids.append(p.id)
+                }
+                cursor = page.last?.id
+                if joined != nil, cursor != nil, i < 4, ids.count < 10, ids.isEmpty || nowMillis() - started < 3_000 { continue }
                 var posts = try await self.getPostsByIds(ids)
                 if let joined { posts = posts.filter { joined.contains($0.subreddit.lowercased()) } }
-                cursor = ids.last
                 if !posts.isEmpty || cursor == nil { return Listing(items: posts, after: cursor) }
+                ids = []
             }
             return Listing(items: [])
         }

@@ -44,6 +44,10 @@ fun MultiredditScreen(username: String, name: String) {
     val listState = rememberFeedListState()
     val settings by app.settings.state.collectAsStateWithLifecycle()
     val feedKey = "m::$username::$name"
+    // A renamed feed keeps the old name in its address: its title comes from your list (#527).
+    LaunchedEffect(Unit) { app.feed.loadMultireddits() }
+    val mine = (app.feed.multireddits.collectAsStateWithLifecycle().value as? Async.Data)?.value
+    val title = mine?.firstOrNull { it.name == name && it.owner().equals(username, ignoreCase = true) }?.displayName?.ifEmpty { null } ?: name
     val fab = rememberFabScroll()
     var refreshRequests by remember { mutableIntStateOf(0) } // the Refresh floating button
     var hideReadRequests by remember { mutableIntStateOf(0) } // the Hide read posts floating button
@@ -78,7 +82,7 @@ fun MultiredditScreen(username: String, name: String) {
                 hideReadRequests = hideReadRequests,
                 header = {
                     Text(
-                        name,
+                        title,
                         Modifier.fillMaxWidth().padding(start = 16.dp, top = 12.dp, end = 16.dp),
                         style = MaterialTheme.typography.headlineMedium,
                         fontWeight = FontWeight.ExtraBold,
@@ -89,7 +93,7 @@ fun MultiredditScreen(username: String, name: String) {
             )
             HidingTopBar(bar, fade = !settings.floatingChips) {
                 BloomTopBar(
-                    name,
+                    title,
                     // Manage (or Copy), and the rest in the ⋯ menu, so the feed's name has room (#112).
                     actions = {
                         val mine = username.equals(app.session.username, ignoreCase = true)
