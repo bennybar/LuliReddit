@@ -417,6 +417,15 @@ internal fun redditLinkLabel(p: Post): String? {
     return if (p.crosspostParent != null && route.subreddit != "_") "Crossposted from ${subredditName(route.subreddit)}" else "Reddit post"
 }
 
+/** [post] as its card shows it: translated once its ⋯ → Translate is done. */
+@Composable
+private fun rememberTranslated(post: Post): Post {
+    val flow = remember(post.id) { PostTranslations.state.map { it[post.id] }.distinctUntilChanged() }
+    @SuppressLint("StateFlowValueCalledInComposition")
+    val translation by flow.collectAsState(initial = PostTranslations.state.value[post.id])
+    return remember(post, translation) { translation?.applyTo(post) ?: post }
+}
+
 /** Whether [post] is in the local history (read). */
 @Composable
 fun rememberSeen(postId: String): State<Boolean> {
@@ -493,14 +502,16 @@ fun PostCard(listed: Post, modifier: Modifier = Modifier, swipeOverride: Pair<Sw
                 null -> null
             }
             CompositionLocalProvider(LocalReadTextDim provides (dimRead && settings.dimReadTextOnly)) {
+                // The actions keep the post itself: sharing or replying isn't about its translation.
+                val shown = rememberTranslated(post)
                 when (settings.postDisplay) {
-                    PostDisplay.LARGE -> LargeCard(post, actions, settings, dim, glow)
-                    PostDisplay.CARD -> CardsCard(post, actions, settings, dim, glow)
-                    PostDisplay.MINI -> MiniCard(post, actions, settings, dim, glow)
-                    PostDisplay.CALM -> CalmCard(post, actions, settings, dim, glow)
-                    PostDisplay.CALM_CARDS -> CalmCardsCard(post, actions, settings, dim, glow)
-                    PostDisplay.COMPACT -> CompactCard(post, actions, settings, dim, glow)
-                    PostDisplay.COMPACT_CARDS -> CompactCardsCard(post, actions, settings, dim, glow)
+                    PostDisplay.LARGE -> LargeCard(shown, actions, settings, dim, glow)
+                    PostDisplay.CARD -> CardsCard(shown, actions, settings, dim, glow)
+                    PostDisplay.MINI -> MiniCard(shown, actions, settings, dim, glow)
+                    PostDisplay.CALM -> CalmCard(shown, actions, settings, dim, glow)
+                    PostDisplay.CALM_CARDS -> CalmCardsCard(shown, actions, settings, dim, glow)
+                    PostDisplay.COMPACT -> CompactCard(shown, actions, settings, dim, glow)
+                    PostDisplay.COMPACT_CARDS -> CompactCardsCard(shown, actions, settings, dim, glow)
                 }
             }
         }

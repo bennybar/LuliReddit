@@ -17,6 +17,10 @@ import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material.icons.outlined.PermMedia
 import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material.icons.outlined.Translate
+import com.bennybar.luli_for_reddit.feature.media.findActivity
+import com.bennybar.luli_for_reddit.core.AppLock
+import com.bennybar.luli_for_reddit.askToUnlock
+import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.Storage
 import androidx.compose.material.icons.outlined.ManageAccounts
@@ -322,7 +326,7 @@ private val SETTINGS_CATEGORIES = listOf(
     ),
     listOf(
         Triple("Data & storage", "Recently visited, cache, backup", Icons.Outlined.Storage),
-        Triple("Account", "Login, Giphy key, API usage, sign out", Icons.Outlined.ManageAccounts),
+        Triple("Account", "Login, app lock, API usage, sign out", Icons.Outlined.ManageAccounts),
     ),
     listOf(Triple("About", "Version, updates, licenses", Icons.Outlined.Info)),
 )
@@ -1612,6 +1616,22 @@ fun SettingsList(
                 nav.push(Route.RedditWeb(RedditWeb.SETTINGS, "Reddit settings"))
             }
         }
+        switch(
+            "App lock",
+            if (AppLock.available) "Your phone's fingerprint, face or PIN to open Ilay, and again after a minute away"
+            else "Set up a screen lock on your phone first",
+            Icons.Outlined.Lock, s.appLock,
+            // Turning it on asks once: it shows that unlocking works here.
+            if (!AppLock.available && !s.appLock) null else { on ->
+                if (!on) ctrl.setAppLock(false)
+                else context.findActivity()?.askToUnlock("Turn on App lock") { ok ->
+                    if (ok) {
+                        AppLock.unlock()
+                        ctrl.setAppLock(true)
+                    }
+                }
+            },
+        )
         tile(
             "Giphy API key",
             if (giphyKeySet) "Key set — tap to change or remove" else "Optional — enables the GIF picker",

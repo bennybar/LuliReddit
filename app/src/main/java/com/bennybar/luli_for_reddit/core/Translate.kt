@@ -150,6 +150,33 @@ object Translate {
         Intent("com.android.settings.action.live_translate").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             .takeIf { it.resolveActivity(context.packageManager) != null }
 
+    /**
+     * Why there's nothing to translate [from] into: it's already in the phone's (and the
+     * second) language, or the phone can't translate it and no service is set up.
+     */
+    fun noTargets(from: String): String {
+        val second = app.settings.value.translateSecondLanguage
+        return if (sameLanguage(primary, from) && (second.isEmpty() || sameLanguage(second, from))) {
+            "Nothing to translate it into: it's in your phone's language. Add a second language in Settings → Translation."
+        } else {
+            "Your phone can't translate ${languageName(from)}. Set up a translation service in Settings → Translation."
+        }
+    }
+
+    /** A post neither the phone nor a service translated: a language to download, or it just failed. */
+    suspend fun explainFailure(context: Context, from: String, to: String) {
+        if (!needsDownload(context, from, to)) {
+            app.navigatorOrNull?.showSnackbar("Couldn't translate this post")
+            return
+        }
+        val settings = downloadSettings(context)
+        app.navigatorOrNull?.showSnackbar(
+            "Download ${languageName(from)} in your phone's Live Translate settings to translate it",
+            actionLabel = if (settings != null) "Open" else null,
+            onAction = { settings?.let(context::startActivity) },
+        )
+    }
+
     /** The language [text] is in (a code like "de"), when the phone is fairly sure. */
     suspend fun detect(context: Context, text: String): String? = withContext(Dispatchers.Default) {
         if (text.isBlank()) return@withContext null

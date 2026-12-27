@@ -257,6 +257,7 @@ struct PostSwipe {
     var go = [item(seen ? "Mark as unread" : "Mark as read", seen ? "circle" : "checkmark.circle") { a.toggleRead(seen: seen) }]
     go.append(item("Open \(post.subredditPrefixed.isEmpty ? "r/\(post.subreddit)" : post.subredditPrefixed)", "text.bubble") { a.openSubreddit() })
     if !post.author.isEmpty && post.author != "[deleted]" { go.append(item("Open \(userName(post.author, prefix: app.settings.value.subredditPrefix))", "person") { a.openAuthor() }) }
+    go.append(item(PostTranslations.shared[post] != nil ? "Show original" : "Translate", "translate") { Task { await PostTranslations.shared.toggle(post) } })
     if post.feedReason != nil, app.feed.engines != nil { go.append(item("Tune For You", "slider.horizontal.3") { a.tune() }) }
 
     var away = [item("Hide", "eye.slash", destructive: true) { a.hide() }]

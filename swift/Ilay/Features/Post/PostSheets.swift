@@ -434,6 +434,10 @@ private struct PostActionsSheet: View {
                             shareAsMedia(post)
                         }
                     }
+                    // On its card in the feed; the post's page has its own button.
+                    if onComment == nil {
+                        item("translate", PostTranslations.shared[post] != nil ? "Show original" : "Translate") { await PostTranslations.shared.toggle(post) }
+                    }
                     item("doc.on.doc", "Copy text") {
                         copyToClipboard(post.isSelf && !post.selftext.isEmpty ? post.selftext : post.title)
                     }

@@ -127,10 +127,7 @@ import SwiftUI
 
     /// ⋯ → Translate / Show original on one comment.
     func translate(_ c: Comment) {
-        vm?.translateComment(c.fullname) { targets in
-            await Overlays.alert("Translate", buttons: targets.map { (title: "Translate to \(Translate.languageName($0))", role: ButtonRole?.none, value: $0) }
-                + [(title: "Cancel", role: ButtonRole?.some(.cancel), value: "")]).flatMap(\.nilIfEmpty)
-        }
+        vm?.translateComment(c.fullname, pick: Translate.pick)
     }
 
     func block(_ c: Comment) {

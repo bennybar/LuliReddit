@@ -12,6 +12,11 @@ struct Release: Identifiable {
 /// 2.0 (the native app, with Reddit Home). Add the new release at the top
 /// with every release.
 let CHANGELOG = [
+    Release(version: "2.0.206", date: "Dec 27, 2026", highlights: [
+        "New: App lock (Settings › Account): Face ID, Touch ID or your passcode to open Ilay, and again after a minute away. Off by default",
+        "New: Translate in a post's ⋯ or long-press menu shows its title and text translated on the card, in any feed",
+        "The side bar's Inbox shows its unread count in a red badge, like the tab bar",
+    ]),
     Release(version: "2.0.205", date: "Dec 27, 2026", highlights: [
         "Hide NSFW posts can now spare the pages you open yourself: turn off \"Also in communities and custom feeds\" to hide them only in Home's feeds (#535)",
         "Blur NSFW media can be turned off inside NSFW communities only (#535)",

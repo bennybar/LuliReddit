@@ -687,7 +687,7 @@ private fun SideBar(selected: Int, current: Route?, unread: Int, open: Boolean, 
                 SideBarRow(
                     label = { Text(item.label) },
                     icon = { Icon(if (i == selected) item.on else item.off, null) },
-                    badge = if (i == 2 && unread > 0) ({ Text(if (unread > 99) "99+" else "$unread") }) else null,
+                    badge = if (i == 2 && unread > 0) ({ Badge { Text(if (unread > 99) "99+" else "$unread") } }) else null,
                     selected = i == selected,
                     onClick = { onTab(i) },
                 )

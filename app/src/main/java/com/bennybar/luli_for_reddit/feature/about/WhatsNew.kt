@@ -55,6 +55,14 @@ class Release(val version: String, val date: String, val highlights: List<String
  */
 val CHANGELOG = listOf(
     Release(
+        "2.0.206", "Dec 27, 2026",
+        listOf(
+            "New: App lock (Settings › Account): your phone's fingerprint, face or PIN to open Ilay, and again after a minute away. Off by default",
+            "New: Translate in a post's ⋯ menu shows its title and text translated on the card, in any feed",
+            "The side bar's Inbox shows its unread count in a coloured badge, like the bottom bar",
+        ),
+    ),
+    Release(
         "2.0.205", "Dec 27, 2026",
         listOf(
             "Hide NSFW posts can now spare the pages you open yourself: turn off \"Also in communities and custom feeds\" to hide them only in Home's feeds (#535)",

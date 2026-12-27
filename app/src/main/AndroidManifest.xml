@@ -8,6 +8,9 @@
     <!-- Installing an update Ilay downloaded itself (Settings › Install updates in the app). -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 
+    <!-- Settings › App lock. -->
+    <uses-permission android:name="android.permission.USE_BIOMETRIC" />
+
     <application
         android:name=".IlayApp"
         android:allowBackup="true"
@@ -55,6 +58,12 @@
                 <data android:host="preview.redd.it" />
             </intent-filter>
         </activity>
+
+        <!-- Settings › App lock: over the app until it's unlocked. -->
+        <activity
+            android:name=".LockActivity"
+            android:exported="false"
+            android:theme="@style/Theme.Ilay" />
 
         <!-- Share sheet entries for a Reddit link shared from another app:
              the summary over that app, or the post opened in Ilay. -->

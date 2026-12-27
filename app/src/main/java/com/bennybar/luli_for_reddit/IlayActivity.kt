@@ -14,6 +14,7 @@ import androidx.compose.animation.EnterTransition
 import com.bennybar.luli_for_reddit.feature.feed.CustomFeedsScreen
 import com.bennybar.luli_for_reddit.feature.about.WhatsNewScreen
 import android.view.KeyEvent
+import android.view.View
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
@@ -109,6 +110,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import com.bennybar.luli_for_reddit.core.Analytics
+import com.bennybar.luli_for_reddit.core.AppLock
 import androidx.compose.animation.AnimatedContentScope
 import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.SharedTransitionLayout
@@ -162,6 +164,8 @@ class IlayActivity : ComponentActivity() {
         }
         setContent {
             val settings by app.settings.state.collectAsStateWithLifecycle()
+            // With App lock on, no picture of what was open in Recents either.
+            LaunchedEffect(settings.appLock) { setRecentsScreenshotEnabled(!settings.appLock) }
             IlayTheme(settings) { AppRoot(pendingLink) }
         }
         com.bennybar.luli_for_reddit.feature.media.keepStatusBarSpace(findViewById(android.R.id.content))
@@ -267,6 +271,10 @@ class IlayActivity : ComponentActivity() {
 
     override fun onStart() {
         super.onStart()
+        // Settings › App lock: nothing of Ilay's shows under the lock's window as it opens.
+        val locked = AppLock.locked
+        findViewById<View>(android.R.id.content).visibility = if (locked) View.INVISIBLE else View.VISIBLE
+        if (locked) startActivity(Intent(this, LockActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NO_ANIMATION))
         app.forYou.redditHome.onAppForeground()
     }
 

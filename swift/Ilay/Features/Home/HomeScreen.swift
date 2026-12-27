@@ -291,10 +291,20 @@ private struct SideBar: View {
                 ForEach(tabOrder(), id: \.self) { i in
                     if i != 3 || username == nil {
                         Button { onPick { onTab(i) } } label: {
-                            Label(navItems[i].label, systemImage: navItems[i].systemImage)
-                                .foregroundStyle(.primary)
+                            HStack {
+                                Label(navItems[i].label, systemImage: navItems[i].systemImage)
+                                    .foregroundStyle(.primary)
+                                // Red, as the tab bar's: a list's own badge is plain grey text.
+                                if i == 2, unread > 0 {
+                                    Spacer()
+                                    Text(unread > 99 ? "99+" : "\(unread)")
+                                        .font(.footnote.weight(.semibold)).monospacedDigit()
+                                        .foregroundStyle(.white)
+                                        .padding(.horizontal, 7).padding(.vertical, 2)
+                                        .background(.red, in: .capsule)
+                                }
+                            }
                         }
-                        .badge(i == 2 ? unread : 0)
                         .listRowBackground(i == selected ? Color.accentColor.opacity(0.15) : nil)
                     }
                 }

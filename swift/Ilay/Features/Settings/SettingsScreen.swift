@@ -76,7 +76,7 @@ let settingsCategories: [[(title: String, subtitle: String, icon: String, color:
     ],
     [
         ("Data & storage", "Recently visited, cache, backup", "internaldrive.fill", .gray),
-        ("Account", "Login, Giphy key, API usage, sign out", "person.badge.key.fill", .orange),
+        ("Account", "Login, app lock, API usage, sign out", "person.badge.key.fill", .orange),
     ],
     [("About", "Version, what's new, licenses", "info.circle.fill", .gray)],
 ]
@@ -978,6 +978,19 @@ struct SettingsCatalog {
                 .redditWeb(url: RedditWeb.settings, title: "Reddit settings")
             )
         }
+        let canLock = AppLock.shared.available
+        b.toggle(
+            "App lock",
+            canLock ? "Face ID, Touch ID or your passcode to open Ilay, and again after a minute away" : "Set a passcode on your iPhone first",
+            s.appLock, enabled: canLock || s.appLock,
+            // Turning it on asks once: it shows that unlocking works here.
+            set: { on in
+                Task {
+                    if on, await !AppLock.shared.authenticate("Turn on App lock") { return }
+                    app.settings.setAppLock(on)
+                }
+            }
+        )
         let prompts = prompts
         let giphySet = secure.giphyKey
         b.tile("Giphy API key", giphySet ? "Key set — tap to change or remove" : "Optional — enables the GIF picker") {

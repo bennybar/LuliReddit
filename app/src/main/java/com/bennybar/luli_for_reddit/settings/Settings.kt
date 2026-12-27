@@ -306,6 +306,7 @@ data class Settings(
     val floatingChipsSolid: Boolean = true, // the floating chips sit on the top bar's background; off: transparent, as before 2.0.58 (#91)
     val fullBarNewPost: Boolean = true, // Full top bar: a New post button beside your avatar
     val trackHistory: Boolean = true,
+    val appLock: Boolean = false, // the phone's fingerprint, face or PIN to open Ilay (r/IlayFR)
     val saveSearchHistory: Boolean = true, // Search keeps your recent searches; off: none kept or shown (#302)
     val newPostsPill: Boolean = true, // a stale feed's fresh posts wait behind a "New posts" pill (#292)
     val showRecentlyVisited: Boolean = true, // Explore and the side bar list the subreddits you opened last

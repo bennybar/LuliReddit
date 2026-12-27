@@ -352,17 +352,7 @@ class CommentsViewModel(
             if (wanted != to) return@launch
             if (out == null) {
                 _state.update { it.copy(translating = false) }
-                val ctx = app.context
-                val settings = Translate.downloadSettings(ctx)
-                if (Translate.needsDownload(ctx, from, to)) {
-                    app.navigatorOrNull?.showSnackbar(
-                        "Download ${Translate.languageName(from)} in your phone's Live Translate settings to translate it",
-                        actionLabel = if (settings != null) "Open" else null,
-                        onAction = { settings?.let(ctx::startActivity) },
-                    )
-                } else {
-                    app.navigatorOrNull?.showSnackbar("Couldn't translate this post")
-                }
+                Translate.explainFailure(app.context, from, to)
                 return@launch
             }
             _state.update { it.copy(translating = false, translation = HashMap(translations), translatedTo = to) }
@@ -385,7 +375,7 @@ class CommentsViewModel(
             if (from == null) return@launch snack("Couldn't tell which language this comment is in")
             val targets = Translate.targets(ctx, from)
             val to = when (targets.size) {
-                0 -> return@launch snack(noTargets(from))
+                0 -> return@launch snack(Translate.noTargets(from))
                 1 -> targets.single()
                 else -> pick(targets) ?: return@launch
             }
@@ -398,19 +388,6 @@ class CommentsViewModel(
             }
             if (out == null) return@launch snack("Couldn't translate this comment")
             _state.update { it.copy(commentTranslations = it.commentTranslations + (fullname to out)) }
-        }
-    }
-
-    /**
-     * Why there's nothing to translate [from] into: it's already in the phone's (and the
-     * second) language, or the phone can't translate it and no service is set up.
-     */
-    private fun noTargets(from: String): String {
-        val second = app.settings.value.translateSecondLanguage
-        return if (Translate.sameLanguage(Translate.primary, from) && (second.isEmpty() || Translate.sameLanguage(second, from))) {
-            "Nothing to translate it into: it's in your phone's language. Add a second language in Settings → Translation."
-        } else {
-            "Your phone can't translate ${Translate.languageName(from)}. Set up a translation service in Settings → Translation."
         }
     }
 

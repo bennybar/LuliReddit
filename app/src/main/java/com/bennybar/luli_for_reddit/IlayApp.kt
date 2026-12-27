@@ -15,6 +15,7 @@ import coil3.network.okhttp.OkHttpNetworkFetcherFactory
 import coil3.request.crossfade
 import coil3.video.VideoFrameDecoder
 import com.bennybar.luli_for_reddit.core.Analytics
+import com.bennybar.luli_for_reddit.core.AppLock
 import com.bennybar.luli_for_reddit.core.net.Http
 import com.bennybar.luli_for_reddit.core.storage.FlutterMigration
 
@@ -28,6 +29,7 @@ class IlayApp : Application(), SingletonImageLoader.Factory {
         app.settings.reload()
         app.start()
         app.session.reload()
+        AppLock.start()
 
         Analytics.init(this)
         // Background inbox notifications (opt-in).

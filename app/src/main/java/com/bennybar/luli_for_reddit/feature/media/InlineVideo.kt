@@ -160,9 +160,14 @@ class InlineVideoPool(private val context: Context) {
 
             override fun onStart(owner: LifecycleOwner) {
                 foreground = true
-                if (_active.value != null && !covered) player?.play()
+                // Not under App lock's screen: [appUnlocked] resumes it.
+                if (_active.value != null && !covered && !com.bennybar.luli_for_reddit.core.AppLock.locked) player?.play()
             }
         })
+    }
+
+    fun appUnlocked() {
+        if (_active.value != null && !covered) player?.play()
     }
 
     /** Pauses the feed clip while a media viewer covers it; resumes after. */

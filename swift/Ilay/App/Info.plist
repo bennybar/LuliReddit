@@ -16,6 +16,7 @@
 	<key>UISupportedInterfaceOrientations</key><array><string>UIInterfaceOrientationPortrait</string><string>UIInterfaceOrientationLandscapeLeft</string><string>UIInterfaceOrientationLandscapeRight</string></array>
 	<key>NSPhotoLibraryAddUsageDescription</key><string>Ilay saves images and videos you choose to your library.</string>
 	<key>NSPhotoLibraryUsageDescription</key><string>Choose images to attach to posts, and save images and videos to your Ilay album.</string>
+	<key>NSFaceIDUsageDescription</key><string>Unlock Ilay when App lock is on.</string>
 	<key>NSCameraUsageDescription</key><string>Take photos to attach to posts.</string>
 	<key>UIBackgroundModes</key><array><string>fetch</string></array>
 	<key>BGTaskSchedulerPermittedIdentifiers</key><array><string>luli.inbox.poll</string></array>

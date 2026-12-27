@@ -84,6 +84,11 @@ final class IlayAppDelegate: NSObject, UIApplicationDelegate {
 }
 
 final class QuickActionSceneDelegate: NSObject, UIWindowSceneDelegate {
+    func scene(_ scene: UIScene, willConnectTo session: UISceneSession, options: UIScene.ConnectionOptions) {
+        guard !isRunningTests, let scene = scene as? UIWindowScene else { return }
+        AppLock.shared.attach(scene)
+    }
+
     func windowScene(_ windowScene: UIWindowScene, performActionFor shortcutItem: UIApplicationShortcutItem, completionHandler: @escaping (Bool) -> Void) {
         QuickActions.shared.perform(shortcutItem)
         completionHandler(true)

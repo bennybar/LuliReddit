@@ -93,6 +93,21 @@ enum Translate {
         return out
     }
 
+    /// Why there's nothing to translate `from` into: it's already in the phone's (and the
+    /// second) language, or the phone can't translate it and no service is set up.
+    @MainActor static func noTargets(from: String) -> String {
+        let second = app.settings.value.translateSecondLanguage
+        return sameLanguage(primary, from) && (second.isEmpty || sameLanguage(second, from))
+            ? "Nothing to translate it into: it's in your phone's language. Add a second language in Settings → Translation."
+            : "Your phone can't translate \(languageName(from)). Set up a translation service in Settings → Translation."
+    }
+
+    /// Which of two languages to translate into; nil when cancelled.
+    @MainActor static func pick(_ targets: [String]) async -> String? {
+        await Overlays.alert("Translate", buttons: targets.map { (title: "Translate to \(languageName($0))", role: ButtonRole?.none, value: $0) }
+            + [(title: "Cancel", role: ButtonRole?.some(.cancel), value: "")]).flatMap(\.nilIfEmpty)
+    }
+
     @MainActor
     private static func fallbackReady() async -> Bool {
         switch app.settings.value.translateService {

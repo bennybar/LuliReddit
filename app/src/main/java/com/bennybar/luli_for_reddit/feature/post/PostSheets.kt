@@ -68,6 +68,8 @@ import androidx.compose.material.icons.rounded.Block
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.LockOpen
 import androidx.compose.material.icons.outlined.Lock
+import androidx.compose.material.icons.outlined.Translate
+import com.bennybar.luli_for_reddit.feature.feed.PostTranslations
 import androidx.compose.material.icons.rounded.OfflinePin
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.Repeat
@@ -698,6 +700,13 @@ private fun PostActionsSheet(post: Post, onComment: (() -> Unit)?, onSort: (susp
                         } catch (e: Exception) {
                             snack("Couldn't save: ${friendlyError(e)}")
                         }
+                    }
+                }
+                // On its card in the feed; the post's page has its own button.
+                if (onComment == null) {
+                    val translated = post.id in PostTranslations.state.value
+                    act(Icons.Outlined.Translate, if (translated) "Show original" else "Translate") {
+                        if (translated) PostTranslations.showOriginal(post) else PostTranslations.translate(post)
                     }
                 }
                 act(Icons.Outlined.ContentCopy, "Copy text") {

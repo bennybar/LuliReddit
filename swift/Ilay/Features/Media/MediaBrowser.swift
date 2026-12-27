@@ -204,7 +204,8 @@ struct MediaBrowseFeed: Equatable {
         })
         observers.append(center.addObserver(forName: UIApplication.didBecomeActiveNotification, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated {
-                if self?.resumeAfterBackground == true { self?.player.play() }
+                // (Not behind App lock's screen.)
+                if self?.resumeAfterBackground == true, !AppLock.shared.locked { self?.player.play() }
             }
         })
         observers.append(observeAudioInterruptions(

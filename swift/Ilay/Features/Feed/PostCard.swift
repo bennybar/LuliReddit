@@ -774,7 +774,7 @@ private struct CardTitle: View {
 
     var body: some View {
         ReadDimmed(row: row) {
-            Text(row.post.title)
+            Text(PostTranslations.shared[row.post]?.title ?? row.post.title)
                 .font(font)
                 .titleWeight(row.config.postTitleWeight)
                 .foregroundStyle(.primary)
@@ -860,7 +860,7 @@ private struct SpoilerSnippet: View {
     var body: some View {
         Group {
             if shown {
-                Text(row.snippetText)
+                Text(PostTranslations.shared[row.post]?.snippet ?? row.snippetText)
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
                     .lineLimit(row.config.postTextLines > 0 ? row.config.postTextLines : lines)
@@ -902,7 +902,7 @@ private struct CardSnippet: View {
             SpoilerSnippet(row: row, lines: lines).id(row.id)
         } else if !row.snippet.isEmpty {
             ReadDimmed(row: row) {
-                Text(row.snippetText)
+                Text(PostTranslations.shared[row.post]?.snippet ?? row.snippetText)
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
                     .lineLimit(row.config.postTextLines > 0 ? row.config.postTextLines : lines)
