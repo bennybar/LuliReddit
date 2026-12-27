@@ -136,6 +136,13 @@ func bubbleRun(_ entries: [ChatEntry], _ i: Int) -> BubbleRun {
     return BubbleRun(first: !same(i - 1), last: !same(i + 1))
 }
 
+/// The messages to delete for a whole conversation: all of them, or none when one is yours.
+/// Reddit deletes only what you received, so the conversation would be back on the next refresh.
+func deletable(_ threads: [InboxItem], me: String) -> [String] {
+    let all = threads.flatMap(messages)
+    return all.contains { isMine($0, me: me) } ? [] : all.map(\.fullname)
+}
+
 /// The unread messages from others in `threads`, to mark read together.
 func unreadIn(_ threads: [InboxItem], me: String) -> [String] {
     threads.flatMap(messages).filter { $0.isNew && !isMine($0, me: me) }.map(\.fullname)

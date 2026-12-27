@@ -12,6 +12,10 @@ struct Release: Identifiable {
 /// 2.0 (the native app, with Reddit Home). Add the new release at the top
 /// with every release.
 let CHANGELOG = [
+    Release(version: "2.0.207", date: "Dec 27, 2026", highlights: [
+        "New: swipe left in the Inbox to hide one of Reddit's notifications (on Reddit too), or to delete a conversation under Messages",
+        "New: Translate as a swipe on posts: Settings › Posts & comments › Customize swipes",
+    ]),
     Release(version: "2.0.206", date: "Dec 27, 2026", highlights: [
         "New: App lock (Settings › Account): Face ID, Touch ID or your passcode to open Ilay, and again after a minute away. Off by default",
         "New: Translate in a post's ⋯ or long-press menu shows its title and text translated on the card, in any feed",

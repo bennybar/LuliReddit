@@ -1417,7 +1417,7 @@ private struct SwipeSettingsPage: View {
 
     private func row(_ label: String, _ key: String, _ value: SwipeAction, forPosts: Bool) -> some View {
         let options = SwipeAction.allCases.filter {
-            forPosts ? $0 != .collapse && $0 != .translate : $0 != .hide && $0 != .dismiss && $0 != .hideSub
+            forPosts ? $0 != .collapse : $0 != .hide && $0 != .dismiss && $0 != .hideSub
         }
         return Picker(label, selection: Binding(get: { value }, set: { app.settings.setSwipeAction(key, $0) })) {
             ForEach(options, id: \.self) { action in

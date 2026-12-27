@@ -18,7 +18,7 @@ struct PostTranslation {
     func fits(_ p: Post) -> Bool { p.title == from.title && p.selftext == from.selftext }
 }
 
-/// Posts translated in the feeds, one by one (their ⋯ menu, r/IlayFR), until the app closes.
+/// Posts translated in the feeds, one by one (their ⋯ menu or a swipe, r/IlayFR), until the app closes.
 @MainActor @Observable final class PostTranslations {
     static let shared = PostTranslations()
     private var state: [String: PostTranslation] = [:]

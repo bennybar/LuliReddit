@@ -112,6 +112,15 @@ internal fun bubbleRun(entries: List<ChatEntry>, i: Int): BubbleRun {
     return BubbleRun(first = !same(i - 1), last = !same(i + 1))
 }
 
+/**
+ * The messages to delete for a whole conversation: all of them, or none when one is yours.
+ * Reddit deletes only what you received, so the conversation would be back on the next refresh.
+ */
+internal fun deletable(threads: List<InboxItem>, me: String): List<String> {
+    val all = threads.flatMap { it.messages() }
+    return if (all.any { isMine(it, me) }) emptyList() else all.map { it.fullname }
+}
+
 /** The unread messages from others in [threads], to mark read together. */
 internal fun unreadIn(threads: List<InboxItem>, me: String): List<String> =
     threads.flatMap { it.messages() }.filter { it.isNew && !isMine(it, me) }.map { it.fullname }

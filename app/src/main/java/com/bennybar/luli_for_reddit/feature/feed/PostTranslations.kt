@@ -19,14 +19,15 @@ class PostTranslation(private val from: Post, private val title: String, private
     fun applyTo(p: Post): Post = if (p.title == from.title && p.selftext == from.selftext) p.copy(title = title, selftext = body) else p
 }
 
-/** Posts translated in the feeds, one by one (their ⋯ menu, r/IlayFR), until the app closes. */
+/** Posts translated in the feeds, one by one (their ⋯ menu or a swipe, r/IlayFR), until the app closes. */
 object PostTranslations {
     private val _state = MutableStateFlow<Map<String, PostTranslation>>(emptyMap())
     val state: StateFlow<Map<String, PostTranslation>> = _state
 
-    fun showOriginal(post: Post) = _state.update { it - post.id }
+    /** Translates [post], or shows its original again. */
+    suspend fun toggle(post: Post) = if (post.id in state.value) _state.update { it - post.id } else translate(post)
 
-    suspend fun translate(post: Post) {
+    private suspend fun translate(post: Post) {
         val ctx = app.context
         val from = Translate.detect(ctx, "${post.title}\n${post.selftext}") ?: return snack("Couldn't tell which language this post is in")
         val targets = Translate.targets(ctx, from)

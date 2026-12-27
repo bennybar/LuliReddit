@@ -28,6 +28,8 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.layout.Box
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.unit.Dp
@@ -157,14 +159,19 @@ fun RefreshBox(
         state = state,
         indicator = {
             // A little above where Material puts it, so it sits halfway between what's above
-            // it and the content dropped under it (#484).
-            PullToRefreshDefaults.LoadingIndicator(
-                state = state,
-                isRefreshing = isRefreshing,
-                modifier = Modifier.align(Alignment.TopCenter).offset {
-                    IntOffset(0, indicatorShift() - (INDICATOR_LIFT.toPx() * state.distanceFraction.coerceAtMost(1f)).roundToInt())
-                }.padding(top = indicatorPadding),
-            )
+            // it and the content dropped under it (#484). Material cuts it off at its own top,
+            // which goes up with it, over a divider there (#537): so it's cut here, where it stays.
+            Box(
+                Modifier.align(Alignment.TopCenter).offset { IntOffset(0, indicatorShift()) }.padding(top = indicatorPadding).drawWithContent {
+                    clipRect(left = -Float.MAX_VALUE, top = 0f, right = Float.MAX_VALUE, bottom = Float.MAX_VALUE) { this@drawWithContent.drawContent() }
+                },
+            ) {
+                PullToRefreshDefaults.LoadingIndicator(
+                    state = state,
+                    isRefreshing = isRefreshing,
+                    modifier = Modifier.offset { IntOffset(0, -(INDICATOR_LIFT.toPx() * state.distanceFraction.coerceAtMost(1f)).roundToInt()) },
+                )
+            }
         },
     ) {
         // Drawn moved only: nothing recomposes.

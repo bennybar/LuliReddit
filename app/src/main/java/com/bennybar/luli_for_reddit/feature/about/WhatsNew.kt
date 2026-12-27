@@ -55,6 +55,14 @@ class Release(val version: String, val date: String, val highlights: List<String
  */
 val CHANGELOG = listOf(
     Release(
+        "2.0.207", "Dec 27, 2026",
+        listOf(
+            "New: swipe left in the Inbox to hide one of Reddit's notifications (on Reddit too), or to delete a conversation under Messages",
+            "New: Translate as a swipe on posts: Settings › Posts & comments › Customize swipes",
+            "Fixed: the pull to refresh indicator no longer shows over the divider on a profile",
+        ),
+    ),
+    Release(
         "2.0.206", "Dec 27, 2026",
         listOf(
             "New: App lock (Settings › Account): your phone's fingerprint, face or PIN to open Ilay, and again after a minute away. Off by default",

@@ -29,6 +29,15 @@ class InboxGroupingTest {
     }
 
     @Test
+    fun aConversationIsDeletableOnlyWhenNothingInItIsYours() {
+        val theirs = msg("1", "SomeMod", at(20, 10), replies = listOf(msg("2", "SomeMod", at(20, 11))))
+        val another = msg("3", "SomeMod", at(21, 10))
+        assertEquals(listOf("t4_1", "t4_2", "t4_3"), deletable(listOf(theirs, another), "me"))
+        val answered = msg("4", "SomeMod", at(22, 10), replies = listOf(msg("5", "Me", at(22, 11))))
+        assertEquals(emptyList<String>(), deletable(listOf(theirs, answered), "me"))
+    }
+
+    @Test
     fun onlyEarlierWhenNothingToday() {
         val days = byDay(listOf(reply("c", at(27, 23))), now, zone)
         assertEquals(listOf(InboxDay.EARLIER), days.map { it.first })

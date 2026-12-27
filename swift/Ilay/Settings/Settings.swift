@@ -145,7 +145,7 @@ enum SwipeAction: String, CaseIterable, Sendable {
     case dismiss // posts only; local, 24h
     case hideSub // posts only; local
     case collapse // comments only
-    case translate // comments only (#466): Translate / Show original
+    case translate // Translate / Show original (comments #466, posts r/IlayFR)
 
     var key: String { rawValue }
 

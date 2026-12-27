@@ -257,6 +257,16 @@ private struct InboxList: View {
                                         .tint(.green)
                                 }
                             }
+                            // Swipe left: the whole conversation deleted (#536), asking first as a message's does.
+                            .swipeActions(edge: .trailing, allowsFullSwipe: true) {
+                                let names = deletable(p.threads, me: me)
+                                if !names.isEmpty {
+                                    Button("Delete", systemImage: "trash") {
+                                        Task { if await confirmDelete("conversation") { app.inbox.deleteMessages(names) } }
+                                    }
+                                    .tint(.red)
+                                }
+                            }
                             .id("with_\(p.with.key)")
                             .onAppear {
                                 visible.ids.insert("with_\(p.with.key)")
@@ -588,6 +598,12 @@ private struct RedditNotificationsList: View {
                     }
                     .buttonStyle(.plain)
                     .listRowBackground(n.unread ? Color.accentColor.opacity(0.12) : nil) // as unread inbox rows (#120)
+                    // Swipe left: hidden on Reddit too (#536).
+                    .swipeActions(edge: .trailing, allowsFullSwipe: true) {
+                        if n.canHide {
+                            Button("Hide", systemImage: "eye.slash") { app.redditNotifications.hide(n) }.tint(.red)
+                        }
+                    }
                     .onAppear {
                         visible.ids.insert(n.id)
                         if items.suffix(4).contains(where: { $0.id == n.id }) { app.redditNotifications.loadMore() }

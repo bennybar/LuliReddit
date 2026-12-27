@@ -239,6 +239,20 @@ final class InboxModule: UserScoped {
         }
     }
 
+    /// Deletes a conversation's messages (`deletable`), one request each.
+    func deleteMessages(_ fullnames: [String]) {
+        for name in fullnames { mapItem(name) { _ in nil } }
+        Task {
+            do {
+                for name in fullnames { try await c.repository.deleteMessage(name) }
+                refreshUnread()
+            } catch {
+                refresh("messages") // what wasn't deleted comes back
+                c.navigator.showActionError("delete the conversation", error)
+            }
+        }
+    }
+
     /// Marks *everything* read — Reddit's read_all_messages has no per-tab variant —
     /// so every tab is refreshed afterwards, not just this one. Throws on failure
     /// (after restoring this tab) so the caller can say so.

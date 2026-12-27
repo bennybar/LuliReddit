@@ -222,7 +222,7 @@ enum class SwipeAction(val key: String, val label: String, val icon: ImageVector
     DISMISS("dismiss", "Dismiss (Home / For You)", Icons.Rounded.Close), // posts only; local, 24h
     HIDE_SUB("hideSub", "Hide subreddit 7 days (front page)", Icons.Rounded.DoNotDisturbOn), // posts only; local
     COLLAPSE("collapse", "Collapse", Icons.Rounded.UnfoldLess), // comments only
-    TRANSLATE("translate", "Translate", Icons.Rounded.Translate); // comments only (#466): Translate / Show original
+    TRANSLATE("translate", "Translate", Icons.Rounded.Translate); // Translate / Show original (comments #466, posts r/IlayFR)
 
     companion object {
         fun parse(key: String?, fallback: SwipeAction) = entries.firstOrNull { it.key == key } ?: fallback

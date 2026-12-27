@@ -18,6 +18,8 @@ struct RedditNotification: Identifiable, Equatable, Sendable {
     var clicked: Bool? = nil
     /// Not opened yet: new since you last looked or unread on Reddit, and not opened in Ilay.
     var unread = false
+    /// Reddit's own menu offers Hide for it.
+    var canHide = false
 }
 
 private let commentLinkRe = Re(#"/comments/[a-z0-9]+/[^/]+/([a-z0-9]+)/?(?:[?#].*)?$"#)
@@ -169,6 +171,53 @@ final class RedditNotifications: UserScoped {
             return n
         }
         state = .data(items: updated, at: at, hasMore: hasMore, loadingMore: loadingMore)
+    }
+
+    /// Hides `n` for good, as Hide in its menu on reddit.com does (#536); it comes back if that fails.
+    func hide(_ n: RedditNotification) {
+        guard case let .data(items, _, _, _) = state, let index = items.firstIndex(where: { $0.id == n.id }) else { return }
+        setItems { $0.removeAll { $0.id == n.id } }
+        Task {
+            var hidden = false
+            await withLock { [self] in
+                if paused { return }
+                closeJob?.cancel()
+                if view == nil, let cookie = await c.secureStore.webCookie()?.nilIfEmpty { _ = await open(cookie) }
+                if let view { hidden = await sendHide(view, n.id) }
+                if !active { release() }
+            }
+            setItems {
+                if hidden {
+                    $0.removeAll { $0.id == n.id } // a refresh meanwhile may have listed it again
+                } else if !$0.contains(where: { $0.id == n.id }) {
+                    $0.insert(n, at: min(index, $0.count))
+                }
+            }
+            if !hidden { c.navigator.showSnackbar("Couldn't hide the notification") }
+        }
+    }
+
+    private func setItems(_ change: (inout [RedditNotification]) -> Void) {
+        guard case let .data(items, at, hasMore, loadingMore) = state else { return }
+        var updated = items
+        change(&updated)
+        state = .data(items: updated, at: at, hasMore: hasMore, loadingMore: loadingMore)
+    }
+
+    // The request the page's own Hide sends, from inside the page (its sign-in): the page
+    // only has the first batch's menus, not the older ones `fetchMore` read.
+    private func sendHide(_ page: WKWebView, _ id: String) async -> Bool {
+        let body = """
+        var r = await fetch('/svc/shreddit/graphql', {method: 'POST', credentials: 'include',
+          headers: {'Content-Type': 'application/json', 'Accept': 'application/json'},
+          body: JSON.stringify({operation: 'DeleteInboxNotifications', variables: {input: {notificationIds: [id]}},
+            csrf_token: (document.cookie.match(/csrf_token=([^;]+)/) || [])[1]})});
+        return (await r.json()).data.deleteInboxNotifications.ok === true;
+        """
+        let ok = await withTimeout(9) { done in
+            page.callAsyncJavaScript(body, arguments: ["id": id], in: nil, in: .page) { done(try? $0.get()) }
+        }
+        return ok as? Bool == true
     }
 
     /// A reply or mention (comment `commentId`) was read in Ilay's Inbox: Reddit's
@@ -434,7 +483,8 @@ final class RedditNotifications: UserScoped {
                 at: e["ts"].str().flatMap { try? Date($0, strategy: .iso8601.year().month().day().time(includingFractionalSeconds: true)) }
                     .map { Int(($0.timeIntervalSince1970 * 1000).rounded()) } ?? 0,
                 avatar: e["avatar"].str().flatMap { $0.hasPrefix("http") ? $0 : nil },
-                clicked: e["clicked"].bool()
+                clicked: e["clicked"].bool(),
+                canHide: e["hide"].isTrue()
             )
         }
     }
@@ -457,7 +507,8 @@ final class RedditNotifications: UserScoped {
         var ctx=tr&&JSON.parse(tr.getAttribute('data-faceplate-tracking-context'));if(ctx&&ctx.inbox&&typeof ctx.inbox.is_clicked==='boolean')clicked=ctx.inbox.is_clicked;}catch(x){}
       out.push({id:e.getAttribute('notification-id'),type:e.getAttribute('message-type'),
         link:a?a.href:null,title:t?t.textContent.trim():'',body:b?b.textContent.trim():'',
-        ts:ts?ts.getAttribute('ts'):null,avatar:img?img.getAttribute('src'):null,clicked:clicked});
+        ts:ts?ts.getAttribute('ts'):null,avatar:img?img.getAttribute('src'):null,clicked:clicked,
+        hide:!!e.querySelector('notification-context-menu[is-hide-eligible=true]')});
     });return out;};
     window.ilayNext=function(root){var p=root.querySelector('faceplate-partial[src*="notifications-inbox-content"]');return p?p.getAttribute('src'):null;};
     return JSON.stringify({login:location.pathname.indexOf('/login')===0||location.hostname.indexOf('accounts.')===0,

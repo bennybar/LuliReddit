@@ -53,6 +53,8 @@ data class RedditNotification(
     val clicked: Boolean? = null,
     /** Not opened yet: new since you last looked or unread on Reddit, and not opened in Ilay. */
     val unread: Boolean = false,
+    /** Reddit's own menu offers Hide for it. */
+    val canHide: Boolean = false,
 )
 
 /**
@@ -150,6 +152,47 @@ class RedditNotifications(private val c: AppContainer) : UserScoped {
             val v = view ?: return@launch
             clickItem(v, n.id)
         }
+    }
+
+    /** Hides [n] for good, as Hide in its menu on reddit.com does (#536); it comes back if that fails. */
+    fun hide(n: RedditNotification) {
+        val index = (_state.value as? State.Data)?.items?.indexOfFirst { it.id == n.id } ?: return
+        fun remove() = _state.update { s -> if (s is State.Data) s.copy(items = s.items.filter { it.id != n.id }) else s }
+        remove()
+        c.scope.launch {
+            val hidden = lock.withLock {
+                withContext(Dispatchers.Main) {
+                    val closing = view == null || closeJob?.isActive == true
+                    closeJob?.cancel()
+                    if (view == null) c.secureStore.webCookie()?.takeIf { it.isNotEmpty() }?.let { runCatching { open(it) } }
+                    val ok = view?.let { sendHide(it, n.id) } == true
+                    if (closing) release()
+                    ok
+                }
+            }
+            if (hidden) return@launch remove() // a refresh meanwhile may have listed it again
+            _state.update { s ->
+                if (s !is State.Data || s.items.any { it.id == n.id }) s
+                else s.copy(items = s.items.toMutableList().apply { add(index.coerceIn(0, size), n) })
+            }
+            c.navigatorOrNull?.showSnackbar("Couldn't hide the notification")
+        }
+    }
+
+    // The request the page's own Hide sends, from inside the page (its sign-in): the page
+    // only has the first batch's menus, not the older ones [fetchMore] read.
+    private suspend fun sendHide(v: WebView, notificationId: String): Boolean {
+        val id = notificationId.filter { it.isLetterOrDigit() || it == '-' }
+        eval(v, "window.__ilayHide=null;fetch('/svc/shreddit/graphql',{method:'POST',credentials:'include',headers:{'Content-Type':'application/json','Accept':'application/json'},body:JSON.stringify({operation:'DeleteInboxNotifications',variables:{input:{notificationIds:['$id']}},csrf_token:(document.cookie.match(/csrf_token=([^;]+)/)||[])[1]})}).then(function(r){return r.json()}).then(function(j){window.__ilayHide=j.data.deleteInboxNotifications.ok===true}).catch(function(){window.__ilayHide=false});true")
+        repeat(30) {
+            delay(300)
+            if (view !== v) return false
+            when (eval(v, "window.__ilayHide")) {
+                "true" -> return true
+                "false" -> return false
+            }
+        }
+        return false
     }
 
     // Inbox items marked read in Ilay, waiting to be marked on Reddit too.
@@ -386,6 +429,7 @@ class RedditNotifications(private val c: AppContainer) : UserScoped {
                     at = e["ts"].str()?.let { runCatching { Instant.parse(it).toEpochMilli() }.getOrNull() } ?: 0L,
                     avatar = e["avatar"].str()?.takeIf { it.startsWith("http") },
                     clicked = e["clicked"].bool(),
+                    canHide = e["hide"].isTrue(),
                 )
             }.distinctBy { it.id }
 
@@ -406,7 +450,8 @@ root.querySelectorAll('notification-item').forEach(function(e){
     var ctx=tr&&JSON.parse(tr.getAttribute('data-faceplate-tracking-context'));if(ctx&&ctx.inbox&&typeof ctx.inbox.is_clicked==='boolean')clicked=ctx.inbox.is_clicked;}catch(x){}
   out.push({id:e.getAttribute('notification-id'),type:e.getAttribute('message-type'),
     link:a?a.href:null,title:t?t.textContent.trim():'',body:b?b.textContent.trim():'',
-    ts:ts?ts.getAttribute('ts'):null,avatar:img?img.getAttribute('src'):null,clicked:clicked});
+    ts:ts?ts.getAttribute('ts'):null,avatar:img?img.getAttribute('src'):null,clicked:clicked,
+    hide:!!e.querySelector('notification-context-menu[is-hide-eligible=true]')});
 });return out;};
 window.ilayNext=function(root){var p=root.querySelector('faceplate-partial[src*="notifications-inbox-content"]');return p?p.getAttribute('src'):null;};
 return JSON.stringify({login:location.pathname.indexOf('/login')===0||location.hostname.indexOf('accounts.')===0,

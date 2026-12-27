@@ -65,6 +65,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Login
 import androidx.compose.material.icons.automirrored.rounded.Reply
 import androidx.compose.material.icons.outlined.DeleteOutline
+import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material.icons.outlined.Forum
 import androidx.compose.material.icons.outlined.MailOutline
 import androidx.compose.material.icons.outlined.AccountCircle
@@ -693,9 +694,17 @@ private fun ConversationRow(p: Conversation, icons: Map<String, String>, me: Str
     val start = remember(p.with.key, p.unread) {
         if (p.unread > 0) SwipeSpec(Icons.Outlined.MarkEmailRead, Color(0xFF2E7D32)) { app.inbox.markReadMany(unreadIn(p.threads, me)) } else null
     }
+    // Swipe left: the whole conversation deleted (#536), asking first as a message's does.
+    val end = remember(p.threads, me, cs.error) {
+        deletable(p.threads, me).takeIf { it.isNotEmpty() }?.let { names ->
+            SwipeSpec(Icons.Outlined.DeleteOutline, cs.error) {
+                app.scope.launch { if (confirmDelete("conversation")) app.inbox.deleteMessages(names) }
+            }
+        }
+    }
     val last = p.latest
     val preview = remember(last.body) { (if (isMine(last, me)) "You: " else "") + inboxPreview(last.body) }
-    SwipeActions(start = start, end = null, modifier = modifier) {
+    SwipeActions(start = start, end = end, modifier = modifier) {
         Row(
             Modifier.fillMaxWidth().background(bg).clickable(onClick = onTap).padding(14.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -840,9 +849,16 @@ private fun RedditNotificationsList(active: Boolean, listState: LazyListState, t
                     }
                 }
                 items(s.items, key = { it.id }, contentType = { "reddit" }) { n ->
-                    RedditNotificationCard(n) {
-                        app.redditNotifications.opened(n)
-                        n.link?.let(nav::openLink) ?: openWeb()
+                    // Swipe left: hidden on Reddit too (#536).
+                    val error = MaterialTheme.colorScheme.error
+                    val hide = remember(n, error) {
+                        if (n.canHide) SwipeSpec(Icons.Outlined.VisibilityOff, error) { app.redditNotifications.hide(n) } else null
+                    }
+                    SwipeActions(start = null, end = hide) {
+                        RedditNotificationCard(n) {
+                            app.redditNotifications.opened(n)
+                            n.link?.let(nav::openLink) ?: openWeb()
+                        }
                     }
                 }
                 if (s.loadingMore) {

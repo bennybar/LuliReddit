@@ -197,7 +197,7 @@ struct PostSwipe {
         // Only Home / For You can dismiss; elsewhere this side does nothing.
         case .dismiss: dismissible ? action : nil
         case .hideSub: frontpage ? action : nil
-        case .collapse, .translate, .none: nil
+        case .collapse, .none: nil
         default: action
         }
     }
@@ -217,7 +217,8 @@ struct PostSwipe {
         case .hide: PostSwipe(systemImage: action.icon, color: .systemRed, label: "Hide") { a.hide() }
         case .dismiss: PostSwipe(systemImage: action.icon, color: .systemGray, label: "Dismiss") { a.dismiss() }
         case .hideSub: PostSwipe(systemImage: action.icon, color: .systemOrange, label: "Hide sub") { a.hideSubFromHome() }
-        case .collapse, .translate, .none: nil
+        case .translate: PostSwipe(systemImage: action.icon, color: .systemGray, label: PostTranslations.shared[post] != nil ? "Show original" : "Translate") { Task { await PostTranslations.shared.toggle(post) } }
+        case .collapse, .none: nil
         }
         return swipe
     }

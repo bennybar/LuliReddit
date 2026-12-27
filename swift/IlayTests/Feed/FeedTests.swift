@@ -139,7 +139,7 @@ final class PostSwipeTests: XCTestCase {
     }
 
     func testTheRestApplyEverywhere() {
-        for action: SwipeAction in [.upvote, .downvote, .save, .reply, .hide] {
+        for action: SwipeAction in [.upvote, .downvote, .save, .reply, .hide, .translate] {
             XCTAssertEqual(PostSwipe.effective(action, dismissible: false, frontpage: false), action)
         }
     }

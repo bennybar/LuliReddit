@@ -32,6 +32,13 @@ final class InboxGroupingTests: XCTestCase {
         XCTAssertEqual(days[1].items.map(\.fullname), ["t1_c", "t1_d"])
     }
 
+    func testAConversationIsDeletableOnlyWhenNothingInItIsYours() {
+        let theirs = msg("1", "SomeMod", at(20, 10), replies: [msg("2", "SomeMod", at(20, 11))])
+        XCTAssertEqual(deletable([theirs, msg("3", "SomeMod", at(21, 10))], me: "me"), ["t4_1", "t4_2", "t4_3"])
+        let answered = msg("4", "SomeMod", at(22, 10), replies: [msg("5", "Me", at(22, 11))])
+        XCTAssertEqual(deletable([theirs, answered], me: "me"), [])
+    }
+
     func testOnlyEarlierWhenNothingToday() {
         XCTAssertEqual(byDay([reply("c", at(27, 23))], now: now, calendar: calendar).map(\.day), [.earlier])
     }

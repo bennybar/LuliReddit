@@ -253,6 +253,20 @@ class InboxModule(private val c: AppContainer) : UserScoped {
         }
     }
 
+    /** Deletes a conversation's messages ([deletable]), one request each. */
+    fun deleteMessages(fullnames: List<String>) {
+        fullnames.forEach { name -> mapItem(name) { null } }
+        c.scope.launch {
+            try {
+                fullnames.forEach { c.repository.deleteMessage(it) }
+                refreshUnread()
+            } catch (e: Exception) {
+                refresh("messages") // what wasn't deleted comes back
+                c.navigatorOrNull?.showActionError("delete the conversation", e)
+            }
+        }
+    }
+
     /**
      * Marks *everything* read — Reddit's read_all_messages has no per-tab
      * variant — so every tab is refreshed afterwards, not just this one.
