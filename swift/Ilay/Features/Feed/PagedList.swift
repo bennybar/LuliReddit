@@ -352,6 +352,7 @@ private enum PagedItem: Hashable {
 
     @objc private func pulled() {
         let source = source
+        RevealedMedia.shared.clear() // blurred again (#535)
         Task { [weak self] in
             await source.load().value
             self?.collectionView.refreshControl?.endRefreshing()

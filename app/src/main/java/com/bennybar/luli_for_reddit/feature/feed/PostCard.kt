@@ -31,6 +31,7 @@ import androidx.compose.ui.text.PlaceholderVerticalAlign
 import com.bennybar.luli_for_reddit.model.UserFlair
 import com.bennybar.luli_for_reddit.feature.media.GalleryM3Carousel
 import com.bennybar.luli_for_reddit.feature.media.RevealedMedia
+import com.bennybar.luli_for_reddit.feature.media.blursNsfw
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.Role
@@ -677,8 +678,8 @@ private fun cardImg(p: Post, s: Settings): String? {
 /** The image URL a full-width card shows (shared with the list's prefetcher). */
 fun feedImageUrl(p: Post, s: Settings): String? = cardImg(p, s) ?: p.gallery.firstOrNull()?.url
 
-internal fun blurOf(p: Post, s: Settings) = (p.over18 && s.blurNsfw) || p.spoiler
-internal fun blurLabel(p: Post, s: Settings) = if (p.over18 && s.blurNsfw) "NSFW" else "Spoiler"
+internal fun blurOf(p: Post, s: Settings) = blursNsfw(p, s) || p.spoiler
+internal fun blurLabel(p: Post, s: Settings) = if (blursNsfw(p, s)) "NSFW" else "Spoiler"
 
 /** Full-width media for the "Cards" layout, cover-cropped to [height]. */
 @Composable

@@ -763,3 +763,23 @@ final class ProfileCommentSwipeTests: XCTestCase {
         XCTAssertEqual(nextVote(current: -1, dir: 1), 1)
     }
 }
+
+/// #535: an open NSFW community's posts aren't blurred with "Also in NSFW communities" off.
+@MainActor final class NsfwBlurTests: XCTestCase {
+    func testAnOpenNsfwCommunitysPostsAreNotBlurred() {
+        let p = post("p", sub: "NsfwSub") { $0.over18 = true }
+        var c = config(.card)
+        XCTAssertTrue(PostRow(p, config: c).blur)
+        c.openNsfw = ["nsfwsub"]
+        XCTAssertFalse(PostRow(p, config: c).blur)
+        c.openNsfw = ["other"]
+        XCTAssertTrue(PostRow(p, config: c).blur)
+    }
+
+    func testRefreshCoversRevealedMediaAgain() {
+        RevealedMedia.shared.insert("p1")
+        XCTAssertTrue(RevealedMedia.shared.contains("p1"))
+        RevealedMedia.shared.clear()
+        XCTAssertFalse(RevealedMedia.shared.contains("p1"))
+    }
+}

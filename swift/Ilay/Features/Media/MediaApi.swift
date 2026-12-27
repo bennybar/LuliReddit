@@ -113,8 +113,7 @@ struct GalleryM3Carousel: View {
     @State private var revealed = false
 
     private func reveal() {
-        revealed = true
-        RevealedMedia.shared.insert(revealKey)
+        if revealKey.isEmpty { revealed = true } else { RevealedMedia.shared.insert(revealKey) }
     }
 
     var body: some View {
@@ -185,8 +184,7 @@ struct GalleryCarousel: View {
     @State private var revealed = false
 
     private func reveal() {
-        revealed = true
-        RevealedMedia.shared.insert(revealKey)
+        if revealKey.isEmpty { revealed = true } else { RevealedMedia.shared.insert(revealKey) }
     }
 
     private var aspect: CGFloat {
@@ -299,7 +297,7 @@ struct NsfwBlur<Content: View>: View {
                 }
                 .clipShape(.rect(cornerRadius: radius))
                 .contentShape(Rectangle())
-                .onTapGesture { revealedId = id; RevealedMedia.shared.insert(id) }
+                .onTapGesture { if id.isEmpty { revealedId = id } else { RevealedMedia.shared.insert(id) } }
             }
         }
         .onDisappear { revealedId = nil }
@@ -347,12 +345,29 @@ private struct MediaCover: View {
     }
 }
 
-/// Spoiler / NSFW posts revealed this session, by post id: one reveal covers the feed
-/// card and the post page.
+/// Spoiler / NSFW posts revealed, by post id: one reveal covers the feed card and the
+/// post page. Until a feed is refreshed, which covers them again (#535).
 @MainActor @Observable final class RevealedMedia {
     static let shared = RevealedMedia()
     private(set) var ids: Set<String> = []
 
     func contains(_ id: String) -> Bool { !id.isEmpty && ids.contains(id) }
     func insert(_ id: String) { if !id.isEmpty { ids.insert(id) } }
+    func clear() { if !ids.isEmpty { ids = [] } }
+}
+
+/// The communities marked NSFW whose page is open, under a post or Browse media too: Settings ›
+/// Blur NSFW media › Also in NSFW communities, off, doesn't blur their posts meanwhile (#535).
+@MainActor @Observable final class OpenNsfwCommunities {
+    static let shared = OpenNsfwCommunities()
+    private(set) var names: [String] = []
+
+    func open(_ name: String) { names.append(name) }
+    func close(_ name: String) { if let i = names.firstIndex(of: name) { names.remove(at: i) } }
+}
+
+/// Whether [p] is covered for being NSFW (a spoiler is covered anyway).
+@MainActor func blursNsfw(_ p: Post) -> Bool {
+    let s = app.settings.value
+    return p.over18 && s.blurNsfw && (s.blurNsfwInCommunities || !OpenNsfwCommunities.shared.names.contains(p.subreddit.lowercased()))
 }

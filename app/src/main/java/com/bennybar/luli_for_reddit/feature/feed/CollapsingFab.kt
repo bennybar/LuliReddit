@@ -8,6 +8,7 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.layout.wrapContentWidth
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -84,7 +85,8 @@ fun rememberFabScroll(): FabScroll {
  * Compose. Its own animation, not ExtendedFloatingActionButton's, which looked odd
  * beside Gmail's: it clipped the label (#65). The button's width springs, quickly and with a
  * bounce both ways, as Material 3 Expressive's motion (#528): the label keeps its own width
- * under it and only fades, so it never squeezes (#177). Corners as Material 3 Expressive's
+ * under it and only fades, so it never squeezes (#177), and it isn't drawn while there's
+ * little room, or its first letter showed at the folded button's edge (#533). Corners as Material 3 Expressive's
  * FAB, 16dp (#177); pressed, they round out (#392), as the app's other buttons' press shapes.
  */
 @Composable
@@ -115,13 +117,17 @@ fun CollapsingFab(icon: ImageVector, label: String, expanded: Boolean, onClick: 
             Spacer(Modifier.width(12.dp))
             Text(
                 label,
-                Modifier.graphicsLayer { alpha = open.value.coerceIn(0f, 1f) }
+                Modifier.drawWithContent { if (open.value > LABEL_FROM) drawContent() }
+                    .graphicsLayer { alpha = ((open.value - LABEL_FROM) / (1f - LABEL_FROM)).coerceIn(0f, 1f) }
                     .then(if (expanded) Modifier else Modifier.clearAndSetSemantics {}),
                 maxLines = 1, softWrap = false,
             )
         }
     }
 }
+
+/** How far open the button is when its label starts to show. */
+private const val LABEL_FROM = 0.4f
 
 /**
  * A feed's floating button, as Settings has it for Home and subreddits (#90, #300); nothing

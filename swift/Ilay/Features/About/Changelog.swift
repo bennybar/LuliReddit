@@ -12,6 +12,11 @@ struct Release: Identifiable {
 /// 2.0 (the native app, with Reddit Home). Add the new release at the top
 /// with every release.
 let CHANGELOG = [
+    Release(version: "2.0.205", date: "Dec 27, 2026", highlights: [
+        "Hide NSFW posts can now spare the pages you open yourself: turn off \"Also in communities and custom feeds\" to hide them only in Home's feeds (#535)",
+        "Blur NSFW media can be turned off inside NSFW communities only (#535)",
+        "Pulling to refresh blurs the NSFW and spoiler media you had revealed again (#535)",
+    ]),
     Release(version: "2.0.204", date: "Dec 26, 2026", highlights: [
         "Best on the Frontpage, with the website sign-in, loads a proper batch of posts at a time instead of a few that trickle in (#531)",
         "A renamed custom feed shows its new name when you open it (#527)",

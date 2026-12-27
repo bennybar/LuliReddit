@@ -593,7 +593,7 @@ final class MediaBrowserPage: UIView {
         content.frame = bounds
         content.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         addSubview(content)
-        let nsfw = post.over18 && app.settings.value.blurNsfw
+        let nsfw = blursNsfw(post)
         // Revealed in the feed or on its post page, it's revealed here, and the other way.
         if nsfw || post.spoiler, !RevealedMedia.shared.contains(post.id) { addCover(label: nsfw ? "NSFW" : "Spoiler") }
     }

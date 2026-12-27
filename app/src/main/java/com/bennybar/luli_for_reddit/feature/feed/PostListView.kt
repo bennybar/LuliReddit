@@ -1,7 +1,8 @@
 package com.bennybar.luli_for_reddit.feature.feed
 
 import androidx.compose.material3.ripple
-import com.bennybar.luli_for_reddit.ui.stayOnPull
+import com.bennybar.luli_for_reddit.ui.dropBelow
+import com.bennybar.luli_for_reddit.feature.media.RevealedMedia
 import com.bennybar.luli_for_reddit.ui.rememberPressShape
 import com.bennybar.luli_for_reddit.ui.pressShown
 import androidx.compose.animation.animateContentSize
@@ -287,7 +288,7 @@ fun PostListView(
             val info = listState.layoutInfo
             val row = info.visibleItemsInfo.firstOrNull { it.key == "sortbar" } ?: return@derivedStateOf null
             val rowY = row.offset - info.viewportStartOffset
-            (chipsY?.invoke(row.size) ?: info.beforeContentPadding) - rowY
+            (chipsY?.invoke(rowHeight) ?: info.beforeContentPadding) - rowY
         }
     }
     // The bar is leaving while the list's row is still right under it, its own place (#362):
@@ -301,8 +302,8 @@ fun PostListView(
             val place = chipsY ?: return@derivedStateOf false
             if (!barPlacedNoTitle) return@derivedStateOf false
             val info = listState.layoutInfo
-            val row = info.visibleItemsInfo.firstOrNull { it.key == "sortbar" } ?: return@derivedStateOf false
-            place(row.size) < info.beforeContentPadding
+            if (info.visibleItemsInfo.none { it.key == "sortbar" }) return@derivedStateOf false
+            place(rowHeight) < info.beforeContentPadding
         }
     }
     val past by remember(listState) {
@@ -322,7 +323,7 @@ fun PostListView(
             val row = listState.layoutInfo.visibleItemsInfo.firstOrNull { it.key == "sortbar" }
             val by = rowPast
             if (leavingWithBar) 1f
-            else if (row == null || row.size == 0 || by == null) 1f else (by.toFloat() / row.size).coerceIn(0f, 1f)
+            else if (row == null || rowHeight == 0 || by == null) 1f else (by.toFloat() / rowHeight).coerceIn(0f, 1f)
         }
     }
     val isData = ui is FeedUi.Data || showDigest
@@ -334,8 +335,8 @@ fun PostListView(
     val chips: @Composable () -> Unit = {
         Box(
             Modifier
+                .dropBelow() // the chips stay, as Inbox's: only the posts come down (#485)
                 .onSizeChanged { rowHeight = it.height }
-                .stayOnPull() // the chips stay, as Inbox's: only the posts come down (#485)
                 .graphicsLayer { alpha = if (floating && isData && past) 0f else 1f },
         ) { chipsIn(chipsState, 0f) }
     }
@@ -348,6 +349,7 @@ fun PostListView(
         }
         if (refreshing) return
         if (haptic) Haptics.medium(view)
+        RevealedMedia.ids.clear() // blurred again (#535)
         scope.launch {
             refreshing = true
             try {
@@ -459,13 +461,14 @@ fun PostListView(
             // Under the chips, which stay put (#485): from under the row while it's in its place.
             indicatorShift = {
                 val row = listState.layoutInfo.visibleItemsInfo.firstOrNull { it.key == "sortbar" }
-                barShift() + if (row == null) 0 else (row.offset + row.size).coerceAtLeast(0)
+                barShift() + if (row == null) 0 else (row.offset + rowHeight).coerceAtLeast(0)
             },
+            contentDrops = false,
         ) {
             val dv = digestView
             if (dv != null) {
                 LazyColumn(Modifier.fillMaxSize(), state = listState, contentPadding = listPadding, verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    if (header != null) item(key = "header", contentType = "header") { Box(Modifier.stayOnPull()) { header() } }
+                    if (header != null) item(key = "header", contentType = "header") { header() }
                     item(key = "sortbar", contentType = "sortbar") { chips() }
                     digestRows(dv)
                 }
@@ -475,7 +478,7 @@ fun PostListView(
                     // live count of posts found; its cards are then dealt in.
                     if (deckMode) SideEffect { dealHome = true }
                     LazyColumn(Modifier.fillMaxSize(), contentPadding = listPadding, verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        if (header != null) item(key = "header", contentType = "header") { Box(Modifier.stayOnPull()) { header() } }
+                        if (header != null) item(key = "header", contentType = "header") { header() }
                         item(key = "sortbar", contentType = "sortbar") { chips() }
                         if (deckMode) {
                             item(key = "deck") {
@@ -492,7 +495,7 @@ fun PostListView(
                     }
                 }
                 is FeedUi.Error -> LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(top = topPadding)) {
-                    if (header != null) item(key = "header", contentType = "header") { Box(Modifier.stayOnPull()) { header() } }
+                    if (header != null) item(key = "header", contentType = "header") { header() }
                     // The chips stay, so another sort or feed can be picked from here (with the
                     // other lists' side padding).
                     item(key = "sortbar", contentType = "sortbar") { Box(Modifier.padding(horizontal = 7.dp)) { chips() } }
@@ -716,7 +719,7 @@ private fun FeedList(
         contentPadding = listPadding,
         verticalArrangement = Arrangement.spacedBy(if (display == PostDisplay.COMPACT) 6.dp else 10.dp),
     ) {
-        if (header != null) item(key = "header", contentType = "header") { Box(Modifier.stayOnPull()) { header() } }
+        if (header != null) item(key = "header", contentType = "header") { header() }
         item(key = "sortbar", contentType = "sortbar") { chips() }
         if (apiKeyNotice) item(key = "api_key_notice", contentType = "api_key_notice") { com.bennybar.luli_for_reddit.feature.home.ApiKeyNoticeCard() }
         if (suspension != null) item(key = "suspended_notice", contentType = "suspended_notice") { com.bennybar.luli_for_reddit.feature.home.SuspendedNoticeCard(suspension) }
@@ -821,7 +824,7 @@ internal fun rememberShownPosts(feedKey: String, posts: List<Post>, readAtLoad: 
     val viewing = if (feedKey.isEmpty() || feedKey.startsWith("m::")) null else feedKey
 
     return remember(posts, seen, hiddenIds, dismissedIds, hiddenSubs, filters, viewing) {
-        val rules = HideRules(seen, hiddenIds, dismissedIds, hiddenSubs, filters, viewing)
+        val rules = HideRules(seen, hiddenIds, dismissedIds, hiddenSubs, filters, viewing, HideRules.isPage(feedKey))
         // A page boundary can repeat a post that moved up meanwhile; the list
         // needs unique keys.
         posts.filter { rules.why(it) == null }.distinctBy { it.id }
@@ -844,6 +847,7 @@ internal class HideRules(
     private val hiddenSubs: Set<String>,
     private val filters: com.bennybar.luli_for_reddit.state.ContentFilters,
     private val viewing: String?,
+    private val page: Boolean = false,
 ) {
     fun why(p: Post): HiddenWhy? = when {
         // For You's read posts, when auto-hidden.
@@ -854,10 +858,13 @@ internal class HideRules(
         p.subreddit.lowercase() in hiddenSubs -> HiddenWhy.HiddenSub(p.subreddit.lowercase())
         // User content filters (keywords / domains / flairs / subreddits).
         filters.isEmpty -> null
-        else -> filters.rule(p, viewingSubreddit = viewing)?.let { (t, v) -> HiddenWhy.Filter(t, v) }
+        else -> filters.rule(p, viewingSubreddit = viewing, page = page)?.let { (t, v) -> HiddenWhy.Filter(t, v) }
     }
 
     companion object {
+        /** A community or custom feed of its own (#535), not Home's feeds, r/popular or r/all. */
+        fun isPage(feedKey: String) = feedKey.isNotEmpty() && feedKey.lowercase() !in setOf("popular", "all")
+
         /** The rules as they stand, for [feedKey] (what [rememberShownPosts] watches, read once). */
         fun now(feedKey: String, readAtLoad: Set<String>): HideRules {
             val settings = app.settings.value
@@ -873,6 +880,7 @@ internal class HideRules(
                 hiddenSubs = if (homeFeed) app.hiddenHomeSubs.ids.value else emptySet(),
                 filters = app.contentFilters.value,
                 viewing = if (feedKey.isEmpty() || feedKey.startsWith("m::")) null else feedKey,
+                page = isPage(feedKey),
             )
         }
     }

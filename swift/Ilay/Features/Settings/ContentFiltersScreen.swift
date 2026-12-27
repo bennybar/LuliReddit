@@ -39,6 +39,9 @@ struct ContentFiltersScreen: View {
                     Toggle(isOn: Binding(get: { filters.hideNsfwInSearch }, set: store.setHideNsfwInSearch)) {
                         SettingLabel(title: "Also in search", subtitle: "Hide NSFW posts and communities from search results too")
                     }
+                    Toggle(isOn: Binding(get: { filters.hideNsfwInCommunities }, set: store.setHideNsfwInCommunities)) {
+                        SettingLabel(title: "Also in communities and custom feeds", subtitle: "Hide NSFW posts on a community's or custom feed's own page too. Off: only in Home's feeds")
+                    }
                 }
             }
         }

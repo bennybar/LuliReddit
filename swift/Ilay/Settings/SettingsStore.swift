@@ -61,6 +61,7 @@ final class SettingsStore {
         s.separateDarkColors = b("separateDarkColors", s.separateDarkColors)
         s.darkSeedColor = p.getLong("darkSeedColor").map { $0 & 0xFFFF_FFFF } ?? s.darkSeedColor
         s.blurNsfw = b("blurNsfw", s.blurNsfw)
+        s.blurNsfwInCommunities = b("blurNsfwInCommunities", s.blurNsfwInCommunities)
         s.defaultSort = idx("defaultSort", s.defaultSort)
         for row in p.getStringList("subredditSorts") ?? [] {
             let parts = row.components(separatedBy: "|")
@@ -217,6 +218,7 @@ final class SettingsStore {
         setDarkSeedColor(argb)
     }
     func setBlurNsfw(_ v: Bool) { p.setBool("blurNsfw", v); set { $0.blurNsfw = v } }
+    func setBlurNsfwInCommunities(_ v: Bool) { p.setBool("blurNsfwInCommunities", v); set { $0.blurNsfwInCommunities = v } }
     func setDefaultSort(_ v: PostSort) { p.setInt("defaultSort", v.rawValue); set { $0.defaultSort = v } }
 
     /// [v] nil: [name] goes back to following the default sort.

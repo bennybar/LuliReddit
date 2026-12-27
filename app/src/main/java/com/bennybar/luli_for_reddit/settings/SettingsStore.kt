@@ -71,6 +71,7 @@ class SettingsStore(private val p: Prefs) {
             darkPaletteStyle = idx(PaletteStyle.entries.toTypedArray(), "darkPaletteStyle", d.darkPaletteStyle),
             darkSeedColor = p.getLong("darkSeedColor")?.and(0xFFFFFFFFL) ?: d.darkSeedColor,
             blurNsfw = b("blurNsfw", d.blurNsfw),
+            blurNsfwInCommunities = b("blurNsfwInCommunities", d.blurNsfwInCommunities),
             defaultSort = idx(PostSort.entries.toTypedArray(), "defaultSort", d.defaultSort),
             subredditSorts = p.getStringList("subredditSorts").orEmpty().mapNotNull { row ->
                 val parts = row.split('|')
@@ -233,6 +234,7 @@ class SettingsStore(private val p: Prefs) {
         setDarkSeedColor(argb)
     }
     fun setBlurNsfw(v: Boolean) { p.setBool("blurNsfw", v); set { it.copy(blurNsfw = v) } }
+    fun setBlurNsfwInCommunities(v: Boolean) { p.setBool("blurNsfwInCommunities", v); set { it.copy(blurNsfwInCommunities = v) } }
     fun setDefaultSort(v: PostSort) { p.setInt("defaultSort", v.ordinal); set { it.copy(defaultSort = v) } }
     /** [v] null: [name] goes back to following the default sort. */
     fun setSubredditSort(name: String, v: SubredditSort?) {

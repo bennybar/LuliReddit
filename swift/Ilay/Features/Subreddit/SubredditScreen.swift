@@ -8,6 +8,8 @@ import SwiftUI
 
     @ObservationIgnored let name: String
     @ObservationIgnored private var started = false
+    /// This page is in [OpenNsfwCommunities], from its about until the page is closed.
+    @ObservationIgnored private var openNsfw = false
 
     /// Abouts seen this session: a community opened again paints its header at once, then
     /// refreshes it. It used to slot in above the cached posts a moment later and push them
@@ -19,15 +21,27 @@ import SwiftUI
         if let known = Self.seen[name.lowercased()] { about = .data(known) }
     }
 
+    private func openIfNsfw() {
+        if openNsfw || about.value?.over18 != true { return }
+        openNsfw = true
+        OpenNsfwCommunities.shared.open(name.lowercased())
+    }
+
+    deinit {
+        if openNsfw { Task { @MainActor [name] in OpenNsfwCommunities.shared.close(name.lowercased()) } }
+    }
+
     func load() {
         if started { return }
         started = true
+        openIfNsfw()
         Task {
             do {
                 let about = try await app.repository.getSubredditAbout(name)
                 if app.settings.value.trackHistory { app.recentSubreddits.visit(about) }
                 Self.seen[name.lowercased()] = about
                 if self.about.value != about { self.about = .data(about) }
+                openIfNsfw()
             } catch {
                 // Keep the header from earlier this session rather than drop it.
                 if self.about.value == nil { self.about = .error(error) }
@@ -101,7 +115,7 @@ struct SubredditScreen: View {
 
         Group {
             // "Hide NSFW posts" would leave an NSFW subreddit's page empty: say why instead (#94).
-            if app.contentFilters.value.hideNsfw, vm.about.value?.over18 == true {
+            if app.contentFilters.value.hidesNsfwInCommunities, vm.about.value?.over18 == true {
                 ContentUnavailableView {
                     Label("This community is NSFW", systemImage: "eye.slash")
                 } description: {

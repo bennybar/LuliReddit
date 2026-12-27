@@ -6,6 +6,8 @@ struct FeedRowConfig: Equatable {
     var display: PostDisplay
     var midResThumbnails: Bool
     var blurNsfw: Bool
+    /// The open NSFW communities, whose posts aren't blurred meanwhile (#535).
+    var openNsfw: Set<String> = []
     var autoplayMedia: Bool
     var feedGalleryCarousel: Bool
     var subredditIcons: Bool
@@ -63,6 +65,7 @@ struct FeedRowConfig: Equatable {
             display: s.postDisplay,
             midResThumbnails: s.midResThumbnails,
             blurNsfw: s.blurNsfw,
+            openNsfw: s.blurNsfwInCommunities ? [] : Set(OpenNsfwCommunities.shared.names),
             autoplayMedia: s.autoplayMedia,
             feedGalleryCarousel: s.feedGalleryCarousel,
             subredditIcons: s.subredditIcons,
@@ -237,7 +240,7 @@ struct PostRow: Identifiable, Equatable {
         flair = runs
         flairSymbol = linkFlair.flatMap { f in runs.contains { $0.emoji != nil } ? nil : Self.flairSymbol(f.text) }
 
-        let over = p.over18 && c.blurNsfw
+        let over = p.over18 && c.blurNsfw && !c.openNsfw.contains(p.subreddit.lowercased())
         blur = over || p.spoiler
         blurLabel = over ? "NSFW" : "Spoiler"
         media = Self.media(p, c, blur: blur)
@@ -379,8 +382,12 @@ struct FeedVisibility: Equatable {
     var filters: ContentFilters
     /// A subreddit feed still shows that subreddit's own posts.
     var viewing: String?
+    /// A community's or custom feed's own page (#535), not Home's feeds, r/popular or r/all.
+    var page = false
     /// Crossposts rebuilt around their originals once those loaded (`Crossposts`).
     var crossposts: [String: Post] = [:]
+
+    static func isPage(_ feedKey: String) -> Bool { !feedKey.isEmpty && !["popular", "all"].contains(feedKey.lowercased()) }
 
     func visible() -> [Post] {
         var list = posts
@@ -400,7 +407,7 @@ struct FeedVisibility: Equatable {
         let sub = p.subreddit.lowercased()
         if hiddenSubs.contains(sub) { return .hiddenSub(sub) }
         // User content filters (keywords / domains / flairs / subreddits).
-        if !filters.isEmpty, let r = filters.rule(p, viewingSubreddit: viewing) { return .filter(r.type, r.value) }
+        if !filters.isEmpty, let r = filters.rule(p, viewingSubreddit: viewing, page: page) { return .filter(r.type, r.value) }
         return nil
     }
 }

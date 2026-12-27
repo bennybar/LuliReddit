@@ -196,6 +196,7 @@ fun <T> PagedList(
     fun refresh() {
         scope.launch {
             refreshing = true
+            com.bennybar.luli_for_reddit.feature.media.RevealedMedia.ids.clear() // blurred again (#535)
             try {
                 source.load().join()
                 source.refreshError?.let {

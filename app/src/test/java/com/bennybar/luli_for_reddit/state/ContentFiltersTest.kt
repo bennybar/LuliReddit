@@ -1,5 +1,9 @@
 package com.bennybar.luli_for_reddit.state
 
+import com.bennybar.luli_for_reddit.settings.Settings
+import com.bennybar.luli_for_reddit.feature.media.blursNsfw
+import com.bennybar.luli_for_reddit.feature.media.OpenNsfwCommunities
+import com.bennybar.luli_for_reddit.feature.feed.HideRules
 import com.bennybar.luli_for_reddit.model.Post
 import com.bennybar.luli_for_reddit.model.PostType
 import org.junit.Assert.assertEquals
@@ -80,5 +84,33 @@ class ContentFiltersTest {
         assertFalse(f.hides(post("safe")))
         // Unlike a filtered subreddit, an NSFW one's page hides them too (it says so instead).
         assertTrue(f.hides(post("x", sub = "nsfwsub", nsfw = true), viewingSubreddit = "nsfwsub"))
+    }
+
+    @Test
+    fun hideNsfwCanSpareCommunitiesAndCustomFeedsOwnPages() {
+        // #535: off, only Home's feeds hide them.
+        val p = post("x", sub = "nsfwsub", nsfw = true)
+        assertEquals("nsfw" to "", ContentFilters(hideNsfw = true).rule(p, page = true))
+        val f = ContentFilters(hideNsfw = true, hideNsfwInCommunities = false)
+        assertEquals("nsfw" to "", f.rule(p))
+        assertNull(f.rule(p, page = true))
+        assertFalse(f.hidesNsfwInCommunities)
+        assertTrue(HideRules.isPage("nsfwsub") && HideRules.isPage("m::me::feed"))
+        assertFalse(HideRules.isPage("") || HideRules.isPage("popular") || HideRules.isPage("All"))
+    }
+
+    @Test
+    fun nsfwIsNotBlurredInAnOpenNsfwCommunityWithThatOff() {
+        val p = post("x", sub = "NsfwSub", nsfw = true)
+        val off = Settings(blurNsfwInCommunities = false)
+        assertTrue(blursNsfw(p, off))
+        OpenNsfwCommunities.names += "nsfwsub"
+        try {
+            assertFalse(blursNsfw(p, off))
+            assertTrue(blursNsfw(p, Settings()))
+            assertTrue(blursNsfw(post("x", sub = "other", nsfw = true), off))
+        } finally {
+            OpenNsfwCommunities.names -= "nsfwsub"
+        }
     }
 }

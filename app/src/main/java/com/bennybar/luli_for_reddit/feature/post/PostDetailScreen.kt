@@ -16,6 +16,7 @@ import com.bennybar.luli_for_reddit.feature.feed.calmSegmentShape
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.foundation.Image
 import com.bennybar.luli_for_reddit.feature.media.RevealedMedia
+import com.bennybar.luli_for_reddit.feature.media.blursNsfw
 import com.bennybar.luli_for_reddit.feature.media.playsInline
 import com.bennybar.luli_for_reddit.feature.media.postVideoUrl
 import com.bennybar.luli_for_reddit.feature.media.CommentVideoStills
@@ -1855,8 +1856,8 @@ private fun PostMedia(p: Post, nav: AppNavigator, radius: androidx.compose.ui.un
     val shape = RoundedCornerShape(corner(radius)) // Settings › Corner roundness (#283)
     val cs = MaterialTheme.colorScheme
     val blurNsfw by app.settings.state.collectAsState()
-    val blur = (p.over18 && blurNsfw.blurNsfw) || p.spoiler
-    val label = if (p.over18) "NSFW" else "Spoiler"
+    val blur = blursNsfw(p, blurNsfw) || p.spoiler
+    val label = if (blursNsfw(p, blurNsfw)) "NSFW" else "Spoiler"
     // The picture the card this page opened from showed, already in memory: shown until this
     // one's own is in, instead of a blank. A Reddit Home card's photo is the page's copy, at
     // another URL than the full post's, so without it the photo loaded twice: blank on

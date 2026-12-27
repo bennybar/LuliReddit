@@ -43,6 +43,17 @@ final class ContentFiltersTests: XCTestCase {
         XCTAssertTrue(f.hides(post(title: "x", sub: "nsfwsub", nsfw: true), viewingSubreddit: "nsfwsub"))
     }
 
+    func testHideNsfwCanSpareCommunitiesAndCustomFeedsOwnPages() {
+        // #535: off, only Home's feeds hide them.
+        let p = post(title: "x", sub: "nsfwsub", nsfw: true)
+        XCTAssertNotNil(ContentFilters(hideNsfw: true).rule(p, page: true))
+        let f = ContentFilters(hideNsfw: true, hideNsfwInCommunities: false)
+        XCTAssertNotNil(f.rule(p))
+        XCTAssertNil(f.rule(p, page: true))
+        XCTAssertTrue(FeedVisibility.isPage("nsfwsub") && FeedVisibility.isPage("m::me::feed"))
+        XCTAssertFalse(FeedVisibility.isPage("") || FeedVisibility.isPage("popular") || FeedVisibility.isPage("All"))
+    }
+
     func testChangingKeywordsRecompilesThePattern() {
         var f = ContentFilters(keywords: ["cat"])
         f.keywords = ["dog"]

@@ -740,6 +740,11 @@ fun SettingsList(
                 "Also in search", "Hide NSFW posts and communities from search results too",
                 Icons.Rounded.NoAdultContent, filters.hideNsfwInSearch, app.contentFilters::setHideNsfwInSearch,
             )
+            switch(
+                "Also in communities and custom feeds",
+                "Hide NSFW posts on a community's or custom feed's own page too. Off: only in Home's feeds",
+                Icons.Rounded.NoAdultContent, filters.hideNsfwInCommunities, app.contentFilters::setHideNsfwInCommunities,
+            )
         }
         divider("read")
 
@@ -1261,6 +1266,12 @@ fun SettingsList(
             Icons.Rounded.Repeat, s.loopVideos, ctrl::setLoopVideos,
         )
         switch("Blur NSFW media", "Tap to reveal blurred images", Icons.Rounded.BlurOn, s.blurNsfw, ctrl::setBlurNsfw)
+        if (s.blurNsfw) {
+            switch(
+                "Also in NSFW communities", "Off: media isn't blurred while you're in a community marked NSFW",
+                Icons.Rounded.BlurOn, s.blurNsfwInCommunities, ctrl::setBlurNsfwInCommunities,
+            )
+        }
         switch(
             "Data-saver thumbnails", "Load smaller preview images in feeds (faster, less data)",
             Icons.Outlined.Image, s.midResThumbnails, ctrl::setMidResThumbnails,

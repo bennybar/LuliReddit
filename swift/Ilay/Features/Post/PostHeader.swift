@@ -483,8 +483,9 @@ private struct PostMediaView: View {
 
     var body: some View {
         let p = post
-        let blur = (p.over18 && app.settings.value.blurNsfw) || p.spoiler
-        let label = p.over18 ? "NSFW" : "Spoiler"
+        let nsfw = blursNsfw(p)
+        let blur = nsfw || p.spoiler
+        let label = nsfw ? "NSFW" : "Spoiler"
         // Settings › Corner roundness (#283), as in the feed.
         let factor = app.settings.value.cornerRoundness.factor
         let radius = scaleCorner(16, factor)

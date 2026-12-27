@@ -60,6 +60,7 @@ struct PostListView<Header: View>: View {
             hiddenSubs: homeFeed ? app.hiddenHomeSubs.ids : [],
             filters: app.contentFilters.value,
             viewing: feedKey.isEmpty || feedKey.hasPrefix("m::") ? nil : feedKey,
+            page: FeedVisibility.isPage(feedKey),
             crossposts: app.repository.crossposts.posts
         )
         PostCollection(model: PostListModel(
@@ -716,6 +717,7 @@ private enum FeedItem: Hashable {
         }
         if haptic { UIImpactFeedbackGenerator(style: .medium).impactOccurred() }
         refreshing = true
+        RevealedMedia.shared.clear() // blurred again (#535)
         let controller = model.controller
         Task { [weak self] in
             await controller.refresh()

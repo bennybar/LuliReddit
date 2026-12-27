@@ -110,6 +110,13 @@ fun ContentFiltersScreen() {
                     filters.hideNsfwInSearch, onChange = store::setHideNsfwInSearch,
                 )
             }
+            if (filters.hideNsfw) item("nsfwCommunities") {
+                SwitchTile(
+                    "Also in communities and custom feeds",
+                    "Hide NSFW posts on a community's or custom feed's own page too. Off: only in Home's feeds",
+                    Icons.Rounded.NoAdultContent, filters.hideNsfwInCommunities, onChange = store::setHideNsfwInCommunities,
+                )
+            }
         }
     }
 }

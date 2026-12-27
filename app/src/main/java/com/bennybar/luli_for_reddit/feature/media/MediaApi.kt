@@ -271,7 +271,7 @@ fun GalleryM3Carousel(images: List<GalleryImage>, modifier: Modifier = Modifier,
                         // Gone below three quarters of the full width.
                         alpha = if (info.maxSize <= 0f) 1f else ((info.size / info.maxSize - 0.75f) * 4f).coerceIn(0f, 1f)
                     },
-                ) { shown = true; revealKey?.let { RevealedMedia.ids.add(it) } }
+                ) { if (revealKey != null) RevealedMedia.ids.add(revealKey) else shown = true }
             }
         }
     }
@@ -325,7 +325,7 @@ fun GalleryCarousel(images: List<GalleryImage>, modifier: Modifier = Modifier, t
                     onError = { failed = true },
                 )
                 if (failed) Icon(Icons.Outlined.BrokenImage, null, tint = cs.onSurfaceVariant)
-                if (covered) MediaCover(cover!!) { shown = true; revealKey?.let { RevealedMedia.ids.add(it) } }
+                if (covered) MediaCover(cover!!) { if (revealKey != null) RevealedMedia.ids.add(revealKey) else shown = true }
             }
         }
         // Counter badge
@@ -397,7 +397,7 @@ fun NsfwBlur(
                     error = { Box(Modifier.fillMaxSize().background(Color.Black)) },
                 )
             }
-            MediaCover(label) { shown = true; revealKey?.let { RevealedMedia.ids.add(it) } }
+            MediaCover(label) { if (revealKey != null) RevealedMedia.ids.add(revealKey) else shown = true }
         }
     }
 }
@@ -553,10 +553,25 @@ private const val BackShrink = 0.5f
 /** How much a full back swipe scales down a viewer that can't shrink into its spot (#332). */
 private const val BackScale = 0.1f
 
-/** Spoiler / NSFW posts revealed this session, by post id: one reveal covers the feed card and the post page. */
+/**
+ * Spoiler / NSFW posts revealed, by post id: one reveal covers the feed card and the post page.
+ * Until a feed is refreshed, which covers them again (#535).
+ */
 object RevealedMedia {
     val ids = androidx.compose.runtime.mutableStateSetOf<String>()
 }
+
+/**
+ * The communities marked NSFW whose page is open, under a post or Browse media too: Settings ›
+ * Blur NSFW media › Also in NSFW communities, off, doesn't blur their posts meanwhile (#535).
+ */
+object OpenNsfwCommunities {
+    val names = androidx.compose.runtime.mutableStateListOf<String>()
+}
+
+/** Whether [p] is covered for being NSFW (a spoiler is covered anyway). */
+fun blursNsfw(p: Post, s: com.bennybar.luli_for_reddit.settings.Settings) =
+    p.over18 && s.blurNsfw && (s.blurNsfwInCommunities || p.subreddit.lowercase() !in OpenNsfwCommunities.names)
 
 /**
  * A pager's dots (#436): the current one stretches into a pill toward the next as you

@@ -55,6 +55,17 @@ class Release(val version: String, val date: String, val highlights: List<String
  */
 val CHANGELOG = listOf(
     Release(
+        "2.0.205", "Dec 27, 2026",
+        listOf(
+            "Hide NSFW posts can now spare the pages you open yourself: turn off \"Also in communities and custom feeds\" to hide them only in Home's feeds (#535)",
+            "Blur NSFW media can be turned off inside NSFW communities only (#535)",
+            "Pulling to refresh blurs the NSFW and spoiler media you had revealed again (#535)",
+            "Pulling to refresh in a community no longer cuts off the top of its banner (#532)",
+            "The folded floating button no longer shows a piece of its label (#533)",
+            "Going back to a user's page keeps its header as you left it (#529)",
+        ),
+    ),
+    Release(
         "2.0.204", "Dec 26, 2026",
         listOf(
             "Best on the Frontpage, with the website sign-in, loads a proper batch of posts at a time instead of a few that trickle in (#531)",

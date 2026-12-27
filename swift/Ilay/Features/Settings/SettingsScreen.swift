@@ -99,7 +99,7 @@ private let settingsMoves: [String: (section: String, group: Int)] = [
     "Hide read posts": ("Read & hidden", 1), "Also in subreddits": ("Read & hidden", 1),
     "Mark read as you scroll": ("Read & hidden", 1), "Hide opened posts in \"For You\"": ("Read & hidden", 1),
     "Content filters": ("Read & hidden", 2), "Hide posts for": ("Read & hidden", 2),
-    "Hidden subreddits": ("Read & hidden", 2), "Hide NSFW posts": ("Read & hidden", 2), "Also in search": ("Read & hidden", 2),
+    "Hidden subreddits": ("Read & hidden", 2), "Hide NSFW posts": ("Read & hidden", 2), "Also in search": ("Read & hidden", 2), "Also in communities and custom feeds": ("Read & hidden", 2),
     // Appearance, by how much each changes a post: layout, colour,
     // text, then what the preview doesn't show (`appearanceGroups` heads each group).
     "Post display": ("Appearance", 0), "Thumbnail on the left": ("Appearance", 0), "Corner roundness": ("Appearance", 0), "Post text in feeds": ("Appearance", 0), "Gallery carousel": ("Appearance", 0),
@@ -644,10 +644,14 @@ struct SettingsCatalog {
         b.toggle("Open videos without controls", "Full-screen videos open showing just the video; tap it for the controls", s.viewerControlsHidden, set: ctrl.setViewerControlsHidden)
         b.toggle("Loop videos", "Full-screen videos start over at the end. Off: they stop, with a replay button. GIFs always loop", s.loopVideos, set: ctrl.setLoopVideos)
         b.toggle("Blur NSFW media", "Tap to reveal blurred images", s.blurNsfw, set: ctrl.setBlurNsfw)
+        if s.blurNsfw {
+            b.toggle("Also in NSFW communities", "Off: media isn't blurred while you're in a community marked NSFW", s.blurNsfwInCommunities, set: ctrl.setBlurNsfwInCommunities)
+        }
         // Content filters' switch, here too: beside the blur is where people look for it (#94).
         b.toggle("Hide NSFW posts", "Remove them from feeds instead of blurring", app.contentFilters.value.hideNsfw, set: app.contentFilters.setHideNsfw)
         if app.contentFilters.value.hideNsfw {
             b.toggle("Also in search", "Hide NSFW posts and communities from search results too", app.contentFilters.value.hideNsfwInSearch, set: app.contentFilters.setHideNsfwInSearch)
+            b.toggle("Also in communities and custom feeds", "Hide NSFW posts on a community's or custom feed's own page too. Off: only in Home's feeds", app.contentFilters.value.hideNsfwInCommunities, set: app.contentFilters.setHideNsfwInCommunities)
         }
         b.toggle("Data-saver thumbnails", "Load smaller preview images in feeds (faster, less data)", s.midResThumbnails, set: ctrl.setMidResThumbnails)
     }

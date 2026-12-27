@@ -330,6 +330,7 @@ struct Settings: Equatable, Sendable {
     var separateDarkColors = false
     var darkSeedColor = Settings.defaultSeed // ARGB
     var blurNsfw = true
+    var blurNsfwInCommunities = true // off: not while in a community marked NSFW (#535)
     var defaultSort: PostSort = .best
     var subredditSorts: [String: SubredditSort] = [:] // by lowercase name; overrides defaultSort there
     var defaultCommentSort = "confidence" // reddit comment sort id

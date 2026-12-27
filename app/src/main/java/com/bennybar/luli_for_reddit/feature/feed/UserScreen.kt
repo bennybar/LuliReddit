@@ -299,7 +299,9 @@ fun UserProfileBody(
     var headerOffset by headerOffsetState
     // Whether the list under the header is at its top, as the last scroll found it: the
     // banner header (#293) opens again only then, and after the part under it is all back.
-    var listAtTop by remember { mutableStateOf(true) }
+    // Saved: back from a post it was true again, and with no description under the banner
+    // to slide away the header opened over a list still scrolled down (#529).
+    var listAtTop by rememberSaveable { mutableStateOf(true) }
     val collapse = remember {
         object : NestedScrollConnection {
             override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {

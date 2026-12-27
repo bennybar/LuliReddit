@@ -149,6 +149,7 @@ import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
 import coil3.compose.AsyncImage
 import com.bennybar.luli_for_reddit.app
+import com.bennybar.luli_for_reddit.feature.media.OpenNsfwCommunities
 import com.bennybar.luli_for_reddit.core.compactNumber
 import com.bennybar.luli_for_reddit.data.PostSort
 import com.bennybar.luli_for_reddit.data.TopTime
@@ -176,8 +177,22 @@ class SubredditAboutViewModel(private val name: String) : ViewModel() {
     /** Optimistic subscribe state. */
     val subOverride = MutableStateFlow<Boolean?>(null)
 
+    /** This page's place in [OpenNsfwCommunities], from its about until the page is closed. */
+    private var openNsfw: String? = null
+
     init {
         load()
+        viewModelScope.launch {
+            _about.collect {
+                if ((it as? Async.Data)?.value?.over18 != true || openNsfw != null) return@collect
+                openNsfw = name.lowercase()
+                OpenNsfwCommunities.names += name.lowercase()
+            }
+        }
+    }
+
+    override fun onCleared() {
+        openNsfw?.let { OpenNsfwCommunities.names -= it }
     }
 
     private fun load() {
@@ -295,7 +310,7 @@ fun SubredditScreen(name: String) {
     ) { padding ->
         Box(Modifier.fillMaxSize().clipToBounds().then(if (bannerHeader) Modifier.nestedScroll(collapsing) else Modifier).nestedScroll(bar).nestedScroll(fab)) {
             // "Hide NSFW posts" would leave an NSFW subreddit's page empty: say why instead (#94).
-            val hideNsfw = app.contentFilters.state.collectAsStateWithLifecycle().value.hideNsfw
+            val hideNsfw = app.contentFilters.state.collectAsStateWithLifecycle().value.hidesNsfwInCommunities
             if (hideNsfw && (about as? Async.Data)?.value?.over18 == true) {
                 Column(
                     Modifier.padding(padding).fillMaxSize().padding(32.dp),
