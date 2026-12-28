@@ -150,6 +150,7 @@ final class SettingsStore {
         s.userFlairsComments = b("userFlairsComments", s.userFlairsComments)
         s.userFlairsPosts = b("userFlairsPosts", s.userFlairsPosts)
         s.threadJumpNext = b("threadJumpNext", s.threadJumpNext)
+        s.threadAsk = b("threadAsk", s.threadAsk)
         s.threadButtonsHideOnScroll = b("threadButtonsHideOnScroll", s.threadButtonsHideOnScroll)
         s.resumeThreads = b("resumeThreads", s.resumeThreads)
         // Old installs may have stored the removed "compact" (1) or the old
@@ -395,6 +396,7 @@ final class SettingsStore {
     func setUserFlairsComments(_ v: Bool) { p.setBool("userFlairsComments", v); set { $0.userFlairsComments = v } }
     func setUserFlairsPosts(_ v: Bool) { p.setBool("userFlairsPosts", v); set { $0.userFlairsPosts = v } }
     func setThreadJumpNext(_ v: Bool) { p.setBool("threadJumpNext", v); set { $0.threadJumpNext = v } }
+    func setThreadAsk(_ v: Bool) { p.setBool("threadAsk", v); set { $0.threadAsk = v } }
     func setThreadButtonsHideOnScroll(_ v: Bool) { p.setBool("threadButtonsHideOnScroll", v); set { $0.threadButtonsHideOnScroll = v } }
     func setResumeThreads(_ v: Bool) { p.setBool("resumeThreads", v); set { $0.resumeThreads = v } }
     func setTopBarMode(_ v: TopBarMode) { p.setInt("topBarMode", v.rawValue); set { $0.topBarMode = v } }

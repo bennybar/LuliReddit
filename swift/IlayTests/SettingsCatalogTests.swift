@@ -64,7 +64,7 @@ final class SettingsCatalogTests: XCTestCase {
             ("Mark read as you scroll", "Read & hidden"), ("Hide NSFW posts", "Read & hidden"), ("Content filters", "Read & hidden"),
             ("Post display", "Appearance"), ("Floating filter chips", "Appearance"),
             ("Navigation", "Navigation"), ("Top bar", "Navigation"), ("Inbox in Profile", "Navigation"),
-            ("Next comment button", "Posts & comments"), ("Open reddit links in Ilay", "Posts & comments"),
+            ("Next comment button", "Posts & comments"), ("Ask about this thread button", "Posts & comments"), ("Open reddit links in Ilay", "Posts & comments"),
             ("Recently visited", "Data & storage"), ("Show API usage instead of search", "Account"),
             // Rows whose `settingsMoves` key had gone stale or was missing.
             ("Hide opened posts in \"For You\"", "Read & hidden"), ("Save search history", "Read & hidden"),

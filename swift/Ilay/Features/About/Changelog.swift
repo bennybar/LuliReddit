@@ -12,6 +12,9 @@ struct Release: Identifiable {
 /// 2.0 (the native app, with Reddit Home). Add the new release at the top
 /// with every release.
 let CHANGELOG = [
+    Release(version: "2.0.209", date: "Dec 28, 2026", highlights: [
+        "New: hide the \"Ask about this thread\" button: Settings › Posts & comments (#548)",
+    ]),
     Release(version: "2.0.208", date: "Dec 28, 2026", highlights: [
         "New: Auto-translate titles in feeds (Settings › Translation), off by default. With a second language set, automatic translation can go into that one instead of your phone's (#547)",
         "Website sign-in: when something covers Reddit's sign-in form and the page looks blank, Ilay taps it away by itself",

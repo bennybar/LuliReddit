@@ -124,7 +124,7 @@ private let settingsMoves: [String: (section: String, group: Int)] = [
     "Open reddit links in Ilay": ("Posts & comments", 1), "Safari extension: ask which app": ("Posts & comments", 1),
     "Thread buttons position": ("Posts & comments", 2), "Next comment button": ("Posts & comments", 2),
     "Hide thread buttons while scrolling": ("Posts & comments", 2), "OP's comments button": ("Posts & comments", 2),
-    "Your comments button": ("Posts & comments", 2), "New comments button": ("Posts & comments", 2), "Reopen threads where you left off": ("Posts & comments", 2),
+    "Your comments button": ("Posts & comments", 2), "New comments button": ("Posts & comments", 2), "Ask about this thread button": ("Posts & comments", 2), "Reopen threads where you left off": ("Posts & comments", 2),
     // Account: API usage, then signing out last.
     "Show API usage instead of search": ("Account", 1), "API usage": ("Account", 1), "Sign out and delete keys": ("Account", 2),
 ]
@@ -563,6 +563,7 @@ struct SettingsCatalog {
         b.toggle("OP's comments button", "Jump between comments by the original poster in threads", s.threadJumpOp, set: ctrl.setThreadJumpOp)
         b.toggle("Your comments button", "Jump between your own comments in threads", s.threadJumpMine, set: ctrl.setThreadJumpMine)
         b.toggle("New comments button", "In a thread you've read before, the \"X new\" button that steps through the comments added since", s.threadJumpNew, set: ctrl.setThreadJumpNew)
+        b.toggle("Ask about this thread button", "Put questions about a thread to the AI. Shown once you've added an AI key", s.threadAsk, set: ctrl.setThreadAsk)
         b.toggle("OP and NEW badges", "Beside commenters' names: the post's author, and a dot on comments added since your last visit", s.commentBadges, set: ctrl.setCommentBadges)
         b.toggle("User flairs in comments", "A commenter's flair in that community, beside their name", s.userFlairsComments, set: ctrl.setUserFlairsComments)
         b.toggle("User flairs on posts", "The poster's flair beside their name, on post cards and the post page", s.userFlairsPosts, set: ctrl.setUserFlairsPosts)

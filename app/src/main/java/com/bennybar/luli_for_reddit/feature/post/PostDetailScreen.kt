@@ -621,7 +621,7 @@ fun PostDetailScreen(subreddit: String, postId: String, focusCommentId: String?)
                     onComment = { actions.replyToPost() },
                     onTop = { scope.launch { listState.animateScrollToItem(0) } },
                     onSummarize = if (thread != null && !aiKey.isNullOrEmpty()) ({ showSummarySheet(thread.post, allComments()) }) else null,
-                    onAsk = if (thread != null && !aiKey.isNullOrEmpty()) ({ showAskSheet(thread.post, allComments()) { id ->
+                    onAsk = if (settings.threadAsk && thread != null && !aiKey.isNullOrEmpty()) ({ showAskSheet(thread.post, allComments()) { id ->
                         vm.expandTo(id) // a cited comment may be inside a collapsed thread
                         revealId = id
                     } }) else null,

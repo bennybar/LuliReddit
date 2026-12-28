@@ -1,9 +1,5 @@
 package com.bennybar.luli_for_reddit.feature.feed
 
-import androidx.compose.ui.graphics.RectangleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.unit.Dp
 import kotlinx.coroutines.delay
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.Animatable
@@ -169,8 +165,9 @@ internal suspend fun PointerInputScope.detectSwipeDrags(
  * from the start edge toward the end (rightward in left-to-right languages,
  * leftward in Hebrew/Arabic), [end] the other way. A null side does nothing.
  * Reveals the action's icon as you drag and fires on release past the
- * threshold. Pass [enabled] = false to disable. [corner]: how round a connected group's
- * row, square by itself, gets as it comes out of the group.
+ * threshold. Pass [enabled] = false to disable. [row]: on the row itself, so it
+ * moves with it: a connected group's shape (groupRowClip). On [modifier], it stayed behind as
+ * a frame that cut the row off as it slid (#549).
  */
 @Composable
 fun SwipeActions(
@@ -178,7 +175,7 @@ fun SwipeActions(
     end: SwipeSpec?,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
-    corner: Dp = 0.dp,
+    row: Modifier = Modifier,
     content: @Composable () -> Unit,
 ) {
     // Off, only the drag handling goes: [content] stays where it is, so turning swipes
@@ -256,15 +253,8 @@ fun SwipeActions(
         if (spec != null && abs(dx) > with(density) { 2.dp.toPx() }) {
             SwipeBackground(spec.icon, spec.color, dx, threshold, armed > 0f)
         }
-        Box(Modifier.absoluteOffset { IntOffset(offset.value.roundToInt(), 0) }.roundedWhileOut(corner) { offset.value }) { content() }
+        Box(Modifier.absoluteOffset { IntOffset(offset.value.roundToInt(), 0) }.then(row)) { content() }
     }
-}
-
-/** Rounds a row's corners up to [corner] over the first 24dp it's swiped out ([dx]) of its group (#543). */
-internal fun Modifier.roundedWhileOut(corner: Dp, dx: () -> Float): Modifier = if (corner <= 0.dp) this else graphicsLayer {
-    val out = (abs(dx()) / 24.dp.toPx()).coerceAtMost(1f)
-    clip = out > 0f
-    shape = if (out > 0f) RoundedCornerShape(corner * out) else RectangleShape
 }
 
 /**

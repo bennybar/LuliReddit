@@ -55,6 +55,13 @@ class Release(val version: String, val date: String, val highlights: List<String
  */
 val CHANGELOG = listOf(
     Release(
+        "2.0.209", "Dec 28, 2026",
+        listOf(
+            "New: hide the \"Ask about this thread\" button: Settings › Posts & comments (#548)",
+            "Fixed: a row you swipe in the Inbox, History, Drafts or a profile's comments slides to the edge of the screen, instead of being cut off, and keeps its corners (#549)",
+        ),
+    ),
+    Release(
         "2.0.208", "Dec 28, 2026",
         listOf(
             "New: Auto-translate titles in feeds (Settings › Translation), off by default. With a second language set, automatic translation can go into that one instead of your phone's (#547)",

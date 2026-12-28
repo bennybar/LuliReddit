@@ -417,6 +417,7 @@ struct Settings: Equatable, Sendable {
     var userFlairsComments: Bool = true // commenters' flairs beside their names (#415)
     var userFlairsPosts: Bool = true // posters' flairs on post cards and the post page (#415)
     var threadJumpNext: Bool = true // a thread's next top-level comment button (#121)
+    var threadAsk: Bool = true // a thread's "Ask about this thread" button, with an AI key (#548)
     var threadButtonsHideOnScroll = false // the thread's buttons step aside while you scroll (#210)
     var resumeThreads = true // reopening a thread scrolls back to where you left off (#179); off: from the top (#269)
     var topBarMode: TopBarMode = .expandable // Posts-screen action layout

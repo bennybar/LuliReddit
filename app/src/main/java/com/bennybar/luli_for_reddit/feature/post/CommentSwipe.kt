@@ -1,7 +1,5 @@
 package com.bennybar.luli_for_reddit.feature.post
 
-import com.bennybar.luli_for_reddit.feature.feed.roundedWhileOut
-import androidx.compose.ui.unit.Dp
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.AnimationSpec
 import androidx.compose.animation.core.Spring
@@ -89,8 +87,8 @@ class SwipeSpec(val icon: ImageVector, val color: Color, val onTrigger: () -> Un
  * threshold. [content] slides whole, its card with it; a Calm row's slice of
  * its thread container comes loose first ([LocalSwipeDetach]), and with a
  * [detachKey] its neighbours hear of it too ([LocalSwipeDetachState]). One with a
- * margin around its card passes it as [actionInset]. [corner]: how round a connected
- * group's row gets as it comes out of the group.
+ * margin around its card passes it as [actionInset]. [row]: on the row itself, so it
+ * moves with it: a connected group's shape (groupRowClip, #549).
  */
 @Composable
 fun SwipeActions(
@@ -100,11 +98,11 @@ fun SwipeActions(
     modifier: Modifier = Modifier,
     actionInset: PaddingValues = PaddingValues(0.dp),
     detachKey: String? = null,
-    corner: Dp = 0.dp,
+    row: Modifier = Modifier,
     content: @Composable () -> Unit,
 ) {
     if (!enabled || (start == null && end == null)) {
-        Box(modifier) { content() }
+        Box(modifier.then(row)) { content() }
         return
     }
     val density = LocalDensity.current
@@ -180,7 +178,7 @@ fun SwipeActions(
         if (spec != null && abs(dx) > 2f) {
             SwipeBackground(spec.icon, spec.color, dx, threshold, abs(dx) >= threshold, actionInset)
         }
-        Box(Modifier.absoluteOffset { IntOffset(dx.roundToInt(), 0) }.roundedWhileOut(corner) { dx }) {
+        Box(Modifier.absoluteOffset { IntOffset(dx.roundToInt(), 0) }.then(row)) {
             CompositionLocalProvider(LocalSwipeDetach provides detached) { content() }
         }
     }

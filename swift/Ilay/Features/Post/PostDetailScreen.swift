@@ -195,6 +195,7 @@ struct PostDetailScreen: View {
                             hasMine: settings.threadJumpMine && !username.isEmpty && flat.contains { !$0.isMore && $0.author == username },
                             hasNext: settings.threadJumpNext && thread?.comments.isEmpty == false,
                             hasAi: aiKey != nil && thread != nil,
+                            hasAsk: settings.threadAsk,
                             onPrevNew: { jumpNext(backwards: true, match: isNew) },
                             onNextNew: { jumpNext(match: isNew) },
                             onOp: { jumpNext { $0.author == opAuthor } },
@@ -512,6 +513,7 @@ private struct ThreadToolbar: View {
     let hasMine: Bool
     let hasNext: Bool
     let hasAi: Bool
+    let hasAsk: Bool
     let onPrevNew: () -> Void
     let onNextNew: () -> Void
     let onOp: () -> Void
@@ -550,7 +552,7 @@ private struct ThreadToolbar: View {
                     }
                     if hasAi {
                         secondary("sparkles", "Summarize thread", onSummarize)
-                        secondary("bubble.left.and.text.bubble.right", "Ask about this thread", onAsk)
+                        if hasAsk { secondary("bubble.left.and.text.bubble.right", "Ask about this thread", onAsk) }
                     }
                     if hasNext {
                         // Its partner (#322): the previous top-level comment, or from the first, the post.

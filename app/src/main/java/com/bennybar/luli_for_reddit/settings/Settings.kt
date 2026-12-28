@@ -383,6 +383,7 @@ data class Settings(
     val userFlairsComments: Boolean = true, // commenters' flairs beside their names (#415)
     val userFlairsPosts: Boolean = true, // posters' flairs on post cards and the post page (#415)
     val threadJumpNext: Boolean = true, // the thread toolbar's next top-level comment button (#121)
+    val threadAsk: Boolean = true, // the thread toolbar's "Ask about this thread" button, with an AI key (#548)
     val threadButtonsHideOnScroll: Boolean = false, // the thread's buttons step aside while you scroll (#210)
     val resumeThreads: Boolean = true, // reopening a thread scrolls back to where you left off (#179); off: from the top (#269)
     val topBarMode: TopBarMode = TopBarMode.EXPANDABLE, // Posts-screen action layout

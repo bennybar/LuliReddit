@@ -504,7 +504,7 @@ private fun InboxList(page: InboxPage, listState: LazyListState, top: Dp) {
                     if (where == "messages") {
                         item(key = "people_top", contentType = "gap") { Spacer(Modifier.height(8.dp)) }
                         itemsIndexed(people, key = { _, p -> "with_${p.with.key}" }, contentType = { _, _ -> "person" }) { i, p ->
-                            ConversationRow(p, icons, me, Modifier.inGroup(i, people.size)) {
+                            ConversationRow(p, icons, me, Modifier.groupRowClip(i == 0, i == people.lastIndex)) {
                                 nav.push(Route.Conversation(p.with.key))
                             }
                         }
@@ -512,7 +512,7 @@ private fun InboxList(page: InboxPage, listState: LazyListState, top: Dp) {
                     for ((day, rows) in days) {
                         item(key = "day_${day.name}", contentType = "day") { DayHeader(day, first = day == days.first().first) }
                         itemsIndexed(rows, key = { _, it -> it.fullname }, contentType = { _, _ -> "inbox" }) { i, item ->
-                            SwipeableInboxRow(item, icons, me, Modifier.inGroup(i, rows.size), onOpen = { open(nav, item) })
+                            SwipeableInboxRow(item, icons, me, Modifier.groupRowClip(i == 0, i == rows.lastIndex), onOpen = { open(nav, item) })
                         }
                     }
                     if (state.loadingMore) {
@@ -541,14 +541,6 @@ private fun open(nav: AppNavigator, item: InboxItem) {
         nav.push(Route.Post(sub, postId, commentId))
     }
 }
-
-/**
- * A row's place in a connected group, as Search's and Settings': round only where the group
- * starts or ends. [side]: the gap to the screen's edges (a list with its own padding needs less).
- */
-@Composable
-internal fun Modifier.inGroup(i: Int, count: Int, side: Dp = 12.dp): Modifier =
-    padding(start = side, end = side, bottom = 2.dp).groupRowClip(i == 0, i == count - 1)
 
 /** A subreddit's picture with [author]'s on its corner, ringed in the row's [bg] (#315, #321). */
 @Composable
@@ -580,7 +572,7 @@ private fun DayHeader(day: InboxDay, first: Boolean) {
  * Comment replies/mentions: read/unread only (they can't be deleted).
  */
 @Composable
-private fun SwipeableInboxRow(item: InboxItem, icons: Map<String, String>, me: String, modifier: Modifier, onOpen: () -> Unit) {
+private fun SwipeableInboxRow(item: InboxItem, icons: Map<String, String>, me: String, shape: Modifier, onOpen: () -> Unit) {
     // The feed's swipe (fires once on release, then springs back). The Material
     // dismiss box left rows stuck half-way and could fire repeatedly.
     val cs = MaterialTheme.colorScheme
@@ -597,7 +589,7 @@ private fun SwipeableInboxRow(item: InboxItem, icons: Map<String, String>, me: S
             }
         } else null
     }
-    SwipeActions(start = start, end = end, modifier = modifier, corner = 24.dp) { InboxRow(item, icons, me, onOpen) }
+    SwipeActions(start = start, end = end, modifier = Modifier.padding(start = 12.dp, end = 12.dp, bottom = 2.dp), row = shape) { InboxRow(item, icons, me, onOpen) }
 }
 
 /**
@@ -686,7 +678,7 @@ private fun InboxRow(item: InboxItem, icons: Map<String, String>, me: String, on
 
 /** One person's messages in the Messages list (#315): their newest, and how many are new. */
 @Composable
-private fun ConversationRow(p: Conversation, icons: Map<String, String>, me: String, modifier: Modifier, onTap: () -> Unit) {
+private fun ConversationRow(p: Conversation, icons: Map<String, String>, me: String, shape: Modifier, onTap: () -> Unit) {
     val cs = MaterialTheme.colorScheme
     val bg = if (p.unread > 0) cs.secondaryContainer else cs.surfaceContainerLow
     LaunchedEffect(p.with.key) { if (!p.with.isSubreddit) app.authorAvatars.want(p.with.name, p.accountId) }
@@ -704,7 +696,7 @@ private fun ConversationRow(p: Conversation, icons: Map<String, String>, me: Str
     }
     val last = p.latest
     val preview = remember(last.body) { (if (isMine(last, me)) "You: " else "") + inboxPreview(last.body) }
-    SwipeActions(start = start, end = end, modifier = modifier, corner = 24.dp) {
+    SwipeActions(start = start, end = end, modifier = Modifier.padding(start = 12.dp, end = 12.dp, bottom = 2.dp), row = shape) {
         Row(
             Modifier.fillMaxWidth().background(bg).clickable(onClick = onTap).padding(14.dp),
             verticalAlignment = Alignment.CenterVertically,

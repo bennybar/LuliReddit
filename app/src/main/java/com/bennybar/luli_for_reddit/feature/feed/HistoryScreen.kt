@@ -183,10 +183,9 @@ fun HistoryScreen() {
                     Box(
                         Modifier
                             .animateItem()
-                            .padding(start = 16.dp, end = 16.dp, bottom = 2.dp)
-                            .groupRowClip(i == 0, i == entries.lastIndex),
+                            .padding(start = 16.dp, end = 16.dp, bottom = 2.dp),
                     ) {
-                        SwipeActions(start = null, end = spec, enabled = !selecting, corner = 24.dp) {
+                        SwipeActions(start = null, end = spec, enabled = !selecting, row = Modifier.groupRowClip(i == 0, i == entries.lastIndex)) {
                             HistoryRow(
                                 e,
                                 icon = icons[e.subreddit.lowercase()],

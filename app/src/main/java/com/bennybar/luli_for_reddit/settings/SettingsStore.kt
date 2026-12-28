@@ -164,6 +164,7 @@ class SettingsStore(private val p: Prefs) {
             userFlairsComments = b("userFlairsComments", d.userFlairsComments),
             userFlairsPosts = b("userFlairsPosts", d.userFlairsPosts),
             threadJumpNext = b("threadJumpNext", d.threadJumpNext),
+            threadAsk = b("threadAsk", d.threadAsk),
             threadButtonsHideOnScroll = b("threadButtonsHideOnScroll", d.threadButtonsHideOnScroll),
             resumeThreads = b("resumeThreads", d.resumeThreads),
             topBarMode = p.getInt("topBarMode")?.let {
@@ -420,6 +421,7 @@ class SettingsStore(private val p: Prefs) {
     fun setUserFlairsComments(v: Boolean) { p.setBool("userFlairsComments", v); set { it.copy(userFlairsComments = v) } }
     fun setUserFlairsPosts(v: Boolean) { p.setBool("userFlairsPosts", v); set { it.copy(userFlairsPosts = v) } }
     fun setThreadJumpNext(v: Boolean) { p.setBool("threadJumpNext", v); set { it.copy(threadJumpNext = v) } }
+    fun setThreadAsk(v: Boolean) { p.setBool("threadAsk", v); set { it.copy(threadAsk = v) } }
     fun setThreadButtonsHideOnScroll(v: Boolean) { p.setBool("threadButtonsHideOnScroll", v); set { it.copy(threadButtonsHideOnScroll = v) } }
     fun setResumeThreads(v: Boolean) { p.setBool("resumeThreads", v); set { it.copy(resumeThreads = v) } }
     fun setHeaderHeight(v: HeaderHeight) { p.setInt("headerHeight", v.ordinal); set { it.copy(headerHeight = v) } }

@@ -1245,6 +1245,11 @@ fun SettingsList(
             Icons.Rounded.FiberNew, s.threadJumpNew, ctrl::setThreadJumpNew,
         )
         switch(
+            "Ask about this thread button",
+            "Put questions about a thread to the AI. Shown once you've added an AI key",
+            Icons.Outlined.Forum, s.threadAsk, ctrl::setThreadAsk,
+        )
+        switch(
             "OP and NEW badges",
             "Beside commenters' names: the post's author, and a dot on comments added since your last visit",
             Icons.Outlined.Label, s.commentBadges, ctrl::setCommentBadges,
