@@ -26,6 +26,14 @@ private func config(_ display: PostDisplay, width: CGFloat = 402, carousel: Bool
 
 /// Port of FabScrollTest.kt.
 @MainActor final class FabScrollTests: XCTestCase {
+    /// #539: past either end, a list bounces rather than scrolls.
+    func testAPageTooShortToScrollStaysWhereItIs() {
+        XCTAssertEqual(FabScroll.offset(120, top: 100, bottom: 34, content: 300, height: 800), -100)
+        XCTAssertEqual(FabScroll.offset(-180, top: 100, bottom: 34, content: 3000, height: 800), -100)
+        XCTAssertEqual(FabScroll.offset(2300, top: 100, bottom: 34, content: 3000, height: 800), 2234)
+        XCTAssertEqual(FabScroll.offset(500, top: 100, bottom: 34, content: 3000, height: 800), 500)
+    }
+
     func testFoldsScrollingDownOpensScrollingUpAndIgnoresFlingsAndJitter() {
         let fab = FabScroll()
         XCTAssertTrue(fab.expanded)

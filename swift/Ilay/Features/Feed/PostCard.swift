@@ -783,6 +783,11 @@ private struct CardTitle: View {
                 .fixedSize(horizontal: false, vertical: true)
                 .textSize(app: row.config.textScale, kind: row.config.titleTextScale)
         }
+        .task(id: app.settings.value.autoTranslateTitles ? row.id : "") {
+            // Not the cards a fling goes past.
+            guard app.settings.value.autoTranslateTitles, (try? await Task.sleep(for: .milliseconds(400))) != nil else { return }
+            PostTranslations.shared.autoTitle(row.post)
+        }
     }
 }
 

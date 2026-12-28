@@ -123,7 +123,7 @@ private struct SummarySheet: View {
         summaryLanguage = lang
         targets = await Translate.targets(from: lang)
         let s = app.settings.value
-        if s.autoTranslate, !Translate.sameLanguage(s.translateSecondLanguage, lang), targets.contains(Translate.primary) { translateTo(Translate.primary) }
+        if s.autoTranslate, let to = Translate.autoTarget(from: lang, targets: targets) { translateTo(to) }
     }
 }
 

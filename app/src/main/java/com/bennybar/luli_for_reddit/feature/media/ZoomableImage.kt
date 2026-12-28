@@ -1,6 +1,6 @@
 package com.bennybar.luli_for_reddit.feature.media
 
-import com.bennybar.luli_for_reddit.ui.Loading
+import com.bennybar.luli_for_reddit.ui.LateLoading
 import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -261,9 +261,7 @@ internal fun ZoomableImage(
         )
         when (state) {
             // No spinner over a placeholder.
-            is AsyncImagePainter.State.Loading -> if ((state as AsyncImagePainter.State.Loading).painter == null) Loading(color = Color.White)
-            AsyncImagePainter.State.Empty ->
-                Loading(color = Color.White)
+            is AsyncImagePainter.State.Loading -> if ((state as AsyncImagePainter.State.Loading).painter == null) LateLoading(color = Color.White)
             is AsyncImagePainter.State.Error ->
                 Icon(Icons.Rounded.BrokenImage, null, Modifier.size(48.dp), tint = Color.White.copy(alpha = 0.6f))
             else -> {}

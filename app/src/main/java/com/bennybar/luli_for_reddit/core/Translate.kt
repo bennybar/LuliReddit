@@ -115,8 +115,33 @@ object Translate {
      */
     suspend fun targets(context: Context, from: String): List<String> {
         val fallback = fallbackReady()
-        return listOf(primary, app.settings.value.translateSecondLanguage).filter { it.isNotEmpty() && !sameLanguage(it, from) }.distinct()
+        return offered(primary, app.settings.value.translateSecondLanguage).filter { !sameLanguage(it, from) }
             .filter { fallback || deviceState(context, from, it) != null }
+    }
+
+    /**
+     * The phone's language and the [second] one ("" = none), or only the second when it's the
+     * phone's own with a region: "Türkçe" and "Türkçe (Türkiye)" were offered as two (r/IlayFR).
+     */
+    internal fun offered(phone: String, second: String): List<String> = when {
+        second.isEmpty() -> listOf(phone)
+        sameLanguage(second, phone) -> listOf(second)
+        else -> listOf(phone, second)
+    }
+
+    /**
+     * What Settings › Auto-translate turns text in [from] into: the language chosen there, when
+     * it's among [targets]. Null for text you read as it is, in the phone's or the second language.
+     */
+    fun autoTarget(from: String, targets: List<String>): String? {
+        val s = app.settings.value
+        return autoTarget(from, targets, primary, s.translateSecondLanguage, s.autoTranslateSecond)
+    }
+
+    internal fun autoTarget(from: String, targets: List<String>, phone: String, second: String, toSecond: Boolean): String? {
+        if (sameLanguage(phone, from) || (second.isNotEmpty() && sameLanguage(second, from))) return null
+        val wanted = if (toSecond && second.isNotEmpty()) second else phone
+        return targets.firstOrNull { it == wanted || sameLanguage(it, wanted) }
     }
 
     private suspend fun fallbackReady(): Boolean = when (app.settings.value.translateService) {

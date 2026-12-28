@@ -258,7 +258,9 @@ data class Settings(
     val voteGlow: Boolean = true, // ...with a soft glow (and the thread's post too); false: the edge line (#141)
     val commentAvatars: Boolean = true, // commenters' profile pictures (website sign-in, #133)
     val commentAvatarsHidden: Boolean = false, // no picture or initial at all beside commenters' names (#369)
-    val autoTranslate: Boolean = false, // posts in neither translation language open translated into the phone's
+    val autoTranslate: Boolean = false, // posts in neither translation language open translated
+    val autoTranslateTitles: Boolean = false, // ...and their titles in the feeds, as they come on screen (#547)
+    val autoTranslateSecond: Boolean = false, // both into the second language, not the phone's (#547)
     val translateSecondLanguage: String = "", // language code Translate also offers ("" = none)
     val translateService: String = "openai", // for what the phone can't translate: "openai" (the AI key) or "azure"
     val azureRegion: String = "", // the Azure Translator resource's region ("" = global)

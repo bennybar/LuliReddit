@@ -33,6 +33,8 @@ struct WebLoginScreen: View {
     @State private var signingIn = false
     // Bumped when the page's renderer dies: a new WebView reloads the sign-in page.
     @State private var page = 0
+    // The sign-in form stays covered, whatever Ilay does about it.
+    @State private var stuck = false
 
     init(clearFirst: Bool = false) {
         self.clearFirst = clearFirst
@@ -42,11 +44,18 @@ struct WebLoginScreen: View {
     var body: some View {
         ZStack {
             if ready {
-                LoginWebView(clearCache: clearFirst, onPageFinished: { Task { await check() } }, onCrash: { page += 1 })
+                LoginWebView(clearCache: clearFirst, onPageFinished: { Task { await check() } }, onCrash: { page += 1 }, onStuck: { stuck = $0 })
                     .id(page)
                     .ignoresSafeArea(edges: .bottom)
             }
             if !ready || signingIn { Loading() }
+            if stuck {
+                Text("Is the page blank? Tap its empty area a few times, and the sign-in form shows up.")
+                    .padding(16)
+                    .background(.regularMaterial, in: .rect(cornerRadius: 16))
+                    .padding(16)
+                    .frame(maxHeight: .infinity, alignment: .bottom)
+            }
         }
         .navigationTitle("Sign in to Reddit")
         .navigationBarTitleDisplayMode(.inline)
@@ -112,11 +121,37 @@ private struct LoginWebView: UIViewRepresentable {
     let clearCache: Bool
     let onPageFinished: () -> Void
     let onCrash: () -> Void
+    let onStuck: (Bool) -> Void
 
-    final class Coordinator: NSObject, WKNavigationDelegate, WKUIDelegate {
+    final class Coordinator: NSObject, WKNavigationDelegate, WKUIDelegate, UIGestureRecognizerDelegate {
         var parent: LoginWebView
 
         init(_ parent: LoginWebView) { self.parent = parent }
+
+        /// The user has touched the page: from then on it's theirs, and Ilay taps nothing.
+        private var touched = false
+
+        func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
+            touched = true
+            parent.onStuck(false)
+            return false
+        }
+
+        /// For some, an empty layer covers the sign-in form until it's tapped (#497, r/IlayFR):
+        /// Ilay taps it for them, a few times, and else says to.
+        func uncover(_ web: WKWebView) {
+            Task { [weak self, weak web] in
+                var covered = 0
+                while true {
+                    try? await Task.sleep(for: .milliseconds(700))
+                    guard let self, let web, !self.touched else { return }
+                    // Not while the page is still putting itself together.
+                    let state = try? await web.evaluateJavaScript(loginCoverJs(tap: (2..<12).contains(covered))) as? String
+                    covered = state == "covered" ? covered + 1 : 0
+                    if covered == 13 { self.parent.onStuck(true) } else if covered == 0 { self.parent.onStuck(false) }
+                }
+            }
+        }
 
         func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) { parent.onPageFinished() }
 
@@ -142,8 +177,38 @@ private struct LoginWebView: UIViewRepresentable {
         var request = URLRequest(url: URL(string: RedditConstants.webLoginUrl)!)
         if clearCache { request.cachePolicy = .reloadIgnoringLocalCacheData }
         web.load(request)
+        // Only watches for a touch.
+        let watch = UITapGestureRecognizer()
+        watch.delegate = context.coordinator
+        web.addGestureRecognizer(watch)
+        context.coordinator.uncover(web)
         return web
     }
 
     func updateUIView(_ web: WKWebView, context: Context) { context.coordinator.parent = self }
+}
+
+/// Whether Reddit's sign-in form can be reached: "open", or "covered", then with `tap` a tap on what
+/// covers it, when that isn't a control or a frame. "" on any page without the form, so Reddit's own
+/// checks are never touched.
+private func loginCoverJs(tap: Bool) -> String {
+    #"""
+    (function(){
+      const up = e => e.assignedSlot || e.parentNode || e.host;
+      const within = (e, test) => { for (; e; e = up(e)) if (test(e)) return true; return false; };
+      const hit = (x, y) => {
+        let e = document.elementFromPoint(x, y);
+        while (e && e.shadowRoot) { const i = e.shadowRoot.elementFromPoint(x, y); if (!i || i === e) break; e = i; }
+        return e;
+      };
+      if (!document.querySelector('auth-flow-login')) return '';
+      const w = innerWidth, h = innerHeight;
+      for (let i = 1; i < 10; i++) if (within(hit(w / 2, h * i / 10), e => e.localName === 'auth-flow-login')) return 'open';
+      for (const y of [0.5, 0.3, 0.7]) {
+        const e = hit(w / 2, h * y);
+        if (e && !within(e, n => /^(a|button|input|iframe|label)$/.test(n.localName || ''))) { if (\#(tap)) for (const t of ['pointerdown', 'mousedown', 'pointerup', 'mouseup', 'click']) e.dispatchEvent(new (t[0] === 'p' ? PointerEvent : MouseEvent)(t, { bubbles: true, cancelable: true, composed: true, clientX: w / 2, clientY: h * y })); return 'covered'; }
+      }
+      return 'covered';
+    })()
+    """#
 }

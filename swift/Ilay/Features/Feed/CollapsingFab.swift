@@ -12,8 +12,14 @@ import UIKit
 
     /// A list's offset for `onScroll`: pulled past its top (pull to refresh) counts as the
     /// top, so pulling the refresh control out or letting it go back isn't a scroll (#346).
+    /// Past its end the same: a page too short to scroll only bounces (#539).
     static func offset(_ scrollView: UIScrollView) -> CGFloat {
-        max(scrollView.contentOffset.y, -scrollView.adjustedContentInset.top)
+        let inset = scrollView.adjustedContentInset
+        return offset(scrollView.contentOffset.y, top: inset.top, bottom: inset.bottom, content: scrollView.contentSize.height, height: scrollView.bounds.height)
+    }
+
+    static func offset(_ y: CGFloat, top: CGFloat, bottom: CGFloat, content: CGFloat, height: CGFloat) -> CGFloat {
+        max(-top, min(y, content + bottom - height))
     }
 
     /// `available`: how far the content moved down this step (negative: scrolled down).

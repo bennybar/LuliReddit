@@ -219,7 +219,7 @@ final class CommentsViewModel {
         // Commenters' pictures come after, on their own request (#133).
         let (avatarPost, avatarSort) = (postId, sort)
         let firstPage = t.comments
-        Task { await app.authorAvatars.loadFor(postId: avatarPost, sort: avatarSort, comments: firstPage) }
+        Task { await app.authorAvatars.loadAuthors(firstPage) }
         let comments = app.commentVotes.apply(arranged(t.comments))
         // A refresh (the thread is still on screen) keeps what you collapsed or opened by
         // hand: only comments new to it start collapsed by the rules.
@@ -257,7 +257,7 @@ final class CommentsViewModel {
         ui.thread = PostThread(post: full.post, comments: comments, collapsed: latest.collapsed.union(autoMod))
         // The first page's commenters have theirs (or are asked for): the rest now (#217).
         let fullComments2 = full.comments
-        Task { await app.authorAvatars.loadRest(fullComments2) }
+        Task { await app.authorAvatars.loadAuthors(fullComments2) }
         app.postOverrides.syncFromServer(full.post)
         prewarm(comments, post: full.post)
     }
@@ -330,7 +330,7 @@ final class CommentsViewModel {
 
     /// Offers Translate into the phone's language and the second one (Settings
     /// → Translation), less the thread's own. With Settings → Auto-translate, a
-    /// thread in neither opens translated into the phone's.
+    /// thread in neither opens translated.
     private func detectLanguage(_ t: PostThread) async {
         // The post and its first comments: a title alone is too short to be sure.
         let sample = [t.post.title, t.post.selftext] + t.comments.filter { !$0.isMore }.prefix(5).map(\.body)
@@ -340,7 +340,7 @@ final class CommentsViewModel {
         language = lang
         ui.translateTargets = targets
         let s = app.settings.value
-        if s.autoTranslate, !Translate.sameLanguage(s.translateSecondLanguage, lang), targets.contains(Translate.primary) { translate(Translate.primary) }
+        if s.autoTranslate, let to = Translate.autoTarget(from: lang, targets: targets) { translate(to) }
     }
 
     /// Shows the thread in [to], or the original when nil.

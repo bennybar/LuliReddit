@@ -39,6 +39,8 @@ class SettingsStore(private val p: Prefs) {
             commentAvatars = b("commentAvatars", d.commentAvatars),
             commentAvatarsHidden = b("commentAvatarsHidden", d.commentAvatarsHidden),
             autoTranslate = b("autoTranslate", d.autoTranslate),
+            autoTranslateTitles = b("autoTranslateTitles", d.autoTranslateTitles),
+            autoTranslateSecond = b("autoTranslateSecond", d.autoTranslateSecond),
             translateSecondLanguage = p.getString("translateSecondLanguage") ?: d.translateSecondLanguage,
             translateService = p.getString("translateService") ?: d.translateService,
             azureRegion = p.getString("azureRegion") ?: d.azureRegion,
@@ -354,6 +356,8 @@ class SettingsStore(private val p: Prefs) {
     fun setCommentAvatars(v: Boolean) { p.setBool("commentAvatars", v); set { it.copy(commentAvatars = v) } }
     fun setCommentAvatarsHidden(v: Boolean) { p.setBool("commentAvatarsHidden", v); set { it.copy(commentAvatarsHidden = v) } }
     fun setAutoTranslate(v: Boolean) { p.setBool("autoTranslate", v); set { it.copy(autoTranslate = v) } }
+    fun setAutoTranslateTitles(v: Boolean) { p.setBool("autoTranslateTitles", v); set { it.copy(autoTranslateTitles = v) } }
+    fun setAutoTranslateSecond(v: Boolean) { p.setBool("autoTranslateSecond", v); set { it.copy(autoTranslateSecond = v) } }
     fun setTranslateSecondLanguage(v: String) { p.setString("translateSecondLanguage", v); set { it.copy(translateSecondLanguage = v) } }
     fun setTranslateService(v: String) { p.setString("translateService", v); set { it.copy(translateService = v) } }
     fun setAzureRegion(v: String) { p.setString("azureRegion", v); set { it.copy(azureRegion = v) } }

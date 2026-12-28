@@ -142,7 +142,7 @@ private fun DraftItem(d: Draft) {
         app.drafts.clear(d.key)
         nav.showSnackbar("Draft deleted")
     } }
-    SwipeActions(start = null, end = delete, enabled = true) {
+    SwipeActions(start = null, end = delete, enabled = true, corner = 24.dp) {
         Tile(
             title = { Text(row.preview.ifBlank { "(empty)" }, maxLines = 2, overflow = TextOverflow.Ellipsis) },
             subtitle = {

@@ -26,30 +26,31 @@ import kotlinx.coroutines.flow.update
 class AuthorAvatars {
     private val _icons = MutableStateFlow<Map<String, String>>(emptyMap())
     val icons: StateFlow<Map<String, String>> = _icons
-    private val asked = HashSet<String>()
     /** Account ids already asked for (found or not). */
     private val askedIds = HashSet<String>()
 
-    /** Once per thread and sort ([comments]: its first page); nothing with the setting off. */
-    suspend fun loadFor(postId: String, sort: String, comments: List<Comment>) {
-        if (!app.settings.value.showsCommentPictures || !asked.add("$postId|$sort")) return
-        loadAuthors(comments)
-    }
-
-    /** A long thread's full page is in ([comments]): the commenters past the first page. */
-    suspend fun loadRest(comments: List<Comment>) = loadAuthors(comments)
-
-    /** [comments]' authors not known yet, by account id (each asked for once). */
+    /**
+     * [comments]' authors not known yet, by account id (each asked for once): a thread's first
+     * page, a long one's full page, loaded replies. Nothing with the setting off. A thread isn't
+     * itself marked as asked for: left early, or its request failed, it never got its pictures (#544).
+     */
     suspend fun loadAuthors(comments: List<Comment>) {
         if (!app.settings.value.showsCommentPictures) return
         val known = _icons.value
         val ids = CommentTree.flatten(comments, emptySet())
             .filter { it.authorFullname.startsWith("t2_") && it.author.lowercase() !in known }
             .map { it.authorFullname }.distinct().filter { askedIds.add(it) }
-        // Each batch shows as it comes; a failed one and those after it are asked again next time.
+        // Each batch shows as it comes; one that fails twice, and those after it, are asked again next time.
         ids.chunked(100).forEachIndexed { i, batch ->
             val found = try {
-                app.repository.getUserIcons(batch)
+                try {
+                    app.repository.getUserIcons(batch)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    delay(RETRY_WAIT_MS)
+                    app.repository.getUserIcons(batch)
+                }
             } catch (e: CancellationException) {
                 askedIds.removeAll(ids.drop(i * 100).toSet())
                 throw e
@@ -120,6 +121,7 @@ class AuthorAvatars {
     private companion object {
         const val MAX = 3000
         const val POSTER_BATCH_WAIT_MS = 300L
+        const val RETRY_WAIT_MS = 3_000L
     }
 }
 

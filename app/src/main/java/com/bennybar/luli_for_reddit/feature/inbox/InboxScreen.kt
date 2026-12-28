@@ -597,7 +597,7 @@ private fun SwipeableInboxRow(item: InboxItem, icons: Map<String, String>, me: S
             }
         } else null
     }
-    SwipeActions(start = start, end = end, modifier = modifier) { InboxRow(item, icons, me, onOpen) }
+    SwipeActions(start = start, end = end, modifier = modifier, corner = 24.dp) { InboxRow(item, icons, me, onOpen) }
 }
 
 /**
@@ -704,7 +704,7 @@ private fun ConversationRow(p: Conversation, icons: Map<String, String>, me: Str
     }
     val last = p.latest
     val preview = remember(last.body) { (if (isMine(last, me)) "You: " else "") + inboxPreview(last.body) }
-    SwipeActions(start = start, end = end, modifier = modifier) {
+    SwipeActions(start = start, end = end, modifier = modifier, corner = 24.dp) {
         Row(
             Modifier.fillMaxWidth().background(bg).clickable(onClick = onTap).padding(14.dp),
             verticalAlignment = Alignment.CenterVertically,

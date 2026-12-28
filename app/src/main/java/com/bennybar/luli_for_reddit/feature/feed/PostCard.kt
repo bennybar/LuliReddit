@@ -1,5 +1,6 @@
 package com.bennybar.luli_for_reddit.feature.feed
 
+import kotlinx.coroutines.delay
 import com.bennybar.luli_for_reddit.ui.appendName
 import com.bennybar.luli_for_reddit.ui.namePillContent
 import com.bennybar.luli_for_reddit.ui.userPillText
@@ -417,12 +418,18 @@ internal fun redditLinkLabel(p: Post): String? {
     return if (p.crosspostParent != null && route.subreddit != "_") "Crossposted from ${subredditName(route.subreddit)}" else "Reddit post"
 }
 
-/** [post] as its card shows it: translated once its ⋯ → Translate is done. */
+/** [post] as its card shows it: translated once its ⋯ → Translate, or Auto-translate titles, is done. */
 @Composable
 private fun rememberTranslated(post: Post): Post {
     val flow = remember(post.id) { PostTranslations.state.map { it[post.id] }.distinctUntilChanged() }
     @SuppressLint("StateFlowValueCalledInComposition")
     val translation by flow.collectAsState(initial = PostTranslations.state.value[post.id])
+    val auto = app.settings.state.collectAsState().value.autoTranslateTitles
+    // Not the cards a fling goes past.
+    if (auto) LaunchedEffect(post.id) {
+        delay(400)
+        PostTranslations.autoTitle(post)
+    }
     return remember(post, translation) { translation?.applyTo(post) ?: post }
 }
 

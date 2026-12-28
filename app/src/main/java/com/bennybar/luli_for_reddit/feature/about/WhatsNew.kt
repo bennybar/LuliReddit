@@ -55,6 +55,20 @@ class Release(val version: String, val date: String, val highlights: List<String
  */
 val CHANGELOG = listOf(
     Release(
+        "2.0.208", "Dec 28, 2026",
+        listOf(
+            "New: Auto-translate titles in feeds (Settings › Translation), off by default. With a second language set, automatic translation can go into that one instead of your phone's (#547)",
+            "Website sign-in: when something covers Reddit's sign-in form and the page looks blank, Ilay taps it away by itself",
+            "Settings' categories have their icons in coloured circles, with a new one for Data & storage (#540, #541)",
+            "Fixed: a swipe can start on a link (#546)",
+            "Fixed: commenters' pictures that didn't load are asked for again (#544)",
+            "Fixed: no loading indicator flashes when a picture or video opens (#545)",
+            "Fixed: the floating button stays open on a page too short to scroll (#539)",
+            "Fixed: rows keep their round corners while you swipe them (#543)",
+            "Fixed: Translate no longer offers your language twice, once with its country",
+        ),
+    ),
+    Release(
         "2.0.207", "Dec 27, 2026",
         listOf(
             "New: swipe left in the Inbox to hide one of Reddit's notifications (on Reddit too), or to delete a conversation under Messages",

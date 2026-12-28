@@ -32,6 +32,8 @@ final class SettingsStore {
         s.commentAvatars = b("commentAvatars", s.commentAvatars)
         s.commentAvatarsHidden = b("commentAvatarsHidden", s.commentAvatarsHidden)
         s.autoTranslate = b("autoTranslate", s.autoTranslate)
+        s.autoTranslateTitles = b("autoTranslateTitles", s.autoTranslateTitles)
+        s.autoTranslateSecond = b("autoTranslateSecond", s.autoTranslateSecond)
         s.translateSecondLanguage = p.getString("translateSecondLanguage") ?? s.translateSecondLanguage
         s.translateService = p.getString("translateService") ?? s.translateService
         s.azureRegion = p.getString("azureRegion") ?? s.azureRegion
@@ -344,6 +346,8 @@ final class SettingsStore {
     func setCommentAvatars(_ v: Bool) { p.setBool("commentAvatars", v); set { $0.commentAvatars = v } }
     func setCommentAvatarsHidden(_ v: Bool) { p.setBool("commentAvatarsHidden", v); set { $0.commentAvatarsHidden = v } }
     func setAutoTranslate(_ v: Bool) { p.setBool("autoTranslate", v); set { $0.autoTranslate = v } }
+    func setAutoTranslateTitles(_ v: Bool) { p.setBool("autoTranslateTitles", v); set { $0.autoTranslateTitles = v } }
+    func setAutoTranslateSecond(_ v: Bool) { p.setBool("autoTranslateSecond", v); set { $0.autoTranslateSecond = v } }
     func setTranslateSecondLanguage(_ v: String) { p.setString("translateSecondLanguage", v); set { $0.translateSecondLanguage = v } }
     func setTranslateService(_ v: String) { p.setString("translateService", v); set { $0.translateService = v } }
     func setAzureRegion(_ v: String) { p.setString("azureRegion", v); set { $0.azureRegion = v } }

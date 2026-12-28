@@ -186,9 +186,8 @@ class CommentsViewModel(
             t = repo.getComments(subreddit, postId, sort, focusCommentId, limit)
         }
         // Commenters' pictures come after, on their own request (#133).
-        val avatarSort = sort
         val firstPage = t.comments
-        viewModelScope.launch { app.authorAvatars.loadFor(postId, avatarSort, firstPage) }
+        viewModelScope.launch { app.authorAvatars.loadAuthors(firstPage) }
         // A refresh (the thread is still on screen) keeps what you collapsed or opened by
         // hand: only comments new to it start collapsed by the rules.
         val old = _state.value.thread
@@ -233,7 +232,7 @@ class CommentsViewModel(
             s.copy(thread = PostThread(full.post, app.commentVotes.apply(arranged(full.comments)), latest.collapsed + autoMod))
         }
         // The first page's commenters have theirs (or are asked for): the rest now (#217).
-        viewModelScope.launch { app.authorAvatars.loadRest(full.comments) }
+        viewModelScope.launch { app.authorAvatars.loadAuthors(full.comments) }
     }
 
     private fun load(showLoading: Boolean) {
@@ -280,7 +279,7 @@ class CommentsViewModel(
     /**
      * Offers Translate into the phone's language and the second one (Settings
      * → Translation), less the thread's own. With Settings → Auto-translate, a
-     * thread in neither opens translated into the phone's.
+     * thread in neither opens translated.
      */
     private suspend fun detectLanguage(t: PostThread) {
         val ctx = app.context
@@ -292,7 +291,7 @@ class CommentsViewModel(
         language = lang
         _state.update { it.copy(translateTargets = targets) }
         val s = app.settings.value
-        if (s.autoTranslate && !Translate.sameLanguage(s.translateSecondLanguage, lang) && Translate.primary in targets) translate(Translate.primary)
+        if (s.autoTranslate) Translate.autoTarget(lang, targets)?.let(::translate)
     }
 
     /** Shows the thread in [to], or the original when null. */

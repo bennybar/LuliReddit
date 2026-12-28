@@ -298,7 +298,9 @@ struct Settings: Equatable, Sendable {
     var commentAvatarsHidden = false // no picture or initial at all beside commenters' names (#369)
     /// Commenters' pictures are shown (and fetched): Pictures, not Initials or None (#369).
     var showsCommentPictures: Bool { commentAvatars && !commentAvatarsHidden }
-    var autoTranslate = false // posts in neither translation language open translated into the phone's
+    var autoTranslate = false // posts in neither translation language open translated
+    var autoTranslateTitles = false // ...and their titles in the feeds, as they come on screen (#547)
+    var autoTranslateSecond = false // both into the second language, not the phone's (#547)
     var translateSecondLanguage = "" // language code Translate also offers ("" = none)
     var translateService = "openai" // for what the phone can't translate: "openai" (the AI key) or "azure"
     var azureRegion = "" // the Azure Translator resource's region ("" = global)

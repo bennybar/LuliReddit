@@ -1,5 +1,6 @@
 package com.bennybar.luli_for_reddit.feature.media
 
+import com.bennybar.luli_for_reddit.ui.LateLoading
 import android.net.Uri
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.draggable
@@ -542,7 +543,7 @@ internal fun VideoViewer(route: MediaViewer.Video, progress: () -> Float = { 1f 
                         .alpha(if (ready) 1f else 0f),
                 )
             }
-            if (!ready) Loading(Modifier.align(Alignment.Center).graphicsLayer { alpha = if (progress() >= 1f) 1f else 0f }, color = Color.White)
+            if (!ready) LateLoading(Modifier.align(Alignment.Center).graphicsLayer { alpha = if (progress() >= 1f) 1f else 0f }, color = Color.White)
             // "−10 s" / "+10 s" on the side that was double-tapped.
             flash?.let { f ->
                 val back = f.zone == TapZone.Back

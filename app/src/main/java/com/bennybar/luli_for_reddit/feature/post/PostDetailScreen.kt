@@ -2957,6 +2957,12 @@ private val LocalQuoteToPost = staticCompositionLocalOf<((String) -> Unit)?> { n
 @Stable
 internal class CommunityLift(private val listState: LazyListState, private val distancePx: Float) {
     var iconUrl by mutableStateOf<String?>(null)
+
+    /**
+     * [post]'s community icon: the header's, or while that hasn't been on screen (back from a
+     * profile opened further down, #544) the one already known.
+     */
+    fun icon(post: Post): String? = iconUrl ?: post.subredditIcon ?: SubredditIcons.icon(post.subreddit)
     /** The header's community text style, and the bar's title style: the traveller turns one into the other. */
     var headerStyle by mutableStateOf(TextStyle.Default)
     var barStyle by mutableStateOf(TextStyle.Default)
@@ -3036,7 +3042,7 @@ private fun CommunityInBar(post: Post, lift: CommunityLift, calm: Boolean) {
                 size = 28.dp,
                 container = cs.secondaryContainer,
                 content = cs.onSecondaryContainer,
-                imageUrl = lift.iconUrl?.takeIf { settings.subredditIcons },
+                imageUrl = lift.icon(post)?.takeIf { settings.subredditIcons },
                 modifier = Modifier.placedAs { lift.barIcon = it }.landed(LiftPart.ICON),
             )
             Spacer(Modifier.width(10.dp))
@@ -3105,7 +3111,7 @@ private fun CommunityTraveller(post: Post, lift: CommunityLift, calm: Boolean) {
                 size = 40.dp,
                 container = cs.secondaryContainer,
                 content = cs.onSecondaryContainer,
-                imageUrl = lift.iconUrl?.takeIf { settings.subredditIcons },
+                imageUrl = lift.icon(post)?.takeIf { settings.subredditIcons },
                 modifier = Modifier.travel(LiftPart.ICON),
             )
             // The poster's picture stays over the icon as it goes up (#417): a copy of the

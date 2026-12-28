@@ -93,6 +93,7 @@ internal fun ProfileCommentRow(comment: Comment, index: Int, count: Int) {
         start = swipe(settings.swipeCommentStart),
         end = swipe(settings.swipeCommentEnd),
         modifier = Modifier.inGroup(index, count, side = 2.dp),
+        corner = 24.dp,
     ) {
         Row(
             Modifier.fillMaxWidth().background(bg).clickable { openPermalink(nav, comment.permalink) }

@@ -87,10 +87,30 @@ enum Translate {
     static func targets(from: String) async -> [String] {
         let fallback = await fallbackReady()
         var out: [String] = []
-        for to in [primary, app.settings.value.translateSecondLanguage].uniqued() where !to.isEmpty && !sameLanguage(to, from) {
+        for to in offered(primary, app.settings.value.translateSecondLanguage) where !sameLanguage(to, from) {
             if fallback { out.append(to) } else if await canTranslateOnPhone(from: from, to: to) { out.append(to) }
         }
         return out
+    }
+
+    /// The phone's language and the `second` one ("" = none), or only the second when it's the
+    /// phone's own with a region: "Türkçe" and "Türkçe (Türkiye)" were offered as two (r/IlayFR).
+    static func offered(_ phone: String, _ second: String) -> [String] {
+        if second.isEmpty { return [phone] }
+        return sameLanguage(second, phone) ? [second] : [phone, second]
+    }
+
+    /// What Settings › Auto-translate turns text in `from` into: the language chosen there, when
+    /// it's among `targets`. Nil for text you read as it is, in the phone's or the second language.
+    @MainActor static func autoTarget(from: String, targets: [String]) -> String? {
+        let s = app.settings.value
+        return autoTarget(from: from, targets: targets, phone: primary, second: s.translateSecondLanguage, toSecond: s.autoTranslateSecond)
+    }
+
+    static func autoTarget(from: String, targets: [String], phone: String, second: String, toSecond: Bool) -> String? {
+        if sameLanguage(phone, from) || (!second.isEmpty && sameLanguage(second, from)) { return nil }
+        let wanted = toSecond && !second.isEmpty ? second : phone
+        return targets.first { $0 == wanted || sameLanguage($0, wanted) }
     }
 
     /// Why there's nothing to translate `from` into: it's already in the phone's (and the

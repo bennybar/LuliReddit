@@ -39,4 +39,25 @@ class TranslateTest {
         assertEquals("German", Translate.englishName("de"))
         assertEquals("qq", Translate.englishName("qq"))
     }
+
+    @Test
+    fun `the phone's language with a region isn't offered twice (r-IlayFR)`() {
+        assertEquals(listOf("tr-TR"), Translate.offered("tr", "tr-TR"))
+        assertEquals(listOf("en", "bn"), Translate.offered("en", "bn"))
+        assertEquals(listOf("en"), Translate.offered("en", ""))
+        assertEquals(listOf("zh", "zh-Hant"), Translate.offered("zh", "zh-Hant"))
+    }
+
+    @Test
+    fun `auto-translate goes into the language chosen, and leaves what you read alone (#547)`() {
+        fun into(from: String, targets: List<String>, second: String, toSecond: Boolean) = Translate.autoTarget(from, targets, "en", second, toSecond)
+        assertEquals("en", into("de", listOf("en", "bn"), "bn", false))
+        assertEquals("bn", into("de", listOf("en", "bn"), "bn", true))
+        assertEquals(null, into("bn", listOf("en"), "bn", false))
+        assertEquals(null, into("en", listOf("bn"), "bn", true))
+        assertEquals("en", into("de", listOf("en"), "", true))
+        assertEquals("en-GB", into("de", listOf("en-GB"), "en-GB", false))
+        // Nothing here can do the chosen one: not the other instead.
+        assertEquals(null, into("de", listOf("en"), "bn", true))
+    }
 }

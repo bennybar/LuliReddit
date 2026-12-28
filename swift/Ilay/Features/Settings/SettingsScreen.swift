@@ -52,7 +52,7 @@ private let otherLanguage = "\u{0}other"
 
 /// Settings → Second language: the languages Ilay can translate into (phone or service).
 private let translateLanguages = [
-    "ar", "de", "en", "es", "fr", "he", "hi", "id", "it", "ja", "ko", "nl", "pl", "pt", "ru", "th", "tr", "uk", "vi", "zh",
+    "ar", "bn", "de", "en", "es", "fr", "he", "hi", "id", "it", "ja", "ko", "nl", "pl", "pt", "ru", "th", "tr", "uk", "vi", "zh",
 ]
 
 /// The main page's categories (#68), in groups: a section of the list, what's in it, its icon and colour.
@@ -741,7 +741,15 @@ struct SettingsCatalog {
                 }
             }, initial: translateLanguages.contains(s.translateSecondLanguage) ? "" : s.translateSecondLanguage)
         }
-        b.toggle("Auto-translate posts", "Posts in neither language open translated into your phone's", s.autoTranslate, set: ctrl.setAutoTranslate)
+        b.toggle("Auto-translate posts", "Posts in another language open translated", s.autoTranslate, set: ctrl.setAutoTranslate)
+        b.toggle("Auto-translate titles in feeds", "Titles in another language, as they come on screen. What your phone can't translate goes to your translation service, which may charge for it",
+                 s.autoTranslateTitles, set: ctrl.setAutoTranslateTitles)
+        if s.autoTranslate || s.autoTranslateTitles, !s.translateSecondLanguage.isEmpty, !Translate.sameLanguage(s.translateSecondLanguage, Translate.primary) {
+            b.picker("Auto-translate into", value: s.autoTranslateSecond, options: [
+                PickOption(value: false, label: Translate.languageName(Translate.primary), subtitle: "Your phone's language"),
+                PickOption(value: true, label: Translate.languageName(s.translateSecondLanguage), subtitle: "Your second language"),
+            ], set: ctrl.setAutoTranslateSecond)
+        }
         b.picker(
             "Translation service", "For languages your phone can't translate", value: s.translateService,
             options: [

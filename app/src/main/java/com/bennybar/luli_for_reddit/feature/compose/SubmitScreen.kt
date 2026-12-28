@@ -1,5 +1,6 @@
 package com.bennybar.luli_for_reddit.feature.compose
 
+import com.bennybar.luli_for_reddit.ui.SearchIcon
 import com.bennybar.luli_for_reddit.ui.rememberPressShape
 import com.bennybar.luli_for_reddit.ui.sendingButtonColors
 import android.content.Context
@@ -59,7 +60,6 @@ import androidx.compose.material.icons.rounded.Link
 import androidx.compose.material.icons.rounded.LocalOffer
 import androidx.compose.material.icons.rounded.PhotoLibrary
 import androidx.compose.material.icons.rounded.PlayCircle
-import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Title
 import androidx.compose.material.icons.rounded.VideoCall
 import androidx.compose.material.icons.rounded.Videocam
@@ -807,7 +807,7 @@ fun SubmitScreen(subreddit: String?) {
                                 commitCommunity()
                             }
                         }
-                    }) { Icon(Icons.Rounded.Search, "Find a community") }
+                    }) { Icon(SearchIcon, "Find a community") }
                 },
                 isError = problemFor(PostField.SUBREDDIT) != null,
                 singleLine = true,
@@ -1256,7 +1256,7 @@ private suspend fun pickSubreddit(): String? = Overlays.show<String> { done ->
             { query = it },
             Modifier.fillMaxWidth().padding(horizontal = 16.dp),
             placeholder = { Text("Search communities") },
-            leadingIcon = { Icon(Icons.Rounded.Search, null) },
+            leadingIcon = { Icon(SearchIcon, null) },
             trailingIcon = { if (searching) Loading(Modifier.size(20.dp)) },
             singleLine = true,
             shape = RoundedCornerShape(28.dp),

@@ -195,7 +195,9 @@ private struct InboxScrolling: ViewModifier {
                 if phase == .idle, old != .idle { topId = ids.first(where: visible.ids.contains) }
             }
             // Pulled past the top (pull to refresh) counts as the top: not a scroll (#346).
-            .onScrollGeometryChange(for: CGFloat.self) { max($0.contentOffset.y, -$0.contentInsets.top) } action: { old, new in
+            .onScrollGeometryChange(for: CGFloat.self) {
+                FabScroll.offset($0.contentOffset.y, top: $0.contentInsets.top, bottom: $0.contentInsets.bottom, content: $0.contentSize.height, height: $0.containerSize.height)
+            } action: { old, new in
                 fab.onScroll(available: old - new, userInput: tracking)
             }
             .task {

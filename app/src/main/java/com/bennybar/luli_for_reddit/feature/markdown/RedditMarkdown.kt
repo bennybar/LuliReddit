@@ -482,9 +482,9 @@ private fun MdText(s: AnnotatedString, ctx: MdContext, style: TextStyle, modifie
                             tapped = true
                             break
                         }
-                        // A scroll starting on the link: let it go.
+                        // A scroll or a swipe starting on the link: let it go. The moves before that
+                        // aren't taken either: the row's swipe gave up at the first taken one (#546).
                         if ((c.position - down.position).getDistance() > viewConfiguration.touchSlop) break
-                        c.consume()
                     }
                 } == null
                 when {

@@ -21,6 +21,27 @@ final class TranslationOptionsTests: XCTestCase {
         XCTAssertEqual(Translate.englishName("qq"), "qq")
     }
 
+    func testThePhonesLanguageWithARegionIsntOfferedTwice() {
+        XCTAssertEqual(Translate.offered("tr", "tr-TR"), ["tr-TR"])
+        XCTAssertEqual(Translate.offered("en", "bn"), ["en", "bn"])
+        XCTAssertEqual(Translate.offered("en", ""), ["en"])
+        XCTAssertEqual(Translate.offered("zh", "zh-Hant"), ["zh", "zh-Hant"])
+    }
+
+    /// #547.
+    func testAutoTranslateGoesIntoTheLanguageChosenAndLeavesWhatYouReadAlone() {
+        func into(_ from: String, _ targets: [String], _ second: String, _ toSecond: Bool) -> String? {
+            Translate.autoTarget(from: from, targets: targets, phone: "en", second: second, toSecond: toSecond)
+        }
+        XCTAssertEqual(into("de", ["en", "bn"], "bn", false), "en")
+        XCTAssertEqual(into("de", ["en", "bn"], "bn", true), "bn")
+        XCTAssertNil(into("bn", ["en"], "bn", false))
+        XCTAssertNil(into("en", ["bn"], "bn", true))
+        XCTAssertEqual(into("de", ["en"], "", true), "en")
+        XCTAssertEqual(into("de", ["en-GB"], "en-GB", false), "en-GB")
+        XCTAssertNil(into("de", ["en"], "bn", true), "nothing here can do the chosen one: not the other instead")
+    }
+
     func testATranslationComesBackByServiceLanguageAndTextFromMemoryOrDisk() {
         let dir = tempDir()
         let cache = TranslationCache(directory: dir)

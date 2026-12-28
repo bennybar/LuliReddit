@@ -1,5 +1,6 @@
 package com.bennybar.luli_for_reddit.feature.feed
 
+import kotlinx.coroutines.Job
 import com.bennybar.luli_for_reddit.app
 import com.bennybar.luli_for_reddit.core.Translate
 import com.bennybar.luli_for_reddit.feature.post.snack
@@ -19,13 +20,63 @@ class PostTranslation(private val from: Post, private val title: String, private
     fun applyTo(p: Post): Post = if (p.title == from.title && p.selftext == from.selftext) p.copy(title = title, selftext = body) else p
 }
 
-/** Posts translated in the feeds, one by one (their ⋯ menu or a swipe, r/IlayFR), until the app closes. */
+/** Posts translated in the feeds, until the app closes: one by one (their ⋯ menu or a swipe, r/IlayFR), or their titles by themselves (#547). */
 object PostTranslations {
     private val _state = MutableStateFlow<Map<String, PostTranslation>>(emptyMap())
     val state: StateFlow<Map<String, PostTranslation>> = _state
 
     /** Translates [post], or shows its original again. */
-    suspend fun toggle(post: Post) = if (post.id in state.value) _state.update { it - post.id } else translate(post)
+    suspend fun toggle(post: Post) {
+        settled += post.id
+        if (post.id in state.value) _state.update { it - post.id } else translate(post)
+    }
+
+    /** Posts [autoTitle] is done with: looked at, or shown in the original by hand. */
+    private val settled = HashSet<String>()
+    private val waiting = LinkedHashMap<String, Post>()
+    private var batch: Job? = null
+    private var pausedUntil = 0L
+    private var told = false
+
+    /**
+     * A card shows [post], with Settings › Auto-translate titles in feeds (#547): its title is
+     * translated with those of the other cards shown about now, one request for the lot. Main thread only.
+     */
+    fun autoTitle(post: Post) {
+        if (post.id in settled || post.id in state.value || System.currentTimeMillis() < pausedUntil) return
+        waiting[post.id] = post
+        if (batch?.isActive == true) return
+        batch = app.scope.launch {
+            while (waiting.isNotEmpty()) {
+                delay(300)
+                val posts = waiting.values.toList()
+                waiting.clear()
+                try {
+                    translateTitles(posts)
+                    settled += posts.map { it.id }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    // Out of quota, offline: not again for every card scrolled past, and said once.
+                    pausedUntil = System.currentTimeMillis() + 60_000
+                    waiting.clear()
+                    if (!told) snack("Couldn't translate titles: ${e.message}")
+                    told = true
+                }
+            }
+        }
+    }
+
+    private suspend fun translateTitles(posts: List<Post>) {
+        val ctx = app.context
+        // With its text, a title's language is surer.
+        val byLanguage = posts.groupBy { Translate.detect(ctx, "${it.title}\n${it.selftext}") }
+        for ((from, group) in byLanguage) {
+            val to = Translate.autoTarget(from ?: continue, Translate.targets(ctx, from)) ?: continue
+            val titles = Translate.translate(ctx, group.map { it.title }, from, to) ?: continue
+            _state.update { old -> old + group.zip(titles).filter { (p, _) -> p.id !in old && p.id !in settled }.associate { (p, title) -> p.id to PostTranslation(p, title, p.selftext) } }
+        }
+    }
 
     private suspend fun translate(post: Post) {
         val ctx = app.context

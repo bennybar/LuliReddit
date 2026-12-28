@@ -61,6 +61,18 @@ fun Loading(modifier: Modifier = Modifier, color: Color = LoadingIndicatorDefaul
     LoadingIndicator(modifier, color = color)
 }
 
+/** [Loading] once it has taken a moment: over what's there in an instant, it only flashed (#545). */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+fun LateLoading(modifier: Modifier = Modifier, color: Color = LoadingIndicatorDefaults.indicatorColor) {
+    var late by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        kotlinx.coroutines.delay(400)
+        late = true
+    }
+    if (late) Loading(modifier, color)
+}
+
 /**
  * A pull to refresh's indicator is out under the finger: pushing back up should put it
  * away before the header above it folds and the list scrolls (#235).

@@ -1,5 +1,8 @@
 package com.bennybar.luli_for_reddit.feature.settings
 
+import com.bennybar.luli_for_reddit.feature.feed.Tile
+import androidx.compose.material.icons.outlined.Title
+import com.bennybar.luli_for_reddit.ui.DataTableIcon
 import androidx.compose.material.icons.rounded.FiberNew
 import com.bennybar.luli_for_reddit.ui.groupRowClip
 import androidx.compose.material.icons.rounded.ArrowUpward
@@ -325,11 +328,32 @@ private val SETTINGS_CATEGORIES = listOf(
         Triple("AI", "Key and model, for summaries and Digest", Icons.Outlined.AutoAwesome),
     ),
     listOf(
-        Triple("Data & storage", "Recently visited, cache, backup", Icons.Outlined.Storage),
+        Triple("Data & storage", "Recently visited, cache, backup", DataTableIcon),
         Triple("Account", "Login, app lock, API usage, sign out", Icons.Outlined.ManageAccounts),
     ),
     listOf(Triple("About", "Version, updates, licenses", Icons.Outlined.Info)),
 )
+
+/** A category on Settings' main page: its icon on a circle, tinted by its group ([group]), from the theme (#540). */
+@Composable
+private fun CategoryTile(title: String, subtitle: String, icon: ImageVector, group: Int, onClick: () -> Unit) {
+    val cs = MaterialTheme.colorScheme
+    val (container, content) = when (group % 3) {
+        0 -> cs.primaryContainer to cs.onPrimaryContainer
+        1 -> cs.tertiaryContainer to cs.onTertiaryContainer
+        else -> cs.secondaryContainer to cs.onSecondaryContainer
+    }
+    Tile(
+        title = { Text(title) },
+        subtitle = { Text(subtitle) },
+        leading = {
+            Box(Modifier.size(40.dp).background(container, CircleShape), contentAlignment = Alignment.Center) {
+                Icon(icon, null, Modifier.size(22.dp), tint = content)
+            }
+        },
+        onClick = onClick,
+    )
+}
 
 /** Settings: the categories, or the one [section] (a page of its own). */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -1350,9 +1374,20 @@ fun SettingsList(
         )
         switch(
             "Auto-translate posts",
-            "Posts in neither language open translated into your phone's",
+            "Posts in another language open translated",
             Icons.Rounded.Translate, s.autoTranslate, ctrl::setAutoTranslate,
         )
+        switch(
+            "Auto-translate titles in feeds",
+            "Titles in another language, as they come on screen. What your phone can't translate goes to your translation service, which may charge for it",
+            Icons.Outlined.Title, s.autoTranslateTitles, ctrl::setAutoTranslateTitles,
+        )
+        if ((s.autoTranslate || s.autoTranslateTitles) && s.translateSecondLanguage.isNotEmpty() && !Translate.sameLanguage(s.translateSecondLanguage, Translate.primary)) {
+            val into = listOf(PickOption(false, Translate.languageName(Translate.primary), "Your phone's language"), PickOption(true, Translate.languageName(s.translateSecondLanguage), "Your second language"))
+            tile("Auto-translate into", into.first { it.value == s.autoTranslateSecond }.label, Icons.Rounded.Translate, onClick = launch {
+                pickOption(into, s.autoTranslateSecond)?.let(ctrl::setAutoTranslateSecond)
+            })
+        }
         tile(
             "Translation service",
             (when (s.translateService) { "azure" -> "Azure Translator"; "deepl" -> "DeepL"; else -> "Your AI service" }) +
@@ -1717,7 +1752,7 @@ fun SettingsList(
                 if (i > 0) add(Entry("d:group$i", null) { Spacer(Modifier.height(12.dp)) })
                 for ((title, subtitle, icon) in group) {
                     if ("h:$title" !in sections) continue
-                    add(Entry("c:$title", null) { SettingTile(title, subtitle, icon, onClick = { nav.push(Route.SettingsSection(title)) }) })
+                    add(Entry("c:$title", null) { CategoryTile(title, subtitle, icon, i) { nav.push(Route.SettingsSection(title)) } })
                 }
             }
         }
@@ -2177,7 +2212,7 @@ private const val OTHER_LANGUAGE = "\u0000other"
 
 /** Settings → Second language: the languages Ilay can translate into (phone or service). */
 private val TRANSLATE_LANGUAGES = listOf(
-    "ar", "de", "en", "es", "fr", "he", "hi", "id", "it", "ja", "ko", "nl", "pl", "pt", "ru", "th", "tr", "uk", "vi", "zh",
+    "ar", "bn", "de", "en", "es", "fr", "he", "hi", "id", "it", "ja", "ko", "nl", "pl", "pt", "ru", "th", "tr", "uk", "vi", "zh",
 )
 
 /** One of #234's text sizes: its name and percentage over a slider, 80% to 160%, in 5% steps. */
