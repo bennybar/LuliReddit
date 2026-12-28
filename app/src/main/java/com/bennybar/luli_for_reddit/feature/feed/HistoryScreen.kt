@@ -128,6 +128,7 @@ fun HistoryScreen() {
     }
 
     Box(Modifier.fillMaxSize().background(cs.surface).clipToBounds().collapsingHeader(header).nestedScroll(bar)) {
+        val swipes = rememberSwipeGroup()
         LazyColumn(
             Modifier.fillMaxSize(),
             state = listState,
@@ -185,7 +186,7 @@ fun HistoryScreen() {
                             .animateItem()
                             .padding(start = 16.dp, end = 16.dp, bottom = 2.dp),
                     ) {
-                        SwipeActions(start = null, end = spec, enabled = !selecting, row = Modifier.groupRowClip(i == 0, i == entries.lastIndex)) {
+                        SwipeActions(start = null, end = spec, enabled = !selecting, row = Modifier.groupRowClip(i == 0, i == entries.lastIndex), place = SwipePlace(swipes, i, day)) {
                             HistoryRow(
                                 e,
                                 icon = icons[e.subreddit.lowercase()],

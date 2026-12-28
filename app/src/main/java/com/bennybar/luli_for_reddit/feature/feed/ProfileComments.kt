@@ -56,7 +56,7 @@ internal fun nextVote(current: Int, dir: Int): Int = if (current == dir) 0 else 
  * Settings › Swipe actions' comment swipes vote on it.
  */
 @Composable
-internal fun ProfileCommentRow(comment: Comment, index: Int, count: Int) {
+internal fun ProfileCommentRow(comment: Comment, index: Int, count: Int, swipes: SwipeGroup) {
     val cs = MaterialTheme.colorScheme
     val nav = LocalNavigator.current
     val settings by app.settings.state.collectAsStateWithLifecycle()
@@ -94,6 +94,7 @@ internal fun ProfileCommentRow(comment: Comment, index: Int, count: Int) {
         end = swipe(settings.swipeCommentEnd),
         modifier = Modifier.padding(start = 2.dp, end = 2.dp, bottom = 2.dp),
         row = Modifier.groupRowClip(index == 0, index == count - 1),
+        place = SwipePlace(swipes, index),
     ) {
         Row(
             Modifier.fillMaxWidth().background(bg).clickable { openPermalink(nav, comment.permalink) }

@@ -13,7 +13,10 @@ internal fun inboxDay(createdUtc: Long, now: Long, zone: ZoneId = ZoneId.systemD
 
 /** [items] under their days, Today first, each in the list's own order. */
 internal fun byDay(items: List<InboxItem>, now: Long, zone: ZoneId = ZoneId.systemDefault()): List<Pair<InboxDay, List<InboxItem>>> =
-    items.groupBy { inboxDay(it.createdUtc, now, zone) }.toList().sortedBy { it.first.ordinal }
+    byDay(items, now, zone) { it.createdUtc }
+
+internal fun <T> byDay(items: List<T>, now: Long, zone: ZoneId = ZoneId.systemDefault(), at: (T) -> Long): List<Pair<InboxDay, List<T>>> =
+    items.groupBy { inboxDay(at(it), now, zone) }.toList().sortedBy { it.first.ordinal }
 
 /** A message's or reply's text as one line of a row. */
 internal fun inboxPreview(body: String): String = InboxSnippet.of(body).text // GIF / Image instead of the link (#313)

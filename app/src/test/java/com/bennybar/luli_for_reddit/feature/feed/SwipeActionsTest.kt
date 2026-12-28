@@ -39,6 +39,26 @@ class SwipeActionsTest {
     }
 
     @Test
+    fun jerkedBackPastItsStartTheRowIsHome() {
+        val t = SwipeTracker(threshold = 64f, maxDrag = 110f)
+        t.update(-100f, rtl = false, hasStart = false, hasEnd = true)
+        t.update(130f, rtl = false, hasStart = false, hasEnd = true)
+        assertEquals(0f, t.dx)
+        assertEquals(null, t.release(rtl = false))
+    }
+
+    @Test
+    fun onlyTheRowsEitherSideComeAlong() { // #543
+        val group = SwipeGroup(kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Unconfined))
+        val row = SwipePlace(group, 1, "today")
+        assertTrue(row.isBeside(SwipePlace(group, 0, "today")))
+        assertTrue(row.isBeside(SwipePlace(group, 2, "today")))
+        assertFalse(row.isBeside(row))
+        assertFalse(row.isBeside(SwipePlace(group, 3, "today")))
+        assertFalse(row.isBeside(SwipePlace(group, 0, "earlier")))
+    }
+
+    @Test
     fun aShortDragDoesNotFire() {
         assertEquals(emptyList<String>(), swipe(rtl = false, dx = 40f))
     }

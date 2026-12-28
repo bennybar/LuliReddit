@@ -42,6 +42,8 @@ import androidx.compose.material.icons.automirrored.outlined.Chat
 import com.bennybar.luli_for_reddit.feature.feed.LoadMoreNearEnd
 import com.bennybar.luli_for_reddit.feature.feed.SwipeSpec
 import com.bennybar.luli_for_reddit.feature.feed.SwipeActions
+import com.bennybar.luli_for_reddit.feature.feed.SwipePlace
+import com.bennybar.luli_for_reddit.feature.feed.rememberSwipeGroup
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -57,7 +59,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
@@ -181,6 +182,9 @@ fun InboxScreen(
     val pages = if (webSignIn) INBOX_PAGES + InboxPage("Reddit", REDDIT_TAB) else INBOX_PAGES
     val pager = rememberPagerState { pages.size }
     val lists = pages.map { rememberLazyListState() }
+    // Never past the tabs there are: the pager can come back on, or still be on, the Reddit
+    // tab when it's gone (another account), which crashed (#550).
+    fun current() = pager.currentPage.coerceAtMost(pages.lastIndex)
     val scope = rememberCoroutineScope()
 
     // Opening Inbox reloads what's a minute old, and new mail (the badge going
@@ -201,19 +205,19 @@ fun InboxScreen(
     val fab = rememberFabScroll()
     val settings by app.settings.state.collectAsStateWithLifecycle()
     val collapsing = rememberCollapsingTitle {
-        val l = lists[pager.currentPage]
+        val l = lists[current()]
         l.firstVisibleItemIndex == 0 && l.firstVisibleItemScrollOffset == 0
     }
     // The bar (and its chips) floats over the lists and slides away as they scroll, back
     // as you scroll up, over a softly faded status bar: as Posts and Explore (#246).
-    val bar = rememberHidingBar(lists[pager.currentPage])
+    val bar = rememberHidingBar(lists[current()])
     val expandable = pushed || settings.topBarMode != TopBarMode.FULL
 
     // Re-tapping the Inbox tab scrolls the current list to top.
     val initialReselect = remember { reselect }
     LaunchedEffect(reselect) {
         if (reselect != initialReselect) {
-            lists[pager.currentPage].animateScrollToItem(0)
+            lists[current()].animateScrollToItem(0)
             bar.slide(0f)
         }
     }
@@ -221,7 +225,7 @@ fun InboxScreen(
     // big title opens over one at its top (the swipe there counted as a scroll).
     LaunchedEffect(pager.currentPage) {
         bar.slide(0f)
-        val l = lists[pager.currentPage]
+        val l = lists[current()]
         if (l.firstVisibleItemIndex == 0 && l.firstVisibleItemScrollOffset == 0) collapsing.expand()
     }
 
@@ -237,7 +241,7 @@ fun InboxScreen(
             }
         }
         // Reddit's notifications are read-only here: nothing to mark.
-        if (pages[pager.currentPage].where != REDDIT_TAB) IconButton(onClick = {
+        if (pages[current()].where != REDDIT_TAB) IconButton(onClick = {
             scope.launch {
                 // Asked first: it's every tab's items, messages too, and one tap by the title.
                 val ok = Overlays.show<Boolean> { done ->
@@ -250,7 +254,7 @@ fun InboxScreen(
                 }
                 if (ok != true) return@launch
                 try {
-                    app.inbox.markAllRead(pages[pager.currentPage].where)
+                    app.inbox.markAllRead(pages[current()].where)
                 } catch (e: Exception) {
                     nav.showSnackbar("Couldn't mark all read: ${friendlyError(e)}")
                 }
@@ -496,6 +500,7 @@ private fun InboxList(page: InboxPage, listState: LazyListState, top: Dp) {
                     // Messages: one row per person (#315); the rest under Today and Earlier.
                     val people = remember(items, me, where) { if (where == "messages") conversations(items, me) else emptyList() }
                     val days = remember(items, where) { if (where == "messages") emptyList() else byDay(items, System.currentTimeMillis()) }
+                    val swipes = rememberSwipeGroup()
                     LazyColumn(
                     state = listState,
                     modifier = Modifier.fillMaxSize(),
@@ -504,7 +509,7 @@ private fun InboxList(page: InboxPage, listState: LazyListState, top: Dp) {
                     if (where == "messages") {
                         item(key = "people_top", contentType = "gap") { Spacer(Modifier.height(8.dp)) }
                         itemsIndexed(people, key = { _, p -> "with_${p.with.key}" }, contentType = { _, _ -> "person" }) { i, p ->
-                            ConversationRow(p, icons, me, Modifier.groupRowClip(i == 0, i == people.lastIndex)) {
+                            ConversationRow(p, icons, me, Modifier.groupRowClip(i == 0, i == people.lastIndex), SwipePlace(swipes, i)) {
                                 nav.push(Route.Conversation(p.with.key))
                             }
                         }
@@ -512,7 +517,7 @@ private fun InboxList(page: InboxPage, listState: LazyListState, top: Dp) {
                     for ((day, rows) in days) {
                         item(key = "day_${day.name}", contentType = "day") { DayHeader(day, first = day == days.first().first) }
                         itemsIndexed(rows, key = { _, it -> it.fullname }, contentType = { _, _ -> "inbox" }) { i, item ->
-                            SwipeableInboxRow(item, icons, me, Modifier.groupRowClip(i == 0, i == rows.lastIndex), onOpen = { open(nav, item) })
+                            SwipeableInboxRow(item, icons, me, Modifier.groupRowClip(i == 0, i == rows.lastIndex), SwipePlace(swipes, i, day), onOpen = { open(nav, item) })
                         }
                     }
                     if (state.loadingMore) {
@@ -572,7 +577,7 @@ private fun DayHeader(day: InboxDay, first: Boolean) {
  * Comment replies/mentions: read/unread only (they can't be deleted).
  */
 @Composable
-private fun SwipeableInboxRow(item: InboxItem, icons: Map<String, String>, me: String, shape: Modifier, onOpen: () -> Unit) {
+private fun SwipeableInboxRow(item: InboxItem, icons: Map<String, String>, me: String, shape: Modifier, place: SwipePlace, onOpen: () -> Unit) {
     // The feed's swipe (fires once on release, then springs back). The Material
     // dismiss box left rows stuck half-way and could fire repeatedly.
     val cs = MaterialTheme.colorScheme
@@ -589,7 +594,7 @@ private fun SwipeableInboxRow(item: InboxItem, icons: Map<String, String>, me: S
             }
         } else null
     }
-    SwipeActions(start = start, end = end, modifier = Modifier.padding(start = 12.dp, end = 12.dp, bottom = 2.dp), row = shape) { InboxRow(item, icons, me, onOpen) }
+    SwipeActions(start = start, end = end, modifier = Modifier.padding(start = 12.dp, end = 12.dp, bottom = 2.dp), row = shape, place = place) { InboxRow(item, icons, me, onOpen) }
 }
 
 /**
@@ -678,7 +683,7 @@ private fun InboxRow(item: InboxItem, icons: Map<String, String>, me: String, on
 
 /** One person's messages in the Messages list (#315): their newest, and how many are new. */
 @Composable
-private fun ConversationRow(p: Conversation, icons: Map<String, String>, me: String, shape: Modifier, onTap: () -> Unit) {
+private fun ConversationRow(p: Conversation, icons: Map<String, String>, me: String, shape: Modifier, place: SwipePlace, onTap: () -> Unit) {
     val cs = MaterialTheme.colorScheme
     val bg = if (p.unread > 0) cs.secondaryContainer else cs.surfaceContainerLow
     LaunchedEffect(p.with.key) { if (!p.with.isSubreddit) app.authorAvatars.want(p.with.name, p.accountId) }
@@ -696,7 +701,7 @@ private fun ConversationRow(p: Conversation, icons: Map<String, String>, me: Str
     }
     val last = p.latest
     val preview = remember(last.body) { (if (isMine(last, me)) "You: " else "") + inboxPreview(last.body) }
-    SwipeActions(start = start, end = end, modifier = Modifier.padding(start = 12.dp, end = 12.dp, bottom = 2.dp), row = shape) {
+    SwipeActions(start = start, end = end, modifier = Modifier.padding(start = 12.dp, end = 12.dp, bottom = 2.dp), row = shape, place = place) {
         Row(
             Modifier.fillMaxWidth().background(bg).clickable(onClick = onTap).padding(14.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -828,11 +833,14 @@ private fun RedditNotificationsList(active: Boolean, listState: LazyListState, t
                     }
                 }
             }
-            is RedditNotifications.State.Data -> LazyColumn(
+            is RedditNotifications.State.Data -> {
+                val swipes = rememberSwipeGroup()
+                // Under Today and Earlier, as the Inbox's other lists (#550).
+                val days = remember(s.items) { byDay(s.items, System.currentTimeMillis()) { it.at } }
+                LazyColumn(
                 state = listState,
                 modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = top + 4.dp, bottom = 130.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
+                contentPadding = PaddingValues(top = top + 4.dp, bottom = 130.dp),
             ) {
                 if (s.items.isEmpty()) {
                     item(key = "empty") {
@@ -840,16 +848,25 @@ private fun RedditNotificationsList(active: Boolean, listState: LazyListState, t
                         Text("No notifications", Modifier.fillMaxWidth(), textAlign = TextAlign.Center)
                     }
                 }
-                items(s.items, key = { it.id }, contentType = { "reddit" }) { n ->
-                    // Swipe left: hidden on Reddit too (#536).
-                    val error = MaterialTheme.colorScheme.error
-                    val hide = remember(n, error) {
-                        if (n.canHide) SwipeSpec(Icons.Outlined.VisibilityOff, error) { app.redditNotifications.hide(n) } else null
-                    }
-                    SwipeActions(start = null, end = hide) {
-                        RedditNotificationCard(n) {
-                            app.redditNotifications.opened(n)
-                            n.link?.let(nav::openLink) ?: openWeb()
+                for ((day, rows) in days) {
+                    item(key = "day_${day.name}", contentType = "day") { DayHeader(day, first = day == days.first().first) }
+                    itemsIndexed(rows, key = { _, n -> n.id }, contentType = { _, _ -> "reddit" }) { i, n ->
+                        // Swipe left: hidden on Reddit too (#536).
+                        val error = MaterialTheme.colorScheme.error
+                        val hide = remember(n, error) {
+                            if (n.canHide) SwipeSpec(Icons.Outlined.VisibilityOff, error) { app.redditNotifications.hide(n) } else null
+                        }
+                        SwipeActions(
+                            start = null,
+                            end = hide,
+                            modifier = Modifier.padding(start = 12.dp, end = 12.dp, bottom = 2.dp),
+                            row = Modifier.groupRowClip(i == 0, i == rows.lastIndex),
+                            place = SwipePlace(swipes, i, day),
+                        ) {
+                            RedditNotificationRow(n) {
+                                app.redditNotifications.opened(n)
+                                n.link?.let(nav::openLink) ?: openWeb()
+                            }
                         }
                     }
                 }
@@ -865,12 +882,14 @@ private fun RedditNotificationsList(active: Boolean, listState: LazyListState, t
                     }
                 }
             }
+            }
         }
     }
 }
 
+/** One of Reddit's notifications, as the Inbox's other rows (#550): what it is, its title, its text. */
 @Composable
-private fun RedditNotificationCard(n: RedditNotification, onTap: () -> Unit) {
+private fun RedditNotificationRow(n: RedditNotification, onTap: () -> Unit) {
     val cs = MaterialTheme.colorScheme
     val (icon, label) = when {
         n.type == "POST_REPLY" -> Icons.Outlined.Forum to "Post reply"
@@ -879,23 +898,32 @@ private fun RedditNotificationCard(n: RedditNotification, onTap: () -> Unit) {
         n.type.startsWith("UPVOTE") -> Icons.Rounded.ArrowUpward to "Upvotes"
         else -> Icons.Outlined.Notifications to "Reddit"
     }
-    BloomCard(Modifier.fillMaxWidth(), onClick = onTap, color = if (n.unread) cs.secondaryContainer else cs.surfaceContainerLow) {
-        Column(Modifier.padding(14.dp)) {
+    Row(
+        Modifier.fillMaxWidth().background(if (n.unread) cs.secondaryContainer else cs.surfaceContainerLow)
+            .clickable(onClick = onTap).padding(horizontal = 14.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.Top,
+    ) {
+        Box(Modifier.size(44.dp), contentAlignment = Alignment.Center) {
+            Box(Modifier.size(40.dp).background(cs.surfaceContainerHighest, CircleShape), contentAlignment = Alignment.Center) {
+                Icon(icon, null, Modifier.size(20.dp), tint = cs.primary)
+            }
+        }
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(icon, null, Modifier.size(16.dp), tint = cs.primary)
-                Spacer(Modifier.width(6.dp))
-                Text(label, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = cs.primary)
-                if (n.at > 0) {
-                    Spacer(Modifier.width(8.dp))
-                    Text(timeAgo(n.at), fontSize = 12.sp, color = cs.onSurfaceVariant)
-                }
+                Text(label, Modifier.weight(1f), fontSize = 12.5.sp, color = cs.onSurfaceVariant)
+                if (n.at > 0) Text(timeAgo(n.at), fontSize = 12.5.sp, color = cs.onSurfaceVariant)
             }
-            Spacer(Modifier.height(8.dp))
-            Text(n.title, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Spacer(Modifier.height(2.dp))
+            Text(n.title, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
             if (n.body.isNotEmpty()) {
-                Spacer(Modifier.height(4.dp))
-                Text(n.body, maxLines = 2, overflow = TextOverflow.Ellipsis, color = cs.onSurfaceVariant)
+                Spacer(Modifier.height(2.dp))
+                Text(n.body, maxLines = 2, overflow = TextOverflow.Ellipsis, fontSize = 14.sp, color = cs.onSurfaceVariant)
             }
+        }
+        if (n.unread) {
+            Spacer(Modifier.width(10.dp))
+            Box(Modifier.padding(top = 4.dp).size(10.dp).background(cs.primary, CircleShape))
         }
     }
 }

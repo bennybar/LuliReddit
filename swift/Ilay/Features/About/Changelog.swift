@@ -12,6 +12,9 @@ struct Release: Identifiable {
 /// 2.0 (the native app, with Reddit Home). Add the new release at the top
 /// with every release.
 let CHANGELOG = [
+    Release(version: "2.0.210", date: "Dec 28, 2026", highlights: [
+        "Fixes for the Android app; nothing new on iPhone",
+    ]),
     Release(version: "2.0.209", date: "Dec 28, 2026", highlights: [
         "New: hide the \"Ask about this thread\" button: Settings › Posts & comments (#548)",
     ]),

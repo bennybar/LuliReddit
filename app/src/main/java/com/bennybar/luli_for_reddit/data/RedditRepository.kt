@@ -521,9 +521,10 @@ class RedditRepository(val client: RedditClient) {
             val (nodes, _) = gqlSearch(client.gql("CommunityPickerSearchPaginated", GQL_SEARCH_COMMUNITIES, vars), "communities")
             return nodes.filter { it["__typename"].str() == "Subreddit" && it["name"].str() != null }
                 .map { Subreddit.fromData(gqlSubredditData(it)) }
+                .distinctBy { it.name } // the list's keys: one twice crashes it
         }
         val json = client.get("/subreddits/search", linkedMapOf("q" to query, "limit" to 25))
-        return (json["data"]["children"].arr() ?: emptyList()).mapNotNull { it["data"]?.let(Subreddit::fromData) }
+        return (json["data"]["children"].arr() ?: emptyList()).mapNotNull { it["data"]?.let(Subreddit::fromData) }.distinctBy { it.name }
     }
 
     /**
@@ -545,7 +546,7 @@ class RedditRepository(val client: RedditClient) {
         }
         // No NSFW ones while typing (a full search still finds them). Names starting with
         // what's typed first, then the biggest.
-        return found.filter { !it.over18 }
+        return found.filter { !it.over18 }.distinctBy { it.name }
             .sortedWith(compareBy<Subreddit> { !it.name.startsWith(q, ignoreCase = true) }.thenByDescending { it.subscribers })
             .take(6)
     }
@@ -560,9 +561,10 @@ class RedditRepository(val client: RedditClient) {
             val (nodes, _) = gqlSearch(client.gql("SearchPeople", GQL_SEARCH_PEOPLE, vars), "authors")
             return nodes.filter { it["__typename"].str() == "Redditor" && it["name"].str() != null }
                 .map { RedditUser.fromData(gqlUserData(it)) }
+                .distinctBy { it.name }
         }
         val json = client.get("/search", linkedMapOf("q" to query, "type" to "user", "limit" to 25))
-        return (json["data"]["children"].arr() ?: emptyList()).mapNotNull { it["data"]?.let(RedditUser::fromData) }
+        return (json["data"]["children"].arr() ?: emptyList()).mapNotNull { it["data"]?.let(RedditUser::fromData) }.distinctBy { it.name }
     }
 
     /** Drops the in-memory subscription cache (e.g. on account switch). */
@@ -923,7 +925,8 @@ class RedditRepository(val client: RedditClient) {
         val json = client.get("/message/$where", linkedMapOf<String, Any?>("limit" to limit, "after" to after))
         return parse {
             val data = json["data"]
-            Listing((data["children"].arr() ?: emptyList()).map { InboxItem.fromChild(it) }, data["after"].str())
+            // Reddit can list an item twice on one page; the list's keys must be unique, or it crashes.
+            Listing((data["children"].arr() ?: emptyList()).map { InboxItem.fromChild(it) }.distinctBy { it.fullname }, data["after"].str())
         }
     }
 

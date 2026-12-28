@@ -41,6 +41,8 @@ import com.bennybar.luli_for_reddit.core.timeAgoPhrase
 import com.bennybar.luli_for_reddit.feature.feed.BloomTopBar
 import com.bennybar.luli_for_reddit.feature.feed.HidingTopBar
 import com.bennybar.luli_for_reddit.feature.feed.SwipeActions
+import com.bennybar.luli_for_reddit.feature.feed.SwipePlace
+import com.bennybar.luli_for_reddit.feature.feed.rememberSwipeGroup
 import com.bennybar.luli_for_reddit.feature.feed.SwipeSpec
 import com.bennybar.luli_for_reddit.feature.feed.Tile
 import com.bennybar.luli_for_reddit.feature.feed.rememberHidingBar
@@ -113,6 +115,7 @@ fun DraftsScreen() {
                 )
             }
         } else {
+            val swipes = rememberSwipeGroup()
             LazyColumn(
                 Modifier.fillMaxSize(),
                 state = listState,
@@ -124,7 +127,7 @@ fun DraftsScreen() {
                         Modifier
                             .animateItem()
                             .padding(start = 16.dp, end = 16.dp, bottom = 2.dp),
-                    ) { DraftItem(d, Modifier.groupRowClip(i == 0, i == drafts.lastIndex)) }
+                    ) { DraftItem(d, Modifier.groupRowClip(i == 0, i == drafts.lastIndex), SwipePlace(swipes, i)) }
                 }
             }
         }
@@ -133,7 +136,7 @@ fun DraftsScreen() {
 }
 
 @Composable
-private fun DraftItem(d: Draft, shape: Modifier) {
+private fun DraftItem(d: Draft, shape: Modifier, place: SwipePlace) {
     val cs = MaterialTheme.colorScheme
     val nav = LocalNavigator.current
     val row = remember(d) { rowOf(d) }
@@ -141,7 +144,7 @@ private fun DraftItem(d: Draft, shape: Modifier) {
         app.drafts.clear(d.key)
         nav.showSnackbar("Draft deleted")
     } }
-    SwipeActions(start = null, end = delete, enabled = true, row = shape) {
+    SwipeActions(start = null, end = delete, enabled = true, row = shape, place = place) {
         Tile(
             title = { Text(row.preview.ifBlank { "(empty)" }, maxLines = 2, overflow = TextOverflow.Ellipsis) },
             subtitle = {

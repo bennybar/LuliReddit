@@ -36,6 +36,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
@@ -65,7 +67,11 @@ object RedditWeb {
 @Composable
 fun rememberWebSignIn(): Boolean {
     val session by app.session.state.collectAsStateWithLifecycle()
-    return produceState(false, session) { value = runCatching { app.secureStore.authMode() == "web" }.getOrDefault(false) }.value
+    // Kept with the screen: Back to the Inbox's Reddit tab started from "no" again, one tab
+    // short of the one it was on (#550).
+    var web by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(session) { web = runCatching { app.secureStore.authMode() == "web" }.getOrDefault(false) }
+    return web
 }
 
 /**

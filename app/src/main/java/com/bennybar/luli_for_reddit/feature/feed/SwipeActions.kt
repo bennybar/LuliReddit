@@ -24,6 +24,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
@@ -48,6 +49,7 @@ import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -80,10 +82,9 @@ class SwipeTracker(
      */
     fun update(delta: Float, rtl: Boolean, hasStart: Boolean, hasEnd: Boolean): Boolean {
         val next = (dx + delta).coerceIn(-maxDrag, maxDrag)
-        // A side with no action doesn't move.
-        val side = sideFor(next, rtl)
-        if (next != 0f && !(if (side == Side.START) hasStart else hasEnd)) return false
-        dx = next
+        // A side with no action doesn't move: back past its start, the row is home, not where
+        // it last was (a jerk back still fired).
+        dx = if (if (sideFor(next, rtl) == Side.START) hasStart else hasEnd) next else 0f
         if (!armed && abs(dx) >= threshold) {
             armed = true
             return true
@@ -161,13 +162,50 @@ internal suspend fun PointerInputScope.detectSwipeDrags(
 }
 
 /**
+ * A connected list's swipes, as Android's notifications (#543): the rows either side of the one
+ * you drag come along a little, until it's past the threshold and lets go of them. One for
+ * the list ([rememberSwipeGroup]); each row says where it is with a [SwipePlace].
+ */
+@Stable
+class SwipeGroup(private val scope: CoroutineScope) {
+    private var dragged by mutableStateOf<SwipePlace?>(null)
+    // The list's scope, not the row's: a row that goes as it's let go would leave them pulled.
+    private val pull = Animatable(0f)
+
+    /** [place]'s row is at [dx] px. */
+    internal fun drag(place: SwipePlace, dx: Float, loose: Boolean) {
+        dragged = place
+        scope.launch { pull.animateTo(if (loose) 0f else dx * 0.25f, spring(stiffness = Spring.StiffnessMedium)) }
+    }
+
+    internal fun release() {
+        scope.launch { pull.animateTo(0f, spring(stiffness = Spring.StiffnessMediumLow)) }
+    }
+
+    /** How far the row at [place] is pulled along, in px. */
+    internal fun pullAt(place: SwipePlace): Float = if (dragged?.isBeside(place) == true) pull.value else 0f
+}
+
+/** A row's place in a [group]: its [index] in the connected rows named [part] (a day). */
+data class SwipePlace(val group: SwipeGroup, val index: Int, val part: Any? = null) {
+    fun isBeside(other: SwipePlace) = part == other.part && abs(index - other.index) == 1
+}
+
+@Composable
+fun rememberSwipeGroup(): SwipeGroup {
+    val scope = rememberCoroutineScope()
+    return remember { SwipeGroup(scope) }
+}
+
+/**
  * Wraps [content] with horizontal swipe actions. [start] fires when swiping
  * from the start edge toward the end (rightward in left-to-right languages,
  * leftward in Hebrew/Arabic), [end] the other way. A null side does nothing.
  * Reveals the action's icon as you drag and fires on release past the
  * threshold. Pass [enabled] = false to disable. [row]: on the row itself, so it
  * moves with it: a connected group's shape (groupRowClip). On [modifier], it stayed behind as
- * a frame that cut the row off as it slid (#549).
+ * a frame that cut the row off as it slid (#549). [place]: in a connected list, whose rows
+ * come along with a neighbour's swipe.
  */
 @Composable
 fun SwipeActions(
@@ -176,6 +214,7 @@ fun SwipeActions(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
     row: Modifier = Modifier,
+    place: SwipePlace? = null,
     content: @Composable () -> Unit,
 ) {
     // Off, only the drag handling goes: [content] stays where it is, so turning swipes
@@ -195,6 +234,7 @@ fun SwipeActions(
     var armed by remember { mutableFloatStateOf(0f) } // 1 = past the threshold
     val startSpec by rememberUpdatedState(start)
     val endSpec by rememberUpdatedState(end)
+    val placeNow by rememberUpdatedState(place)
     // A drag from the start edge is the side bar's (#158).
     val edgeDrag = com.bennybar.luli_for_reddit.feature.home.LocalEdgeDrag.current
 
@@ -208,6 +248,7 @@ fun SwipeActions(
                 },
                 onDragEnd = {
                     val side = tracker.release(rtl)
+                    placeNow?.group?.release()
                     armed = 0f
                     val spec = when (side) {
                         SwipeTracker.Side.START -> startSpec
@@ -232,6 +273,7 @@ fun SwipeActions(
                 },
                 onDragCancel = {
                     tracker.release(rtl)
+                    placeNow?.group?.release()
                     armed = 0f
                     scope.launch { offset.animateTo(0f, spring(stiffness = Spring.StiffnessMediumLow)) }
                 },
@@ -244,6 +286,7 @@ fun SwipeActions(
                     // tracker.dx first, which jumped the card home with no spring (#137).
                     val to = tracker.dx
                     scope.launch { offset.snapTo(to) }
+                    placeNow?.let { it.group.drag(it, to, loose = tracker.armed) }
                 },
             )
         },
@@ -253,7 +296,7 @@ fun SwipeActions(
         if (spec != null && abs(dx) > with(density) { 2.dp.toPx() }) {
             SwipeBackground(spec.icon, spec.color, dx, threshold, armed > 0f)
         }
-        Box(Modifier.absoluteOffset { IntOffset(offset.value.roundToInt(), 0) }.then(row)) { content() }
+        Box(Modifier.absoluteOffset { IntOffset((offset.value + (place?.let { it.group.pullAt(it) } ?: 0f)).roundToInt(), 0) }.then(row)) { content() }
     }
 }
 

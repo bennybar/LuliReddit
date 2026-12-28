@@ -161,10 +161,9 @@ fun SwipeActions(
                 },
             ) { change, amount ->
                 val next = (dx + amount).coerceIn(-maxDrag, maxDrag)
-                // A side with no action doesn't move.
-                if (specFor(next) == null && next != 0f) return@detectSwipeDrags
                 change.consume()
-                dx = next
+                // A side with no action doesn't move: back past its start, the row is home.
+                dx = if (specFor(next) == null) 0f else next
                 if (!fired && abs(dx) >= threshold) {
                     fired = true
                     haptic.performHapticFeedback(HapticFeedbackType.SegmentTick)

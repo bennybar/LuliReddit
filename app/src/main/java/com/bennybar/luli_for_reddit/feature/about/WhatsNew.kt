@@ -55,6 +55,16 @@ class Release(val version: String, val date: String, val highlights: List<String
  */
 val CHANGELOG = listOf(
     Release(
+        "2.0.210", "Dec 28, 2026",
+        listOf(
+            "Fixed: the app closed on the way back from a post to the Inbox's Reddit tab (#550)",
+            "Fixed: the Inbox and Search could close the app when Reddit listed something twice",
+            "The Inbox's Reddit tab has connected rows under Today and Earlier, as its other tabs (#550)",
+            "The rows either side of the one you swipe move along a little, as Android's notifications: Inbox, History, Drafts and a profile's comments (#543)",
+            "Fixed: a row you swiped and jerked back past its start could still be removed",
+        ),
+    ),
+    Release(
         "2.0.209", "Dec 28, 2026",
         listOf(
             "New: hide the \"Ask about this thread\" button: Settings › Posts & comments (#548)",

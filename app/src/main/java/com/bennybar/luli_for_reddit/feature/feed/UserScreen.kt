@@ -438,7 +438,7 @@ fun UserProfileBody(
                     emptyLabel = "No posts yet",
                     staleAfterMillis = staleAfter,
                 ) { PostCard(it) }
-                "Comments" -> PagedList(
+                "Comments" -> { val swipes = rememberSwipeGroup(); PagedList(
                     rememberPagedSource("u_${username}_comments_$sortKey") { a ->
                         repo.getUserComments(username, after = a, sort = sort, time = sortTime)
                     },
@@ -449,8 +449,8 @@ fun UserProfileBody(
                     staleAfterMillis = staleAfter,
                     // Connected rows as the Inbox's (#321).
                     itemSpacing = 0.dp,
-                    rowContent = { c, i, n -> ProfileCommentRow(c, i, n) },
-                )
+                    rowContent = { c, i, n -> ProfileCommentRow(c, i, n, swipes) },
+                ) }
                 "Saved" -> PagedList(
                     rememberPagedSource("u_${username}_saved${if (hideNsfw) "_sfw" else ""}") { a ->
                         repo.getUserSaved(username, after = a)
