@@ -1,6 +1,5 @@
 package com.bennybar.luli_for_reddit.feature.inbox
 
-import com.bennybar.luli_for_reddit.ui.groupRowClip
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -509,7 +508,7 @@ private fun InboxList(page: InboxPage, listState: LazyListState, top: Dp) {
                     if (where == "messages") {
                         item(key = "people_top", contentType = "gap") { Spacer(Modifier.height(8.dp)) }
                         itemsIndexed(people, key = { _, p -> "with_${p.with.key}" }, contentType = { _, _ -> "person" }) { i, p ->
-                            ConversationRow(p, icons, me, Modifier.groupRowClip(i == 0, i == people.lastIndex), SwipePlace(swipes, i)) {
+                            ConversationRow(p, icons, me, SwipePlace(swipes, i, people.size)) {
                                 nav.push(Route.Conversation(p.with.key))
                             }
                         }
@@ -517,7 +516,7 @@ private fun InboxList(page: InboxPage, listState: LazyListState, top: Dp) {
                     for ((day, rows) in days) {
                         item(key = "day_${day.name}", contentType = "day") { DayHeader(day, first = day == days.first().first) }
                         itemsIndexed(rows, key = { _, it -> it.fullname }, contentType = { _, _ -> "inbox" }) { i, item ->
-                            SwipeableInboxRow(item, icons, me, Modifier.groupRowClip(i == 0, i == rows.lastIndex), SwipePlace(swipes, i, day), onOpen = { open(nav, item) })
+                            SwipeableInboxRow(item, icons, me, SwipePlace(swipes, i, rows.size, day), onOpen = { open(nav, item) })
                         }
                     }
                     if (state.loadingMore) {
@@ -577,7 +576,7 @@ private fun DayHeader(day: InboxDay, first: Boolean) {
  * Comment replies/mentions: read/unread only (they can't be deleted).
  */
 @Composable
-private fun SwipeableInboxRow(item: InboxItem, icons: Map<String, String>, me: String, shape: Modifier, place: SwipePlace, onOpen: () -> Unit) {
+private fun SwipeableInboxRow(item: InboxItem, icons: Map<String, String>, me: String, place: SwipePlace, onOpen: () -> Unit) {
     // The feed's swipe (fires once on release, then springs back). The Material
     // dismiss box left rows stuck half-way and could fire repeatedly.
     val cs = MaterialTheme.colorScheme
@@ -594,7 +593,7 @@ private fun SwipeableInboxRow(item: InboxItem, icons: Map<String, String>, me: S
             }
         } else null
     }
-    SwipeActions(start = start, end = end, modifier = Modifier.padding(start = 12.dp, end = 12.dp, bottom = 2.dp), row = shape, place = place) { InboxRow(item, icons, me, onOpen) }
+    SwipeActions(start = start, end = end, modifier = Modifier.padding(start = 12.dp, end = 12.dp, bottom = 2.dp), place = place) { InboxRow(item, icons, me, onOpen) }
 }
 
 /**
@@ -683,7 +682,7 @@ private fun InboxRow(item: InboxItem, icons: Map<String, String>, me: String, on
 
 /** One person's messages in the Messages list (#315): their newest, and how many are new. */
 @Composable
-private fun ConversationRow(p: Conversation, icons: Map<String, String>, me: String, shape: Modifier, place: SwipePlace, onTap: () -> Unit) {
+private fun ConversationRow(p: Conversation, icons: Map<String, String>, me: String, place: SwipePlace, onTap: () -> Unit) {
     val cs = MaterialTheme.colorScheme
     val bg = if (p.unread > 0) cs.secondaryContainer else cs.surfaceContainerLow
     LaunchedEffect(p.with.key) { if (!p.with.isSubreddit) app.authorAvatars.want(p.with.name, p.accountId) }
@@ -701,7 +700,7 @@ private fun ConversationRow(p: Conversation, icons: Map<String, String>, me: Str
     }
     val last = p.latest
     val preview = remember(last.body) { (if (isMine(last, me)) "You: " else "") + inboxPreview(last.body) }
-    SwipeActions(start = start, end = end, modifier = Modifier.padding(start = 12.dp, end = 12.dp, bottom = 2.dp), row = shape, place = place) {
+    SwipeActions(start = start, end = end, modifier = Modifier.padding(start = 12.dp, end = 12.dp, bottom = 2.dp), place = place) {
         Row(
             Modifier.fillMaxWidth().background(bg).clickable(onClick = onTap).padding(14.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -860,8 +859,7 @@ private fun RedditNotificationsList(active: Boolean, listState: LazyListState, t
                             start = null,
                             end = hide,
                             modifier = Modifier.padding(start = 12.dp, end = 12.dp, bottom = 2.dp),
-                            row = Modifier.groupRowClip(i == 0, i == rows.lastIndex),
-                            place = SwipePlace(swipes, i, day),
+                            place = SwipePlace(swipes, i, rows.size, day),
                         ) {
                             RedditNotificationRow(n) {
                                 app.redditNotifications.opened(n)

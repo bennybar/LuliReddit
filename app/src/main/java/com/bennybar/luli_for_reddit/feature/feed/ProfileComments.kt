@@ -27,7 +27,6 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.bennybar.luli_for_reddit.app
 import com.bennybar.luli_for_reddit.feature.inbox.SubredditAuthorAvatar
-import com.bennybar.luli_for_reddit.ui.groupRowClip
 import com.bennybar.luli_for_reddit.feature.inbox.inboxPreview
 import com.bennybar.luli_for_reddit.model.Comment
 import com.bennybar.luli_for_reddit.nav.LocalNavigator
@@ -93,8 +92,7 @@ internal fun ProfileCommentRow(comment: Comment, index: Int, count: Int, swipes:
         start = swipe(settings.swipeCommentStart),
         end = swipe(settings.swipeCommentEnd),
         modifier = Modifier.padding(start = 2.dp, end = 2.dp, bottom = 2.dp),
-        row = Modifier.groupRowClip(index == 0, index == count - 1),
-        place = SwipePlace(swipes, index),
+        place = SwipePlace(swipes, index, count),
     ) {
         Row(
             Modifier.fillMaxWidth().background(bg).clickable { openPermalink(nav, comment.permalink) }

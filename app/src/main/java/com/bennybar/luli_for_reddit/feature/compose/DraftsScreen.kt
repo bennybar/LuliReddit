@@ -1,6 +1,5 @@
 package com.bennybar.luli_for_reddit.feature.compose
 
-import com.bennybar.luli_for_reddit.ui.groupRowClip
 import com.bennybar.luli_for_reddit.feature.feed.rememberPageHeader
 import com.bennybar.luli_for_reddit.feature.feed.collapsingHeader
 import com.bennybar.luli_for_reddit.ui.subredditName
@@ -127,7 +126,7 @@ fun DraftsScreen() {
                         Modifier
                             .animateItem()
                             .padding(start = 16.dp, end = 16.dp, bottom = 2.dp),
-                    ) { DraftItem(d, Modifier.groupRowClip(i == 0, i == drafts.lastIndex), SwipePlace(swipes, i)) }
+                    ) { DraftItem(d, SwipePlace(swipes, i, drafts.size)) }
                 }
             }
         }
@@ -136,7 +135,7 @@ fun DraftsScreen() {
 }
 
 @Composable
-private fun DraftItem(d: Draft, shape: Modifier, place: SwipePlace) {
+private fun DraftItem(d: Draft, place: SwipePlace) {
     val cs = MaterialTheme.colorScheme
     val nav = LocalNavigator.current
     val row = remember(d) { rowOf(d) }
@@ -144,7 +143,7 @@ private fun DraftItem(d: Draft, shape: Modifier, place: SwipePlace) {
         app.drafts.clear(d.key)
         nav.showSnackbar("Draft deleted")
     } }
-    SwipeActions(start = null, end = delete, enabled = true, row = shape, place = place) {
+    SwipeActions(start = null, end = delete, enabled = true, place = place) {
         Tile(
             title = { Text(row.preview.ifBlank { "(empty)" }, maxLines = 2, overflow = TextOverflow.Ellipsis) },
             subtitle = {

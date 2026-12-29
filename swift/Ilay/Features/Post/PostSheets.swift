@@ -398,6 +398,7 @@ private struct PostActionsSheet: View {
     var sort: (current: String, onPick: @MainActor (String) -> Void)? = nil
     let pick: (@escaping @MainActor () async -> Void) -> Void
 
+    @State private var webSignIn = false
     private var link: String { "https://reddit.com\(post.permalink)" }
 
     var body: some View {
@@ -508,6 +509,19 @@ private struct PostActionsSheet: View {
                             }
                         }
                     }
+                    // Reddit's own Follow (#554): its notifications, in the Inbox's Reddit tab and on the phone.
+                    if webSignIn {
+                        let on = app.followedPosts.ids.contains(post.id)
+                        item(on ? "bell.fill" : "bell.badge", on ? "Unfollow post" : "Follow post", on ? nil : "Reddit notifies you about new comments") {
+                            do {
+                                try await app.repository.setPostFollowed(post.fullname, !on)
+                                if on { app.followedPosts.remove(post.id) } else { app.followedPosts.add(post.id) }
+                                snack(on ? "Unfollowed" : "Following. New comments show in Inbox › Reddit")
+                            } catch {
+                                snack("Couldn't \(on ? "unfollow" : "follow") the post: \(friendlyError(error))")
+                            }
+                        }
+                    }
                     // A saved post's reminder, also after the "Saved · Remind me" snackbar has gone.
                     if app.postOverrides.effective(post).saved {
                         let due = PostReminders.shared.pending[post.id]
@@ -562,6 +576,7 @@ private struct PostActionsSheet: View {
                     }
                 }
             }
+            .task { webSignIn = await app.secureStore.authMode() == "web" }
             .navigationTitle("Post")
             .navigationBarTitleDisplayMode(.inline)
         }

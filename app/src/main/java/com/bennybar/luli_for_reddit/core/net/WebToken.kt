@@ -1,5 +1,7 @@
 package com.bennybar.luli_for_reddit.core.net
 
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.Dispatchers
 import com.bennybar.luli_for_reddit.core.AppJson
 import com.bennybar.luli_for_reddit.core.RedditConstants
 import com.bennybar.luli_for_reddit.core.get
@@ -74,7 +76,7 @@ fun mergeSetCookies(header: String, setCookies: List<String>): String {
  * it even though it rejects the empty request. Returns the updated header,
  * or null when Reddit didn't issue a fresh token.
  */
-suspend fun renewWebToken(cookieHeader: String): String? {
+suspend fun renewWebToken(cookieHeader: String): String? = withContext(Dispatchers.IO) { // closing the page unread writes to the network
     // Reddit only issues a token to a request that doesn't carry one.
     var cookie = withCookie(cookieHeader, "token_v2", null)
     fun request(url: String) = Request.Builder().url(url)
@@ -90,12 +92,12 @@ suspend fun renewWebToken(cookieHeader: String): String? {
             .build()
         Http.client.await(proxy).use { res -> cookie = mergeSetCookies(cookie, res.headers("set-cookie")) }
     } catch (_: IOException) {
-        return null
+        return@withContext null
     }
     // The page renews reddit_session too: it must still be the same account,
     // so a renewal can't hand out another account's token.
-    if (sessionAccount(cookie) != sessionAccount(cookieHeader)) return null
-    return if (needsNewToken(cookie)) null else cookie
+    if (sessionAccount(cookie) != sessionAccount(cookieHeader)) return@withContext null
+    if (needsNewToken(cookie)) null else cookie
 }
 
 private val JSON = "application/json".toMediaType()

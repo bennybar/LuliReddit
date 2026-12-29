@@ -1,5 +1,8 @@
 package com.bennybar.luli_for_reddit.feature.post
 
+import androidx.compose.material.icons.outlined.NotificationAdd
+import androidx.compose.material.icons.rounded.NotificationsActive
+import com.bennybar.luli_for_reddit.feature.web.rememberWebSignIn
 import androidx.compose.material.icons.outlined.BookmarkBorder
 import androidx.compose.material.icons.rounded.Bookmark
 import com.bennybar.luli_for_reddit.model.PostType
@@ -581,6 +584,8 @@ private fun PostActionsSheet(post: Post, onComment: (() -> Unit)?, onSort: (susp
     LaunchedEffect(Unit) { delay(300); armed = true }
     val offline by app.offline.state.collectAsState()
     val savedOffline = offline.any { it.id == post.id }
+    val webSignIn = rememberWebSignIn()
+    val followed by app.followedPosts.ids.collectAsStateWithLifecycle()
     val link = "https://reddit.com${post.permalink}"
 
     /** Closes the sheet, then runs [action] on the app scope (outlives the sheet). */
@@ -675,6 +680,23 @@ private fun PostActionsSheet(post: Post, onComment: (() -> Unit)?, onSort: (susp
                     val saved = app.postOverrides.effective(post).saved
                     act(if (saved) Icons.Rounded.Bookmark else Icons.Outlined.BookmarkBorder, if (saved) "Unsave" else "Save") {
                         com.bennybar.luli_for_reddit.feature.feed.PostActions(post, app.navigator).toggleSave()
+                    }
+                    // Reddit's own Follow (#554): its notifications, in the Inbox's Reddit tab and on the phone.
+                    if (webSignIn) {
+                        val on = post.id in followed
+                        act(
+                            if (on) Icons.Rounded.NotificationsActive else Icons.Outlined.NotificationAdd,
+                            if (on) "Unfollow post" else "Follow post",
+                            if (on) null else "Reddit notifies you about new comments",
+                        ) {
+                            try {
+                                app.repository.setPostFollowed(post.fullname, !on)
+                                if (on) app.followedPosts.remove(post.id) else app.followedPosts.add(post.id)
+                                app.navigator.showSnackbar(if (on) "Unfollowed" else "Following. New comments show in Inbox › Reddit")
+                            } catch (e: Exception) {
+                                app.navigator.showActionError(if (on) "unfollow the post" else "follow the post", e)
+                            }
+                        }
                     }
                     // A saved post's reminder, also after the "Saved · Remind me" snackbar has gone.
                     if (saved) {

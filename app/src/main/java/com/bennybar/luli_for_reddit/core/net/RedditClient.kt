@@ -216,6 +216,31 @@ class RedditClient(
         return json["data"].obj() ?: throw RedditApiException(status, message = json["errors"][0]["message"].str())
     }
 
+    /**
+     * One of the website's own GraphQL operations (by name), as the website session: following a
+     * post, which the API's follow_post accepts and then doesn't do (#554). Returns `data`.
+     */
+    suspend fun webGql(operation: String, input: JsonObject): JsonObject = withContext(Dispatchers.IO) {
+        ensureConfig()
+        val cookie = freshWebCookie() ?: throw RedditApiException(401)
+        val body = buildJsonObject {
+            put("operation", operation)
+            putJsonObject("variables") { put("input", input) }
+            put("csrf_token", cookieValue(cookie, "csrf_token").orEmpty())
+        }.toString()
+        val req = Request.Builder().url("${RedditConstants.WEB_API_BASE}/svc/shreddit/graphql")
+            .header("cookie", cookie)
+            .header("User-Agent", RedditConstants.WEB_USER_AGENT)
+            .header("Accept", "application/json")
+            // As bytes: text gets "; charset=utf-8" on its type, which this address answers with a 400.
+            .post(body.encodeToByteArray().toRequestBody("application/json".toMediaType()))
+            .build()
+        http.await(req).use { res ->
+            val json = runCatching { AppJson.parseToJsonElement(res.body.string()) }.getOrNull()
+            json["data"].obj() ?: throw RedditApiException(res.code, message = json["errors"][0]["message"].str())
+        }
+    }
+
     private fun buildUrl(path: String, isGet: Boolean, query: Map<String, Any?>): String {
         val url = reqUrl(path, isGet).toHttpUrl().newBuilder()
         for ((k, v) in query) if (v != null) url.addQueryParameter(k, v.toString())

@@ -901,7 +901,7 @@ private fun KeepAliveTabs(
  * a finger along it moves the selection from tab to tab.
  */
 @Composable
-private fun FloatingNav(
+internal fun FloatingNav(
     selected: Int,
     unread: Int,
     order: List<Int>,

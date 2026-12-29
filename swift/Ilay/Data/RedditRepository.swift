@@ -745,6 +745,11 @@ final class RedditRepository: Sendable {
         try gqlCheckOk(try await client.gql(operation, hash, ["input": .object(input)])[field])
     }
 
+    /// Reddit tells you about new comments on a post you follow (#554). Website sign-in only.
+    func setPostFollowed(_ fullname: String, _ follow: Bool) async throws {
+        try gqlCheckOk(try await client.webGql("UpdatePostFollowState", ["postId": .string(fullname), "followState": follow ? "FOLLOWED" : "UNFOLLOWED"])["updatePostFollowState"])
+    }
+
     /// Opts in to a quarantined or gated ([reason]) subreddit so its posts load.
     /// Only quarantine has an OAuth API; the website sign-in uses GraphQL,
     /// like Reddit's app.

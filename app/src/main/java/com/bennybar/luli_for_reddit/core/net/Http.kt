@@ -13,7 +13,7 @@ import kotlin.coroutines.resumeWithException
 
 /**
  * The one shared OkHttp client (connection pool, HTTP/2, dispatcher) for
- * Reddit, images (Coil) and video (Media3), so every request reuses warm
+ * Reddit, images (Coil) and video (Media3, over HTTP/1.1), so every request reuses warm
  * connections. Derive per-use clients with `newBuilder()`.
  */
 object Http {
@@ -42,7 +42,8 @@ suspend fun OkHttpClient.await(request: Request): Response = suspendCancellableC
         }
 
         override fun onResponse(call: Call, response: Response) {
-            cont.resume(response) { _, _, _ -> response.close() }
+            // Cancelled meanwhile: not closed on the main thread, where it may not touch the network.
+            cont.resume(response) { _, _, _ -> dispatcher.executorService.execute { response.close() } }
         }
     })
 }

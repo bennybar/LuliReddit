@@ -1,5 +1,6 @@
 package com.bennybar.luli_for_reddit.feature.feed
 
+import com.bennybar.luli_for_reddit.ui.groupRowClip
 import kotlinx.coroutines.delay
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.Animatable
@@ -163,7 +164,8 @@ internal suspend fun PointerInputScope.detectSwipeDrags(
 
 /**
  * A connected list's swipes, as Android's notifications (#543): the rows either side of the one
- * you drag come along a little, until it's past the threshold and lets go of them. One for
+ * you drag come along a little, until it's past the threshold and lets go of them: they bounce
+ * back, and the corners between them round out as it comes loose. One for
  * the list ([rememberSwipeGroup]); each row says where it is with a [SwipePlace].
  */
 @Stable
@@ -171,23 +173,40 @@ class SwipeGroup(private val scope: CoroutineScope) {
     private var dragged by mutableStateOf<SwipePlace?>(null)
     // The list's scope, not the row's: a row that goes as it's let go would leave them pulled.
     private val pull = Animatable(0f)
+    // 0: joined to its neighbours, 1: loose.
+    private val loosened = Animatable(0f)
 
     /** [place]'s row is at [dx] px. */
     internal fun drag(place: SwipePlace, dx: Float, loose: Boolean) {
         dragged = place
-        scope.launch { pull.animateTo(if (loose) 0f else dx * 0.25f, spring(stiffness = Spring.StiffnessMedium)) }
+        scope.launch { pull.animateTo(if (loose) 0f else dx * 0.12f, if (loose) BOUNCE else spring(stiffness = Spring.StiffnessMedium)) }
+        loosen(if (loose) 1f else 0f)
     }
 
     internal fun release() {
-        scope.launch { pull.animateTo(0f, spring(stiffness = Spring.StiffnessMediumLow)) }
+        scope.launch { pull.animateTo(0f, BOUNCE) }
+        loosen(0f)
+    }
+
+    private fun loosen(to: Float) {
+        if (loosened.targetValue != to) scope.launch { loosened.animateTo(to, spring(stiffness = Spring.StiffnessMediumLow)) }
     }
 
     /** How far the row at [place] is pulled along, in px. */
     internal fun pullAt(place: SwipePlace): Float = if (dragged?.isBeside(place) == true) pull.value else 0f
+
+    /** How rounded out [place]'s top (or [bottom]) corners are, 0 to 1: the loose row's, and its neighbours' facing it. */
+    internal fun roundAt(place: SwipePlace, bottom: Boolean): Float {
+        val d = dragged ?: return 0f
+        val on = d == place || (d.isBeside(place) && (d.index > place.index) == bottom)
+        return if (on) loosened.value else 0f
+    }
 }
 
-/** A row's place in a [group]: its [index] in the connected rows named [part] (a day). */
-data class SwipePlace(val group: SwipeGroup, val index: Int, val part: Any? = null) {
+private val BOUNCE = spring<Float>(dampingRatio = 0.5f, stiffness = Spring.StiffnessMediumLow)
+
+/** A row's place in a [group]: its [index] of the [count] connected rows named [part] (a day). */
+data class SwipePlace(val group: SwipeGroup, val index: Int, val count: Int, val part: Any? = null) {
     fun isBeside(other: SwipePlace) = part == other.part && abs(index - other.index) == 1
 }
 
@@ -202,10 +221,9 @@ fun rememberSwipeGroup(): SwipeGroup {
  * from the start edge toward the end (rightward in left-to-right languages,
  * leftward in Hebrew/Arabic), [end] the other way. A null side does nothing.
  * Reveals the action's icon as you drag and fires on release past the
- * threshold. Pass [enabled] = false to disable. [row]: on the row itself, so it
- * moves with it: a connected group's shape (groupRowClip). On [modifier], it stayed behind as
- * a frame that cut the row off as it slid (#549). [place]: in a connected list, whose rows
- * come along with a neighbour's swipe.
+ * threshold. Pass [enabled] = false to disable. [place]: in a connected list, whose rows come
+ * along with a neighbour's swipe. Its shape (groupRowClip) is on the row itself, so it moves
+ * with it: on [modifier], it stayed behind as a frame that cut the row off as it slid (#549).
  */
 @Composable
 fun SwipeActions(
@@ -213,7 +231,6 @@ fun SwipeActions(
     end: SwipeSpec?,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
-    row: Modifier = Modifier,
     place: SwipePlace? = null,
     content: @Composable () -> Unit,
 ) {
@@ -232,6 +249,9 @@ fun SwipeActions(
     // The visible offset: follows the finger, then springs back on release.
     val offset = remember { Animatable(0f) }
     var armed by remember { mutableFloatStateOf(0f) } // 1 = past the threshold
+    // The side last dragged to: a connected row bounces a little past its place as it lands,
+    // which isn't a swipe the other way.
+    var side by remember { mutableStateOf(SwipeTracker.Side.START) }
     val startSpec by rememberUpdatedState(start)
     val endSpec by rememberUpdatedState(end)
     val placeNow by rememberUpdatedState(place)
@@ -247,10 +267,10 @@ fun SwipeActions(
                     if (tracker.sideFor(dx, rtl) == SwipeTracker.Side.START) startSpec != null && !edgeDrag.value else endSpec != null
                 },
                 onDragEnd = {
-                    val side = tracker.release(rtl)
+                    val released = tracker.release(rtl)
                     placeNow?.group?.release()
                     armed = 0f
-                    val spec = when (side) {
+                    val spec = when (released) {
                         SwipeTracker.Side.START -> startSpec
                         SwipeTracker.Side.END -> endSpec
                         null -> null
@@ -267,7 +287,7 @@ fun SwipeActions(
                             offset.animateTo(0f, spring(stiffness = Spring.StiffnessMediumLow))
                         }
                     } else {
-                        scope.launch { offset.animateTo(0f, spring(stiffness = Spring.StiffnessMediumLow)) }
+                        scope.launch { offset.animateTo(0f, if (placeNow != null) BOUNCE else spring(stiffness = Spring.StiffnessMediumLow)) }
                         spec?.onTrigger?.invoke()
                     }
                 },
@@ -285,6 +305,7 @@ fun SwipeActions(
                     // move and the lift can arrive together, and release() zeroes
                     // tracker.dx first, which jumped the card home with no spring (#137).
                     val to = tracker.dx
+                    if (to != 0f) side = tracker.sideFor(to, rtl)
                     scope.launch { offset.snapTo(to) }
                     placeNow?.let { it.group.drag(it, to, loose = tracker.armed) }
                 },
@@ -292,11 +313,21 @@ fun SwipeActions(
         },
     ) {
         val dx = offset.value
-        val spec = if (dx == 0f) null else if (tracker.sideFor(dx, rtl) == SwipeTracker.Side.START) start else end
+        val spec = if (dx == 0f || tracker.sideFor(dx, rtl) != side) null else if (side == SwipeTracker.Side.START) start else end
         if (spec != null && abs(dx) > with(density) { 2.dp.toPx() }) {
             SwipeBackground(spec.icon, spec.color, dx, threshold, armed > 0f)
         }
-        Box(Modifier.absoluteOffset { IntOffset((offset.value + (place?.let { it.group.pullAt(it) } ?: 0f)).roundToInt(), 0) }.then(row)) { content() }
+        Box(
+            Modifier
+                .absoluteOffset { IntOffset((offset.value + (place?.let { it.group.pullAt(it) } ?: 0f)).roundToInt(), 0) }
+                .then(
+                    if (place == null) Modifier
+                    else Modifier.groupRowClip(
+                        place.index == 0, place.index == place.count - 1,
+                        topOut = { place.group.roundAt(place, bottom = false) }, bottomOut = { place.group.roundAt(place, bottom = true) },
+                    ),
+                ),
+        ) { content() }
     }
 }
 

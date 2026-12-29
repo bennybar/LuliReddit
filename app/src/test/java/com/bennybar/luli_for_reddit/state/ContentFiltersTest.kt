@@ -113,4 +113,16 @@ class ContentFiltersTest {
             OpenNsfwCommunities.names -= "nsfwsub"
         }
     }
+
+    @Test
+    fun aFilterForOneCommunityOnlyWorksThere() { // #552
+        val f = ContentFilters(keywords = listOf(scopedFilter("meme", "pics"), "cat"), flairs = listOf(scopedFilter("news", "aww")), domains = listOf(scopedFilter("x.com", "pics")))
+        assertEquals("keyword" to scopedFilter("meme", "pics"), f.rule(post("A Meme", sub = "Pics")))
+        assertNull(f.rule(post("A Meme", sub = "aww")))
+        assertEquals("keyword" to "cat", f.rule(post("my cat", sub = "pics")))
+        assertEquals("keyword" to "cat", f.rule(post("my cat", sub = "aww")))
+        assertEquals("pics", filterCommunity(scopedFilter("x.com", "pics")))
+        assertEquals("x.com", filterText(scopedFilter("x.com", "pics")))
+        assertNull(filterCommunity("cat"))
+    }
 }

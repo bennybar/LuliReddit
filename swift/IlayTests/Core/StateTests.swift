@@ -27,6 +27,17 @@ final class ContentFiltersTests: XCTestCase {
         XCTAssertFalse(f.hides(p, viewingSubreddit: "politics"))
     }
 
+    func testAFilterForOneCommunityOnlyWorksThere() { // #552
+        let f = ContentFilters(keywords: [scopedFilter("meme", "pics"), "cat"], domains: [scopedFilter("x.com", "pics")])
+        XCTAssertEqual(f.rule(post(title: "A Meme", sub: "Pics"))?.value, scopedFilter("meme", "pics"))
+        XCTAssertNil(f.rule(post(title: "A Meme", sub: "aww")))
+        XCTAssertEqual(f.rule(post(title: "my cat", sub: "pics"))?.value, "cat")
+        XCTAssertEqual(f.rule(post(title: "my cat", sub: "aww"))?.value, "cat")
+        XCTAssertEqual(filterCommunity(scopedFilter("x.com", "pics")), "pics")
+        XCTAssertEqual(filterText(scopedFilter("x.com", "pics")), "x.com")
+        XCTAssertNil(filterCommunity("cat"))
+    }
+
     func testHideNsfw() {
         XCTAssertTrue(ContentFilters(hideNsfw: true).hides(post(title: "x", nsfw: true)))
         // In search too, unless that's turned off (#471).

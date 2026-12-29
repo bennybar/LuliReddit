@@ -98,6 +98,8 @@ class AppContainer(val context: Context) {
      */
     val hiddenPosts = ExpiringIds(prefs, "hiddenPostIds") { settings.value.hiddenPostDays * 24L * 60 * 60_000L }
     /** Posts swiped away from Home / For You ("Dismiss"), for a day. */
+    /** Posts you follow from here (#554), for their menu's Unfollow. Kept half a year: a thread is quiet by then. */
+    val followedPosts = ExpiringIds(prefs, "followedPosts") { 180 * 24 * 60 * 60_000L }
     val dismissedPosts = ExpiringIds(prefs, "dismissedPosts") { 24 * 60 * 60_000L }
     /** Subreddits hidden from Home / For You for a week (lowercase names). */
     val hiddenHomeSubs = ExpiringIds(prefs, "hiddenHomeSubs") { 7 * 24 * 60 * 60_000L }
@@ -129,7 +131,7 @@ class AppContainer(val context: Context) {
     val navigator: AppNavigator get() = navigatorOrNull ?: error("No activity")
 
     private val userScoped: List<UserScoped>
-        get() = listOf(postOverrides, commentVotes, redditNotifications, hiddenPosts, dismissedPosts, hiddenHomeSubs, summaries, history, recentSubreddits, threadVisits, contentFilters, offline, feed, post, forYou, inbox, media, digest)
+        get() = listOf(postOverrides, commentVotes, redditNotifications, hiddenPosts, dismissedPosts, followedPosts, hiddenHomeSubs, summaries, history, recentSubreddits, threadVisits, contentFilters, offline, feed, post, forYou, inbox, media, digest)
 
     /** Called once by [IlayApp] after [app] is assigned (modules may use it). */
     fun start() {

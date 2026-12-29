@@ -1041,10 +1041,64 @@ fun SettingsList(
 
         // ---------------------------------------------------------------- Navigation
         section("Navigation")
-        // Bottom bar or side bar, the tabs, and the top bar.
-        tile("Navigation", NAV_STYLES[s.navStyle.coerceIn(0, 2)].first, Icons.Rounded.Menu, onClick = launch {
-            pickOption(NAV_STYLES.mapIndexed { i, (l, d) -> PickOption(i, l, d) }, s.navStyle)?.let(ctrl::setNavStyle)
+        // As Appearance (#551): short choices are made right here, and the Preview draws the bars
+        // and buttons with these options under it. First what the preview shows, then the rest.
+        add(Entry("d:sub-nav", null) { previewable("d:sub-nav", "Bars and buttons") })
+        add(Entry("t:Navigation", "Navigation ${NAV_STYLES.joinToString(" ") { it.first }}") {
+            val style = s.navStyle.coerceIn(0, 2)
+            InlineChoice("Navigation", null, NAV_STYLES.mapIndexed { i, (l, _) -> Choice(i, l) }, style, subtitle = NAV_STYLES[style].second, onSelect = ctrl::setNavStyle)
         })
+        if (s.navStyle != 1) {
+            switch(
+                "Bottom bar labels", "Show text labels under the navigation icons",
+                Icons.AutoMirrored.Outlined.Label, s.navLabels, ctrl::setNavLabels,
+            )
+            switch(
+                "Bottom bar outline", "A thin outline around the bottom bar. Off: just its shadow, Material 3 style",
+                Icons.Rounded.CropFree, s.navOutline, ctrl::setNavOutline,
+            )
+        }
+        add(Entry("t:Top bar", "Top bar ${TopBarMode.entries.joinToString(" ") { it.label }}") {
+            InlineChoice(
+                "Top bar", null,
+                listOf(Choice(TopBarMode.FULL, "Full"), Choice(TopBarMode.EXPANDABLE, "Expandable")), s.topBarMode,
+                subtitle = s.topBarMode.description, onSelect = ctrl::setTopBarMode,
+            )
+        })
+        if (s.topBarMode == TopBarMode.EXPANDABLE) {
+            add(Entry("t:Header height", "Header height ${HeaderHeight.entries.joinToString(" ") { it.label }}") {
+                InlineChoice("Header height", null, HeaderHeight.entries.map { Choice(it, it.label) }, s.headerHeight, subtitle = s.headerHeight.description, onSelect = ctrl::setHeaderHeight)
+            })
+        }
+        if (s.topBarMode == TopBarMode.FULL) {
+            switch(
+                "New post in the top bar", "A New post button beside your profile picture",
+                Icons.Outlined.PostAdd, s.fullBarNewPost, ctrl::setFullBarNewPost,
+            )
+        }
+        tile("Floating button on Home", s.homeFab.label, Icons.Rounded.Edit, onClick = launch {
+            pickOption(HomeFab.entries.map { PickOption(it, it.label) }, s.homeFab)?.let(ctrl::setHomeFab)
+        })
+        // Subreddits' own button, or Home's (#300). -1 is "Same as Home" (null is a dismissed picker).
+        tile(
+            "Floating button in subreddits", s.subredditFab?.label ?: "Same as Home (${s.homeFab.label})", Icons.Rounded.Edit,
+            onClick = launch {
+                pickOption(
+                    listOf(PickOption(-1, "Same as Home", s.homeFab.label)) + HomeFab.entries.map { PickOption(it.ordinal, it.label) },
+                    s.subredditFab?.ordinal ?: -1,
+                )?.let { ctrl.setSubredditFab(HomeFab.entries.getOrNull(it)) }
+            },
+        )
+        switch(
+            "Hide the floating button while scrolling",
+            "It slips away as you scroll down and comes back on the way up, instead of just folding",
+            Icons.Rounded.UnfoldLess, s.fabHideOnScroll, ctrl::setFabHideOnScroll,
+        )
+        add(Entry("d:sub-navrest", null) { SettingsSubheading("Menus, tabs and Back") })
+        tile(
+            "Top bar menu", "Choose and order the buttons in the menu " + if (s.topBarMode == TopBarMode.EXPANDABLE) "⋯ opens" else "your profile picture opens",
+            Icons.Rounded.Tune,
+        ) { showTopBarMenuSettings(s.topBarMode) }
         if (s.navStyle != 0) {
             tile(
                 "Side bar entries",
@@ -1067,16 +1121,6 @@ fun SettingsList(
             "Saved tab in Profile", "Off: your saved posts and comments open only from their own page",
             Icons.Outlined.BookmarkBorder, s.savedInProfile, ctrl::setSavedInProfile,
         )
-        if (s.navStyle != 1) {
-            switch(
-                "Bottom bar labels", "Show text labels under the navigation icons",
-                Icons.AutoMirrored.Outlined.Label, s.navLabels, ctrl::setNavLabels,
-            )
-            switch(
-                "Bottom bar outline", "A thin outline around the bottom bar. Off: just its shadow, Material 3 style",
-                Icons.Rounded.CropFree, s.navOutline, ctrl::setNavOutline,
-            )
-        }
         switch(
             "Back scrolls Home to top", "On the Home tab, back scrolls the feed to the top",
             Icons.Rounded.VerticalAlignTop, s.backScrollsToTop, ctrl::setBackScrollsToTop,
@@ -1084,45 +1128,6 @@ fun SettingsList(
         switch(
             "Back leaves the app", "On the Home tab, once there's nothing else for back to do. Off: back never leaves the app",
             Icons.AutoMirrored.Rounded.ExitToApp, s.backLeavesApp, ctrl::setBackLeavesApp,
-        )
-        divider("navigation-bar")
-        tile("Top bar", s.topBarMode.label, Icons.Rounded.ViewHeadline, onClick = launch {
-            pickOption(TopBarMode.entries.map { PickOption(it, it.label, it.description) }, s.topBarMode)
-                ?.let(ctrl::setTopBarMode)
-        })
-        if (s.topBarMode == TopBarMode.EXPANDABLE) {
-            tile("Header height", s.headerHeight.label, Icons.Rounded.Height, onClick = launch {
-                pickOption(HeaderHeight.entries.map { PickOption(it, it.label, it.description) }, s.headerHeight)
-                    ?.let(ctrl::setHeaderHeight)
-            })
-        }
-        if (s.topBarMode == TopBarMode.FULL) {
-            switch(
-                "New post in the top bar", "A New post button beside your profile picture",
-                Icons.Outlined.PostAdd, s.fullBarNewPost, ctrl::setFullBarNewPost,
-            )
-        }
-        tile(
-            "Top bar menu", "Choose and order the buttons in the menu " + if (s.topBarMode == TopBarMode.EXPANDABLE) "⋯ opens" else "your profile picture opens",
-            Icons.Rounded.Tune,
-        ) { showTopBarMenuSettings(s.topBarMode) }
-        tile("Floating button on Home", s.homeFab.label, Icons.Rounded.Edit, onClick = launch {
-            pickOption(HomeFab.entries.map { PickOption(it, it.label) }, s.homeFab)?.let(ctrl::setHomeFab)
-        })
-        // Subreddits' own button, or Home's (#300). -1 is "Same as Home" (null is a dismissed picker).
-        tile(
-            "Floating button in subreddits", s.subredditFab?.label ?: "Same as Home (${s.homeFab.label})", Icons.Rounded.Edit,
-            onClick = launch {
-                pickOption(
-                    listOf(PickOption(-1, "Same as Home", s.homeFab.label)) + HomeFab.entries.map { PickOption(it.ordinal, it.label) },
-                    s.subredditFab?.ordinal ?: -1,
-                )?.let { ctrl.setSubredditFab(HomeFab.entries.getOrNull(it)) }
-            },
-        )
-        switch(
-            "Hide the floating button while scrolling",
-            "It slips away as you scroll down and comes back on the way up, instead of just folding",
-            Icons.Rounded.UnfoldLess, s.fabHideOnScroll, ctrl::setFabHideOnScroll,
         )
         divider("navigation")
 
@@ -2236,13 +2241,14 @@ private fun TextScaleRow(label: String, value: Double, onChange: (Double) -> Uni
     }
 }
 
-/** Appearance's groups that have a Preview, and what it shows for each (#288). */
+/** Appearance's and Navigation's groups that have a Preview, and what it shows for each (#288). */
 private val APPEARANCE_PREVIEWS = mapOf(
     "d:sub-layout" to PreviewKind.LAYOUT,
     "d:sub-colour" to PreviewKind.POST,
     "d:sub-text" to PreviewKind.POST,
     "d:sub-comments" to PreviewKind.COMMENTS,
     "d:sub-chips" to PreviewKind.CHIPS,
+    "d:sub-nav" to PreviewKind.NAVIGATION, // #551
 )
 
 /** Settings › Recently visited shown (#334): 0 lists all it remembers. */

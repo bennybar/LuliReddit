@@ -1,5 +1,12 @@
 package com.bennybar.luli_for_reddit.feature.settings
 
+import com.bennybar.luli_for_reddit.state.filterCommunity
+import com.bennybar.luli_for_reddit.state.filterText
+import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.FilterChip
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -77,7 +84,7 @@ fun ContentFiltersScreen() {
         ) {
             item("intro") {
                 Text(
-                    "Hide posts that match these. Filters are stored only on this device and apply to every feed.",
+                    "Hide posts that match these. Filters are stored only on this device and apply to every feed, or to one community if you choose it.",
                     fontSize = 12.sp,
                     color = cs.onSurfaceVariant,
                     modifier = Modifier.padding(start = 16.dp, top = 12.dp, end = 16.dp, bottom = 4.dp),
@@ -126,8 +133,14 @@ fun ContentFiltersScreen() {
 private fun FilterSection(title: String, hint: String, type: String, values: List<String>) {
     val cs = MaterialTheme.colorScheme
     var text by rememberSaveable(type) { mutableStateOf("") }
+    // For one community only (#552): its name, kept for the next word added.
+    val scopable = type == "keyword" || type == "domain" || type == "flair"
+    var oneOnly by rememberSaveable(type) { mutableStateOf(false) }
+    var community by rememberSaveable(type) { mutableStateOf("") }
+    val ready = text.isNotBlank() && (!oneOnly || community.isNotBlank())
     fun add() {
-        app.contentFilters.add(type, text)
+        if (!ready) return
+        app.contentFilters.add(type, text, if (oneOnly) community else "")
         text = ""
     }
     Column {
@@ -139,22 +152,21 @@ private fun FilterSection(title: String, hint: String, type: String, values: Lis
             modifier = Modifier.padding(start = 16.dp, top = 18.dp, end = 16.dp, bottom = 4.dp),
         )
         Row(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            TextField(
-                value = text,
-                onValueChange = { text = it },
-                singleLine = true,
-                placeholder = { Text(hint) },
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-                keyboardActions = KeyboardActions(onDone = { add() }),
-                shape = RoundedCornerShape(18.dp),
-                colors = TextFieldDefaults.colors(
-                    focusedIndicatorColor = Color.Transparent,
-                    unfocusedIndicatorColor = Color.Transparent,
-                ),
-                modifier = Modifier.weight(1f),
-            )
+            FilterField(text, { text = it }, hint, ::add, Modifier.weight(1f))
             Spacer(Modifier.width(8.dp))
-            Button(onClick = ::add) { Text("Add") }
+            Button(onClick = ::add, enabled = ready) { Text("Add") }
+        }
+        if (scopable) {
+            FilterChip(
+                selected = oneOnly,
+                onClick = { oneOnly = !oneOnly },
+                label = { Text("Only in one community") },
+                leadingIcon = if (oneOnly) { { Icon(Icons.Rounded.Check, null, Modifier.size(FilterChipDefaults.IconSize)) } } else null,
+                modifier = Modifier.padding(horizontal = 16.dp),
+            )
+            AnimatedVisibility(oneOnly) {
+                FilterField(community, { community = it }, "Community, e.g. pics", ::add, Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 4.dp))
+            }
         }
         if (values.isNotEmpty()) {
             FlowRow(
@@ -166,7 +178,7 @@ private fun FilterSection(title: String, hint: String, type: String, values: Lis
                     InputChip(
                         selected = false,
                         onClick = {}, // only the X removes (as Flutter's deletable chip)
-                        label = { Text(v) },
+                        label = { Text(filterText(v) + (filterCommunity(v)?.let { " · r/$it" } ?: "")) },
                         trailingIcon = {
                             Icon(
                                 Icons.Rounded.Close, "Remove",
@@ -178,4 +190,22 @@ private fun FilterSection(title: String, hint: String, type: String, values: Lis
             }
         }
     }
+}
+
+@Composable
+private fun FilterField(value: String, onChange: (String) -> Unit, hint: String, onDone: () -> Unit, modifier: Modifier) {
+    TextField(
+        value = value,
+        onValueChange = onChange,
+        singleLine = true,
+        placeholder = { Text(hint) },
+        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+        keyboardActions = KeyboardActions(onDone = { onDone() }),
+        shape = RoundedCornerShape(18.dp),
+        colors = TextFieldDefaults.colors(
+            focusedIndicatorColor = Color.Transparent,
+            unfocusedIndicatorColor = Color.Transparent,
+        ),
+        modifier = modifier,
+    )
 }

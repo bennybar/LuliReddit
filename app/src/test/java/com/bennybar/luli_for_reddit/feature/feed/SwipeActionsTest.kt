@@ -50,12 +50,12 @@ class SwipeActionsTest {
     @Test
     fun onlyTheRowsEitherSideComeAlong() { // #543
         val group = SwipeGroup(kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Unconfined))
-        val row = SwipePlace(group, 1, "today")
-        assertTrue(row.isBeside(SwipePlace(group, 0, "today")))
-        assertTrue(row.isBeside(SwipePlace(group, 2, "today")))
+        val row = SwipePlace(group, 1, 4, "today")
+        assertTrue(row.isBeside(SwipePlace(group, 0, 4, "today")))
+        assertTrue(row.isBeside(SwipePlace(group, 2, 4, "today")))
         assertFalse(row.isBeside(row))
-        assertFalse(row.isBeside(SwipePlace(group, 3, "today")))
-        assertFalse(row.isBeside(SwipePlace(group, 0, "earlier")))
+        assertFalse(row.isBeside(SwipePlace(group, 3, 4, "today")))
+        assertFalse(row.isBeside(SwipePlace(group, 0, 4, "earlier")))
     }
 
     @Test

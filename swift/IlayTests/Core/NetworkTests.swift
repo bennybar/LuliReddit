@@ -381,6 +381,13 @@ final class RedditRepositoryTests: XCTestCase {
         XCTAssertEqual(StubProtocol.requests.count, 2)
     }
 
+    func testFollowingAPostGoesThroughTheWebsite() async throws { // #554
+        StubProtocol.start { _ in .init(body: #"{"data":{"updatePostFollowState":{"errors":null,"ok":true}}}"#) }
+        try await repo(webItems()).setPostFollowed("t3_a", true)
+        XCTAssertEqual(StubProtocol.requests.last?.url?.path, "/svc/shreddit/graphql")
+        XCTAssertEqual(StubProtocol.requests.last?.url?.host, "www.reddit.com")
+    }
+
     func testAMutationsRefusalIsReported() async {
         StubProtocol.start { r in
             r.url!.host == "cf.gql-fed.reddit.com" ? .init(body: #"{"data":{"updateCommentSaveState":{"ok":false,"fieldErrors":[{"message":"Thread is locked"}]}}}"#) : .init(status: 403)

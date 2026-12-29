@@ -29,6 +29,8 @@ final class AppContainer {
     let hiddenPosts: ExpiringIds
     /// Posts swiped away from Home / For You ("Dismiss"), for a day.
     let dismissedPosts: ExpiringIds
+    /// Posts you follow from here (#554), for their menu's Unfollow. Kept half a year: a thread is quiet by then.
+    let followedPosts: ExpiringIds
     /// Subreddits hidden from Home / For You for a week (lowercase names).
     let hiddenHomeSubs: ExpiringIds
     let summaries: SummaryStore
@@ -61,7 +63,7 @@ final class AppContainer {
     @ObservationIgnored private var loadedLoggedOutEarly = false
 
     private var userScoped: [UserScoped] {
-        [postOverrides, commentVotes, hiddenPosts, dismissedPosts, hiddenHomeSubs, summaries, history, recentSubreddits, threadVisits, contentFilters, offline, feed, forYou, inbox, redditNotifications, digest]
+        [postOverrides, commentVotes, hiddenPosts, dismissedPosts, followedPosts, hiddenHomeSubs, summaries, history, recentSubreddits, threadVisits, contentFilters, offline, feed, forYou, inbox, redditNotifications, digest]
     }
 
     init() {
@@ -90,6 +92,7 @@ final class AppContainer {
         authorAvatars = AuthorAvatars()
         hiddenPosts = ExpiringIds(prefs: prefs, baseKey: "hiddenPostIds") { settings.value.hiddenPostDays * 24 * 60 * 60_000 }
         dismissedPosts = ExpiringIds(prefs: prefs, baseKey: "dismissedPosts") { 24 * 60 * 60_000 }
+        followedPosts = ExpiringIds(prefs: prefs, baseKey: "followedPosts") { 180 * 24 * 60 * 60_000 }
         hiddenHomeSubs = ExpiringIds(prefs: prefs, baseKey: "hiddenHomeSubs") { 7 * 24 * 60 * 60_000 }
         summaries = SummaryStore()
         history = HistoryStore(prefs: prefs, saveLater: true)

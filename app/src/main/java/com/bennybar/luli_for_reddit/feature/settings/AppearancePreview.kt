@@ -1,5 +1,24 @@
 package com.bennybar.luli_for_reddit.feature.settings
 
+import com.bennybar.luli_for_reddit.settings.TopBarMode
+import com.bennybar.luli_for_reddit.ui.SearchIcon
+import com.bennybar.luli_for_reddit.settings.HomeFab
+import com.bennybar.luli_for_reddit.feature.home.tabOrder
+import com.bennybar.luli_for_reddit.feature.home.SideBarButton
+import com.bennybar.luli_for_reddit.feature.home.LocalSideBar
+import com.bennybar.luli_for_reddit.feature.home.FullTopBar
+import com.bennybar.luli_for_reddit.feature.home.FloatingNav
+import com.bennybar.luli_for_reddit.feature.feed.FeedFab
+import com.bennybar.luli_for_reddit.feature.feed.rememberCollapsingTitle
+import com.bennybar.luli_for_reddit.feature.feed.CollapsingTitleBar
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.Icon
+import androidx.compose.material.icons.rounded.MoreHoriz
+import androidx.compose.material.icons.Icons
+import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.Column
 import com.bennybar.luli_for_reddit.settings.showsCommentPictures
 import com.bennybar.luli_for_reddit.state.LocalHideAuthorDots
 import com.bennybar.luli_for_reddit.state.LocalAuthorIcons
@@ -77,6 +96,7 @@ fun AppearancePreview(kind: PreviewKind, modifier: Modifier = Modifier) {
                     PreviewKind.POST, PreviewKind.LAYOUT -> "Preview of a post with these settings"
                     PreviewKind.COMMENTS -> "Preview of comments with these settings"
                     PreviewKind.CHIPS -> "Preview of the floating filter chips"
+                    PreviewKind.NAVIGATION -> "Preview of Home's bars and floating button with these settings"
                 }
             }
             // Look, don't touch: no votes, swipes, menus or opening the post.
@@ -117,8 +137,41 @@ fun AppearancePreview(kind: PreviewKind, modifier: Modifier = Modifier) {
                 }
                 FloatingChipsSample(display.floatingChipsSolid, Modifier.padding(top = 6.dp))
             }
+            // Home in small (#551): its own top bar, floating button and bottom bar over a post.
+            PreviewKind.NAVIGATION -> Box(
+                Modifier.fillMaxWidth().height(max.coerceAtMost(NAV_STAGE)).clipToBounds()
+                    .consumeWindowInsets(WindowInsets.systemBars),
+            ) {
+                val expandable = display.topBarMode == TopBarMode.EXPANDABLE
+                CompositionLocalProvider(LocalSideBar provides if (display.navStyle != 0) ({}) else null) {
+                    Column {
+                        if (expandable) CollapsingTitleBar(
+                            rememberCollapsingTitle { true }, "Home",
+                            hasNavigation = LocalSideBar.current != null, underStatusBar = false, navigation = { SideBarButton() },
+                        ) {
+                            IconButton(onClick = {}) { Icon(SearchIcon, null) }
+                            IconButton(onClick = {}) { Icon(Icons.Rounded.MoreHoriz, null) }
+                        } else FullTopBar(app.session.username) {}
+                        Box(Modifier.padding(start = FEED_SIDE_INSET, top = 10.dp, end = FEED_SIDE_INSET)) {
+                            CompositionLocalProvider(LocalFeedSideInset provides FEED_SIDE_INSET) { PostCard(post) }
+                        }
+                    }
+                }
+                val bottomBar = display.navStyle != 1
+                FeedFab(
+                    if (!expandable && display.fullBarNewPost && display.homeFab == HomeFab.NEW_POST) HomeFab.OFF else display.homeFab,
+                    expanded = true, hideOnScroll = false,
+                    onNewPost = {}, onSearch = {}, onTop = {}, onRefresh = {}, onHideRead = {}, onBrowseMedia = {},
+                    modifier = Modifier.align(Alignment.BottomEnd).padding(end = 16.dp, bottom = if (bottomBar) 96.dp else 16.dp),
+                )
+                if (bottomBar) FloatingNav(
+                    selected = 0, unread = 0, order = tabOrder(display, signedIn = true), inboxInProfile = display.inboxInProfile,
+                    showLabels = display.navLabels, outline = display.navOutline, onSelected = {},
+                    modifier = Modifier.align(Alignment.BottomCenter),
+                )
+            }
         }
-        if (clipped && kind != PreviewKind.CHIPS) {
+        if (clipped && kind != PreviewKind.CHIPS && kind != PreviewKind.NAVIGATION) {
             // The rest of a tall card fades into the stage instead of being cut hard.
             Box(
                 Modifier
@@ -175,10 +228,13 @@ internal fun samplePost(photo: String) = Post(
 )
 
 /** What an Appearance group's preview shows: what its options change. */
-enum class PreviewKind { POST, LAYOUT, COMMENTS, CHIPS }
+enum class PreviewKind { POST, LAYOUT, COMMENTS, CHIPS, NAVIGATION }
 
 /** The floating chips' stage: the row, over the top of a post as in a feed. */
 private val CHIPS_STAGE = 118.dp
+
+/** The bars' stage: room for a tall header, a post's top and the floating button over the bottom bar. */
+private val NAV_STAGE = 380.dp
 
 /** A comment and the poster's reply under it, for the comments' preview. */
 private val SAMPLE_COMMENTS = listOf(

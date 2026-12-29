@@ -75,11 +75,14 @@ data class ContentFilters(
         if (blocked.isNotEmpty() && p.author.lowercase() in blocked) return "blocked" to p.author.lowercase()
         val sub = p.subreddit.lowercase()
         if (sub in subreddits && viewingSubreddit?.lowercase() != sub) return "subreddit" to sub
-        keywordRegex?.find(p.title)?.let { m -> return "keyword" to (keywords.firstOrNull { it.equals(m.value, ignoreCase = true) } ?: m.value.lowercase()) }
+        for (scope in listOf(null, sub)) {
+            val m = keywordRegexes[scope]?.find(p.title) ?: continue
+            return "keyword" to (keywords.firstOrNull { it.equals(scopedFilter(m.value, scope), ignoreCase = true) } ?: m.value.lowercase())
+        }
         val domain = p.domain.lowercase()
-        domains.firstOrNull { it.isNotEmpty() && domain.contains(it) }?.let { return "domain" to it }
+        domains.firstOrNull { it.appliesTo(sub) { w -> domain.contains(w) } }?.let { return "domain" to it }
         val flair = (p.linkFlairText ?: "").lowercase()
-        if (flair.isNotEmpty()) flairs.firstOrNull { it.isNotEmpty() && flair.contains(it) }?.let { return "flair" to it }
+        if (flair.isNotEmpty()) flairs.firstOrNull { it.appliesTo(sub) { w -> flair.contains(w) } }?.let { return "flair" to it }
         return null
     }
 
@@ -88,15 +91,33 @@ data class ContentFilters(
      * "vacation"), compiled once per filter set — it used to be compiled per
      * keyword per post, each time a feed list was recomputed.
      */
-    private val keywordRegex: Regex? by lazy {
-        val words = keywords.filter { it.isNotEmpty() }
-        if (words.isEmpty()) null
-        else Regex(
-            "(?<![\\p{L}\\p{N}])(?:${words.joinToString("|") { Regex.escape(it) }})(?![\\p{L}\\p{N}])",
-            RegexOption.IGNORE_CASE, // Kotlin adds UNICODE_CASE itself
-        )
+    private val keywordRegexes: Map<String?, Regex> by lazy {
+        // One for every community (null), and one for each that has its own words (#552).
+        keywords.filter { it.isNotEmpty() }.groupBy(::filterCommunity).mapValues { (_, words) ->
+            Regex(
+                "(?<![\\p{L}\\p{N}])(?:${words.joinToString("|") { Regex.escape(filterText(it)) }})(?![\\p{L}\\p{N}])",
+                RegexOption.IGNORE_CASE, // Kotlin adds UNICODE_CASE itself
+            )
+        }
+    }
+
+    private inline fun String.appliesTo(sub: String, matches: (String) -> Boolean): Boolean {
+        val only = filterCommunity(this)
+        val word = filterText(this)
+        return word.isNotEmpty() && (only == null || only == sub) && matches(word)
     }
 }
+
+// A keyword, domain or flair for one community only (#552) is kept as "text<tab>community":
+// a tab can't be typed into the field, and the saved lists keep their shape.
+
+internal fun scopedFilter(text: String, community: String?) = if (community == null) text else "$text\t$community"
+
+/** What a filter looks for. */
+internal fun filterText(filter: String) = filter.substringBefore('\t')
+
+/** The one community (lowercase) a filter is for, or null: every one. */
+internal fun filterCommunity(filter: String): String? = filter.substringAfter('\t', "").ifEmpty { null }
 
 class ContentFiltersStore(private val prefs: Prefs) : UserScoped {
     private var key = BASE
@@ -150,11 +171,14 @@ class ContentFiltersStore(private val prefs: Prefs) : UserScoped {
         else -> value.copy(flairs = v)
     }
 
-    fun add(type: String, raw: String) {
+    /** [community]: only there (#552), for a keyword, domain or flair. */
+    fun add(type: String, raw: String, community: String = "") {
         var v = raw.trim().lowercase()
         if (type == "subreddit") v = v.replaceFirst(Regex("^/?r/"), "")
         if (type == "user" || type == "blocked") v = v.replaceFirst(Regex("^/?u/"), "")
-        if (v.isEmpty() || v in list(type)) return
+        if (v.isEmpty()) return
+        v = scopedFilter(v, community.trim().lowercase().replaceFirst(Regex("^/?r/"), "").ifEmpty { null })
+        if (v in list(type)) return
         set(withList(type, list(type) + v))
     }
 

@@ -6,7 +6,7 @@ import Observation
 /// NSFW posts and collapse AutoModerator comments. Local, per-account,
 /// applied across every feed.
 struct ContentFilters: Equatable, Sendable, Copyable {
-    var keywords: [String] { didSet { keywordRegex = ContentFilters.regex(keywords) } }
+    var keywords: [String] { didSet { keywordRegexes = ContentFilters.regexes(keywords) } }
     var domains: [String]
     var flairs: [String]
     var subreddits: [String] // lowercase names, without "r/"
@@ -26,7 +26,8 @@ struct ContentFilters: Equatable, Sendable, Copyable {
     /// All keywords as one whole-word, any-script pattern ("cat" doesn't hide
     /// "vacation"), compiled once per filter set — it used to be compiled per
     /// keyword per post, each time a feed list was recomputed.
-    private var keywordRegex: Re?
+    /// One for every community (""), and one for each that has its own words (#552).
+    private var keywordRegexes: [String: Re] = [:]
 
     init(keywords: [String] = [], domains: [String] = [], flairs: [String] = [], subreddits: [String] = [], hideNsfw: Bool = false, collapseAutoMod: Bool = false, users: [String] = [], blocked: [String] = [], hideNsfwInSearch: Bool = true, hideNsfwInCommunities: Bool = true) {
         self.keywords = keywords
@@ -39,14 +40,20 @@ struct ContentFilters: Equatable, Sendable, Copyable {
         self.blocked = blocked
         self.hideNsfwInSearch = hideNsfwInSearch
         self.hideNsfwInCommunities = hideNsfwInCommunities
-        keywordRegex = ContentFilters.regex(keywords)
+        keywordRegexes = ContentFilters.regexes(keywords)
     }
 
-    private static func regex(_ keywords: [String]) -> Re? {
-        let words = keywords.filter { !$0.isEmpty }
-        if words.isEmpty { return nil }
-        let alternatives = words.map(NSRegularExpression.escapedPattern(for:)).joined(separator: "|")
-        return Re("(?<![\\p{L}\\p{N}])(?:\(alternatives))(?![\\p{L}\\p{N}])", ignoreCase: true)
+    private static func regexes(_ keywords: [String]) -> [String: Re] {
+        Dictionary(grouping: keywords.filter { !$0.isEmpty }) { filterCommunity($0) ?? "" }.mapValues { words in
+            let alternatives = words.map { NSRegularExpression.escapedPattern(for: filterText($0)) }.joined(separator: "|")
+            return Re("(?<![\\p{L}\\p{N}])(?:\(alternatives))(?![\\p{L}\\p{N}])", ignoreCase: true)
+        }
+    }
+
+    /// Whether [filter] applies in [sub] and what it looks for [matches].
+    private func applies(_ filter: String, in sub: String, _ matches: (String) -> Bool) -> Bool {
+        let only = filterCommunity(filter), word = filterText(filter)
+        return !word.isEmpty && (only == nil || only == sub) && matches(word)
     }
 
     static func == (a: ContentFilters, b: ContentFilters) -> Bool {
@@ -80,16 +87,29 @@ struct ContentFilters: Equatable, Sendable, Copyable {
         if !blocked.isEmpty, blocked.contains(p.author.lowercased()) { return ("blocked", p.author.lowercased()) }
         let sub = p.subreddit.lowercased()
         if subreddits.contains(sub), viewingSubreddit?.lowercased() != sub { return ("subreddit", sub) }
-        if let m = keywordRegex?.firstMatch(p.title) {
-            return ("keyword", keywords.first { $0.caseInsensitiveCompare(m.value) == .orderedSame } ?? m.value.lowercased())
+        for scope in sub.isEmpty ? [""] : ["", sub] {
+            guard let m = keywordRegexes[scope]?.firstMatch(p.title) else { continue }
+            let found = scopedFilter(m.value, scope)
+            return ("keyword", keywords.first { $0.caseInsensitiveCompare(found) == .orderedSame } ?? m.value.lowercased())
         }
         let domain = p.domain.lowercased()
-        if let d = domains.first(where: { !$0.isEmpty && domain.contains($0) }) { return ("domain", d) }
+        if let d = domains.first(where: { applies($0, in: sub) { domain.contains($0) } }) { return ("domain", d) }
         let flair = (p.linkFlairText ?? "").lowercased()
-        if !flair.isEmpty, let f = flairs.first(where: { !$0.isEmpty && flair.contains($0) }) { return ("flair", f) }
+        if !flair.isEmpty, let f = flairs.first(where: { applies($0, in: sub) { flair.contains($0) } }) { return ("flair", f) }
         return nil
     }
 }
+
+// A keyword, domain or flair for one community only (#552) is kept as "text<tab>community":
+// a tab can't be typed into the field, and the saved lists keep their shape.
+
+func scopedFilter(_ text: String, _ community: String) -> String { community.isEmpty ? text : "\(text)\t\(community)" }
+
+/// What a filter looks for.
+func filterText(_ filter: String) -> String { String(filter.prefix { $0 != "\t" }) }
+
+/// The one community (lowercase) a filter is for, or nil: every one.
+func filterCommunity(_ filter: String) -> String? { filter.firstIndex(of: "\t").map { String(filter[filter.index(after: $0)...]) }?.nilIfEmpty }
 
 @MainActor @Observable
 final class ContentFiltersStore: UserScoped {
@@ -149,11 +169,14 @@ final class ContentFiltersStore: UserScoped {
         }
     }
 
-    func add(_ type: String, _ raw: String) {
+    /// [community]: only there (#552), for a keyword, domain or flair.
+    func add(_ type: String, _ raw: String, community: String = "") {
         var v = raw.trimmed.lowercased()
         if type == "subreddit" { v = ContentFiltersStore.leadingR.replace(v, with: "") }
         if type == "user" || type == "blocked" { v = ContentFiltersStore.leadingU.replace(v, with: "") }
-        if v.isEmpty || list(type).contains(v) { return }
+        if v.isEmpty { return }
+        v = scopedFilter(v, ContentFiltersStore.leadingR.replace(community.trimmed.lowercased(), with: ""))
+        if list(type).contains(v) { return }
         set(withList(type, list(type) + [v]))
     }
 

@@ -1,5 +1,6 @@
 package com.bennybar.luli_for_reddit.feature.media
 
+import androidx.media3.exoplayer.DefaultLoadControl
 import com.bennybar.luli_for_reddit.ui.LateLoading
 import android.net.Uri
 import androidx.compose.foundation.gestures.Orientation
@@ -118,6 +119,7 @@ import androidx.media3.common.Player
 import androidx.media3.common.VideoSize
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.okhttp.OkHttpDataSource
+import okhttp3.Protocol
 import androidx.media3.database.StandaloneDatabaseProvider
 import androidx.media3.datasource.cache.CacheDataSource
 import androidx.media3.datasource.cache.LeastRecentlyUsedCacheEvictor
@@ -135,13 +137,20 @@ import com.bennybar.luli_for_reddit.nav.MediaViewer
 import kotlinx.coroutines.delay
 
 /**
+ * Videos over HTTP/1.1: a player with enough buffered stops reading but keeps its download
+ * open, and over HTTP/2 OkHttp takes in up to 16 MB more of each such download, in memory. A
+ * few paused or preloaded ones closed the app (OutOfMemoryError). HTTP/1.1 leaves it with the system.
+ */
+private val videoHttp by lazy { Http.client.newBuilder().protocols(listOf(Protocol.HTTP_1_1)).build() }
+
+/**
  * An ExoPlayer on the shared OkHttp pool (warm connections to v.redd.it).
  * [audioFocus]: only the full-screen viewer takes audio focus — muted feed
  * autoplay must never pause the user's music.
  */
 @OptIn(UnstableApi::class)
 internal fun buildPlayer(context: Context, audioFocus: Boolean): ExoPlayer {
-    val upstream = OkHttpDataSource.Factory(Http.client).setUserAgent(RedditConstants.WEB_USER_AGENT)
+    val upstream = OkHttpDataSource.Factory(videoHttp).setUserAgent(RedditConstants.WEB_USER_AGENT)
     // One disk cache for the feed and the full-screen player: opening a clip
     // that was playing in the feed reuses its playlists and chunks (it used to
     // download everything again: ~1-2 s before the first frame), and a loop
@@ -161,6 +170,14 @@ internal fun buildPlayer(context: Context, audioFocus: Boolean): ExoPlayer {
     return ExoPlayer.Builder(context)
         .setMediaSourceFactory(DefaultMediaSourceFactory(data))
         .setTrackSelector(tracks)
+        // How much of a video is held in memory: ExoPlayer's own limit is over 100 MB each, of
+        // the 256 MB an app gets on many phones. What's past it loads as it plays.
+        .setLoadControl(
+            DefaultLoadControl.Builder()
+                .setTargetBufferBytes((if (audioFocus) 32 else 12) shl 20)
+                .setPrioritizeTimeOverSizeThresholds(false)
+                .build(),
+        )
         .setAudioAttributes(
             AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build(),
             audioFocus,

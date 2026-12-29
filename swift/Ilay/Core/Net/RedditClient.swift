@@ -206,6 +206,29 @@ actor RedditClient {
         return data
     }
 
+    /// One of the website's own GraphQL operations (by name), as the website session: following a
+    /// post, which the API's follow_post accepts and then doesn't do (#554). Returns `data`.
+    func webGql(_ operation: String, _ input: JsonObject) async throws -> JsonObject {
+        guard let cookie = await freshWebCookie() else { throw RedditApiException(statusCode: 401) }
+        var r = URLRequest(url: URL(string: "\(RedditConstants.webApiBase)/svc/shreddit/graphql")!)
+        r.httpMethod = "POST"
+        r.setValue(cookie, forHTTPHeaderField: "cookie")
+        r.setValue(RedditConstants.webUserAgent, forHTTPHeaderField: "User-Agent")
+        r.setValue("application/json", forHTTPHeaderField: "Accept")
+        r.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        r.httpBody = Data(JsonElement.object([
+            "operation": .string(operation),
+            "variables": ["input": .object(input)],
+            "csrf_token": .string(cookieValue(cookie, "csrf_token") ?? ""),
+        ]).encoded().utf8)
+        let res = try await session.send(r)
+        let json = await parseLeniently(res.body)
+        guard let data = json["data"].obj() else {
+            throw RedditApiException(statusCode: res.status, message: json["errors"][0]["message"].str())
+        }
+        return data
+    }
+
     private nonisolated func parseLeniently(_ data: Data) async -> JsonElement? { try? AppJson.parse(data) }
 
     private func buildUrl(_ path: String, isGet: Bool, _ query: Fields) -> URL {

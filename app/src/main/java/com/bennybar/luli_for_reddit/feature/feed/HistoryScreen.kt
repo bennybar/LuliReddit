@@ -1,6 +1,5 @@
 package com.bennybar.luli_for_reddit.feature.feed
 
-import com.bennybar.luli_for_reddit.ui.groupRowClip
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.animateFloatAsState
@@ -186,7 +185,7 @@ fun HistoryScreen() {
                             .animateItem()
                             .padding(start = 16.dp, end = 16.dp, bottom = 2.dp),
                     ) {
-                        SwipeActions(start = null, end = spec, enabled = !selecting, row = Modifier.groupRowClip(i == 0, i == entries.lastIndex), place = SwipePlace(swipes, i, day)) {
+                        SwipeActions(start = null, end = spec, enabled = !selecting, place = SwipePlace(swipes, i, entries.size, day)) {
                             HistoryRow(
                                 e,
                                 icon = icons[e.subreddit.lowercase()],

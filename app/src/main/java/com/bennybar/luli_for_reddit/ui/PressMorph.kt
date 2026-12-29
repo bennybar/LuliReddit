@@ -1,5 +1,7 @@
 package com.bennybar.luli_for_reddit.ui
 
+import androidx.compose.ui.unit.lerp
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.changedToDownIgnoreConsumed
@@ -106,12 +108,21 @@ fun pressMorphShape(interaction: InteractionSource, rest: Dp, pressed: Dp = rest
  * corners round out like the group's outer ones (M3 Expressive, #392).
  */
 @Composable
-fun Modifier.groupRowClip(first: Boolean, last: Boolean, outer: Dp = 24.dp, inner: Dp = 4.dp): Modifier {
+fun Modifier.groupRowClip(
+    first: Boolean, last: Boolean, outer: Dp = 24.dp, inner: Dp = 4.dp,
+    // How far a swipe has rounded its top and bottom out, 0 to 1 (#543): read as it's drawn.
+    topOut: () -> Float = { 0f }, bottomOut: () -> Float = { 0f },
+): Modifier {
     val press = remember { MutableInteractionSource() }
     val c = pressMorphCorner(press, rest = inner, pressed = outer)
     val top = if (first) outer else c
     val bottom = if (last) outer else c
-    return watchPress(press).clip(RoundedCornerShape(top, top, bottom, bottom))
+    return watchPress(press).graphicsLayer {
+        val t = lerp(top, outer, topOut())
+        val b = lerp(bottom, outer, bottomOut())
+        shape = RoundedCornerShape(t, t, b, b)
+        clip = true
+    }
 }
 
 /**

@@ -27,9 +27,9 @@ object UpdateChecker {
         val isPre = currentVersion.contains('-')
         val url = "https://api.github.com/repos/${RedditConstants.GITHUB_REPO}/releases" +
             if (isPre) "?per_page=20" else "/latest"
-        val text = Http.client.await(
+        val text = withContext(Dispatchers.IO) { Http.client.await(
             Request.Builder().url(url).header("Accept", "application/vnd.github+json").build(),
-        ).use { withContext(Dispatchers.IO) { if (it.isSuccessful) it.body.string() else null } }
+        ).use { if (it.isSuccessful) it.body.string() else null } }
         val json = text?.let(::parseJsonOrNull)
         val releases: List<JsonElement> = if (isPre) json.arr() ?: emptyList() else listOfNotNull(json)
         val best = releases

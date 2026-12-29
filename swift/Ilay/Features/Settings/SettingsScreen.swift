@@ -1659,7 +1659,7 @@ private func dayLabel(_ days: Int) -> String { days == 1 ? "1 day" : "\(days) da
     if UIApplication.shared.alternateIconName != (icon == .violet ? nil : "AppIcon-\(icon.key)") { AppIcon.apply(icon) }
     let user = app.session.username
     let stores: [UserScoped] = [
-        app.postOverrides, app.commentVotes, app.hiddenPosts, app.dismissedPosts, app.hiddenHomeSubs,
+        app.postOverrides, app.commentVotes, app.hiddenPosts, app.dismissedPosts, app.followedPosts, app.hiddenHomeSubs,
         app.summaries, app.history, app.recentSubreddits, app.threadVisits, app.contentFilters, app.offline, app.feed, app.forYou, app.inbox, app.redditNotifications,
     ]
     stores.forEach { $0.onUserChanged(user) }

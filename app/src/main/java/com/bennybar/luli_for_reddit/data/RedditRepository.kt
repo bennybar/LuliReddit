@@ -734,6 +734,10 @@ class RedditRepository(val client: RedditClient) {
         }
     }
 
+    /** Reddit tells you about new comments on a post you follow (#554). Website sign-in only. */
+    suspend fun setPostFollowed(fullname: String, follow: Boolean) =
+        gqlCheckOk(client.webGql("UpdatePostFollowState", buildJsonObject { put("postId", fullname); put("followState", if (follow) "FOLLOWED" else "UNFOLLOWED") })["updatePostFollowState"])
+
     // --- Participate: reply / submit / edit / delete ---
 
     private fun apiErrors(body: JsonElement?): List<String> =

@@ -1,5 +1,6 @@
 package com.bennybar.luli_for_reddit.core
 
+import kotlinx.coroutines.withContext
 import android.content.Context
 import android.net.ConnectivityManager
 import android.os.Build
@@ -195,11 +196,11 @@ object Analytics {
                 val batch = queue.peek(BATCH)
                 if (batch.isEmpty()) break
                 val code = runCatching {
-                    Http.client.await(
+                    withContext(Dispatchers.IO) { Http.client.await(
                         Request.Builder().url("${Countly.SERVER}/i/bulk")
                             .post(Countly.bulkBody(batch).toRequestBody("application/x-www-form-urlencoded".toMediaType()))
                             .build(),
-                    ).use { it.code }
+                    ).use { it.code } }
                 }.getOrDefault(-1)
                 if (BuildConfig.DEBUG) Log.d("Countly", "bulk of ${batch.size}: HTTP $code")
                 if (code != 200) break

@@ -131,7 +131,7 @@ private suspend fun download(context: Context, url: String, onProgress: (Float?)
     val dir = File(context.cacheDir, "updates").apply { mkdirs() }
     dir.listFiles()?.forEach { it.delete() } // an older update or a cancelled one
     val file = File(dir, "ilay-update.apk")
-    Http.client.await(Request.Builder().url(url).build()).use { res ->
+    withContext(Dispatchers.IO) { Http.client.await(Request.Builder().url(url).build()).use { res ->
         if (!res.isSuccessful) throw Exception("The download failed (${res.code})")
         withContext(Dispatchers.IO) {
             val total = res.body.contentLength()
@@ -150,6 +150,6 @@ private suspend fun download(context: Context, url: String, onProgress: (Float?)
                 }
             }
         }
-    }
+    } }
     return file
 }

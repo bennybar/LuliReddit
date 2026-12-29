@@ -58,11 +58,11 @@ private struct HiddenGroup: Identifiable {
             }
             let title = switch type {
             case "subreddit": "r/\(value)"
-            case "keyword": "The word \u{201C}\(value)\u{201D}"
-            case "domain": "Links to \(value)"
-            default: "Flair \u{201C}\(value)\u{201D}"
+            case "keyword": "The word \u{201C}\(filterText(value))\u{201D}"
+            case "domain": "Links to \(filterText(value))"
+            default: "Flair \u{201C}\(filterText(value))\u{201D}"
             }
-            return HiddenGroup(id: i, title: title, detail: "A content filter (Settings › Content filters)", icon: "line.3.horizontal.decrease.circle", action: "Remove filter", count: ids.count) {
+            return HiddenGroup(id: i, title: title, detail: filterCommunity(value).map { "A content filter for r/\($0) only" } ?? "A content filter (Settings › Content filters)", icon: "line.3.horizontal.decrease.circle", action: "Remove filter", count: ids.count) {
                 app.contentFilters.remove(type, value)
             }
         }

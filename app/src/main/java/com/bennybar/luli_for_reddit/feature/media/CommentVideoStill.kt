@@ -30,8 +30,8 @@ object CommentVideoStills {
         cached(id)?.let { return it }
         val base = "https://v.redd.it/$id"
         val manifest = runCatching {
-            Http.client.await(Request.Builder().url("$base/DASHPlaylist.mpd").build()).use { r ->
-                if (r.isSuccessful) withContext(Dispatchers.IO) { r.body.string() } else null
+            withContext(Dispatchers.IO) {
+                Http.client.await(Request.Builder().url("$base/DASHPlaylist.mpd").build()).use { r -> if (r.isSuccessful) r.body.string() else null }
             }
         }.getOrNull() ?: return null
         val reps = dashVideoRepresentations(manifest)

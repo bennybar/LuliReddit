@@ -55,6 +55,17 @@ class Release(val version: String, val date: String, val highlights: List<String
  */
 val CHANGELOG = listOf(
     Release(
+        "2.0.211", "Dec 29, 2026",
+        listOf(
+            "New: a keyword, domain or flair filter can be for one community only: Settings › Read & hidden › Content filters (#552)",
+            "New: Follow post in a post's ⋯ menu: Reddit notifies you about its new comments. With the website sign-in (#554)",
+            "Settings › Navigation: the short choices are picked right on the page, with a Preview of the bars and the floating button (#551)",
+            "Swiped rows land with a light bounce and round out as they come loose, and the rows beside them move less (#543)",
+            "Fixed: videos could fill the app's memory and close it",
+            "Fixed: renewing the website sign-in could close the app",
+        ),
+    ),
+    Release(
         "2.0.210", "Dec 28, 2026",
         listOf(
             "Fixed: the app closed on the way back from a post to the Inbox's Reddit tab (#550)",

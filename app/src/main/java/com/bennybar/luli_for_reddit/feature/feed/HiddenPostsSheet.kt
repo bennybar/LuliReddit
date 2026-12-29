@@ -1,5 +1,7 @@
 package com.bennybar.luli_for_reddit.feature.feed
 
+import com.bennybar.luli_for_reddit.state.filterCommunity
+import com.bennybar.luli_for_reddit.state.filterText
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -85,11 +87,11 @@ suspend fun showHiddenPosts(feedKey: String, posts: List<Post>, readAtLoad: Set<
                 else -> HiddenGroup(
                     when (why.type) {
                         "subreddit" -> "r/${why.value}"
-                        "keyword" -> "The word “${why.value}”"
-                        "domain" -> "Links to ${why.value}"
-                        else -> "Flair “${why.value}”"
+                        "keyword" -> "The word “${filterText(why.value)}”"
+                        "domain" -> "Links to ${filterText(why.value)}"
+                        else -> "Flair “${filterText(why.value)}”"
                     },
-                    "A content filter (Settings › Content filters)", Icons.Outlined.FilterAlt, "Remove filter", list.size,
+                    filterCommunity(why.value)?.let { "A content filter for r/$it only" } ?: "A content filter (Settings › Content filters)", Icons.Outlined.FilterAlt, "Remove filter", list.size,
                 ) { app.contentFilters.remove(why.type, why.value) }
             }
         }

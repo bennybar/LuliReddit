@@ -12,7 +12,7 @@ struct ContentFiltersScreen: View {
             } header: {
                 Text("Title keywords")
             } footer: {
-                Text("Hide posts that match these. Filters are stored only on this device and apply to every feed.")
+                Text("Hide posts that match these. Filters are stored only on this device and apply to every feed, or to one community if you choose it.")
             }
             Section("Domains") {
                 FilterSection(hint: "e.g. twitter.com", type: "domain", values: filters.domains)
@@ -56,9 +56,14 @@ private struct FilterSection: View {
     let values: [String]
 
     @State private var text = ""
+    // For one community only (#552): its name, kept for the next word added.
+    @State private var oneOnly = false
+    @State private var community = ""
+    private var ready: Bool { !text.isBlank && (!oneOnly || !community.isBlank) }
 
     private func add() {
-        app.contentFilters.add(type, text)
+        guard ready else { return }
+        app.contentFilters.add(type, text, community: oneOnly ? community : "")
         text = ""
     }
 
@@ -71,13 +76,25 @@ private struct FilterSection: View {
                 .onSubmit(add)
             Button("Add", action: add)
                 .buttonStyle(.borderless)
-                .disabled(text.isBlank)
+                .disabled(!ready)
+        }
+        .alignmentGuide(.listRowSeparatorLeading) { _ in 0 } // the whole row's line, not just under Add
+        if type == "keyword" || type == "domain" || type == "flair" {
+            Toggle("Only in one community", isOn: $oneOnly.animation())
+            if oneOnly {
+                TextField("Community, e.g. pics", text: $community)
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+                    .submitLabel(.done)
+                    .onSubmit(add)
+            }
         }
         ForEach(values, id: \.self) { value in
+            let name = filterText(value) + (filterCommunity(value).map { " · r/\($0)" } ?? "")
             HStack {
-                Text(value)
+                Text(name)
                 Spacer()
-                Button("Remove \(value)", systemImage: "xmark.circle.fill") {
+                Button("Remove \(name)", systemImage: "xmark.circle.fill") {
                     app.contentFilters.remove(type, value)
                 }
                 .labelStyle(.iconOnly)
