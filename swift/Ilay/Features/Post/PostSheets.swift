@@ -43,6 +43,40 @@ func errorText(_ e: Error) -> String {
     }
 }
 
+/// The comment another one answers, in a sheet over the thread (#558); `onGo` leads to it.
+@MainActor func showParentComment(_ c: Comment, onGo: @escaping () -> Void) {
+    Overlays.launch(detents: [.medium, .large]) { done in
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 12) {
+                    Text(verbatim: timeAgoPhrase(c.createdUtc) + (c.scoreHidden ? "" : " · \(compactNumber(c.score)) points"))
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                    ForEach(Array(CommentBody.segments(c).enumerated()), id: \.offset) { _, segment in
+                        switch segment {
+                        case .text(let markdown): RedditMarkdown(text: markdown, media: c.media)
+                        case .media(let uri): CommentMediaView(uri: uri)
+                        }
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(16)
+            }
+            .navigationTitle(Text(verbatim: userName(c.author, prefix: app.settings.value.subredditPrefix)))
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Close", systemImage: "xmark", action: done) }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Go to comment") {
+                        done()
+                        onGo()
+                    }
+                }
+            }
+        }
+    }
+}
+
 private struct SelectableText: UIViewRepresentable {
     let text: String
     var onQuote: ((String) -> Void)?

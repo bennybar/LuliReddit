@@ -86,6 +86,7 @@ struct LiftedInIf: ViewModifier {
 /// The post itself. [fresh]: the post as just fetched with its comments; false for
 /// the feed's copy shown while loading, which can be stale.
 struct PostHeaderView: View {
+    @State private var fullAge = false
     let listed: Post
     /// A crosspost whose original the thread left out fills in once it's fetched.
     private var post: Post { app.repository.crossposts.merged(listed) }
@@ -225,17 +226,22 @@ struct PostHeaderView: View {
                     Button {
                         nav.openUser(post.author)
                     } label: {
-                        HStack(spacing: 0) {
-                            Text(verbatim: userName(post.author, prefix: app.settings.value.subredditPrefix)).userPill(post.author)
-                            Text(verbatim: " · \(timeAgo(post.createdUtc))")
-                        }
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                        .accessibilityElement(children: .ignore)
-                        .accessibilityLabel(Text(verbatim: "\(userName(post.author, prefix: app.settings.value.subredditPrefix)) · \(timeAgo(post.createdUtc))"))
+                        Text(verbatim: userName(post.author, prefix: app.settings.value.subredditPrefix)).userPill(post.author)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
                     }
                     .buttonStyle(.plain)
+                    // A tap shows the full date and time, another the age again (#557).
+                    Button { fullAge.toggle() } label: {
+                        Text(verbatim: "· \(fullAge ? fullDate(post.createdUtc) : timeAgo(post.createdUtc))")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityHint(fullAge ? "Shows the age" : "Shows the date")
+                    .layoutPriority(1)
                     if let flair = post.authorFlair, app.settings.value.userFlairsPosts { FlairChip(flair: flair) }
                 }
             }

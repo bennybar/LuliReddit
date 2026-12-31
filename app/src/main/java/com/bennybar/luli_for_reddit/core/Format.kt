@@ -1,5 +1,7 @@
 package com.bennybar.luli_for_reddit.core
 
+import android.content.Context
+import android.text.format.DateUtils
 import java.util.Locale
 
 /** Compact formatting helpers for scores, counts and relative time. */
@@ -27,3 +29,9 @@ fun timeAgo(epochMillis: Long): String {
         else -> "now"
     }
 }
+
+/** "Dec 31, 2026, 2:05 PM", as the phone writes dates and times (#557). */
+fun fullDate(context: Context, epochMillis: Long): String = DateUtils.formatDateTime(
+    context, epochMillis,
+    DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_SHOW_YEAR or DateUtils.FORMAT_SHOW_TIME or DateUtils.FORMAT_ABBREV_MONTH,
+)

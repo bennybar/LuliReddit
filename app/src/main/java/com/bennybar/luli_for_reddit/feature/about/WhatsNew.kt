@@ -55,6 +55,16 @@ class Release(val version: String, val date: String, val highlights: List<String
  */
 val CHANGELOG = listOf(
     Release(
+        "2.0.212", "Dec 31, 2026",
+        listOf(
+            "New: Show parent in a reply's ⋯ menu shows the comment it answers, with a button to go to it (#558)",
+            "Top bar menu, Explore sections and Side bar entries are put in order by dragging (#556)",
+            "Tap the age on an opened post for its full date and time; a comment's is at the top of its ⋯ menu (#557)",
+            "Fixed: Sign in could close the app every time, when the phone could no longer read the saved login",
+            "Fixed: on Android 13, big GIFs filled the app's memory",
+        ),
+    ),
+    Release(
         "2.0.211", "Dec 29, 2026",
         listOf(
             "New: a keyword, domain or flair filter can be for one community only: Settings › Read & hidden › Content filters (#552)",

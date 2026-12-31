@@ -27,6 +27,11 @@ func timeAgo(_ epochMillis: Int) -> String {
     return "now"
 }
 
+/// "Dec 31, 2026 at 2:05 PM", as the phone writes dates and times (#557).
+func fullDate(_ epochMillis: Int) -> String {
+    Date(timeIntervalSince1970: Double(epochMillis) / 1000).formatted(date: .abbreviated, time: .shortened)
+}
+
 /// Where a crosspost came from, for "Crossposted from …": a profile's own subreddit
 /// ("u_name") reads as the user.
 func crosspostSource(_ subreddit: String, prefix: Bool) -> String {

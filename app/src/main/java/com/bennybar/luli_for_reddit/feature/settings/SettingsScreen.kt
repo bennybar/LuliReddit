@@ -163,7 +163,6 @@ import androidx.compose.material.icons.rounded.Straighten
 import androidx.compose.material.icons.rounded.Swipe
 import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
-import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.Update
 import androidx.compose.material.icons.rounded.ViewHeadline
@@ -1917,10 +1916,7 @@ private fun showTopBarMenuSettings(mode: TopBarMode) {
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(start = 24.dp, end = 24.dp, bottom = 8.dp),
             )
-            fun move(from: Int, to: Int) {
-                app.settings.setTopBarMenu(mode, entries.toMutableList().apply { add(to, removeAt(from)) })
-            }
-            entries.forEachIndexed { i, e ->
+            ReorderGroup(entries, { it.item }, { app.settings.setTopBarMenu(mode, it) }) { e, handle ->
                 val always = e.item == TopBarMenuItem.SETTINGS
                 SettingTile(
                     e.item.label,
@@ -1932,8 +1928,6 @@ private fun showTopBarMenuSettings(mode: TopBarMode) {
                     e.item.icon,
                     trailing = {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            IconButton(onClick = { move(i, i - 1) }, enabled = i > 0) { Icon(Icons.Rounded.KeyboardArrowUp, "Move up") }
-                            IconButton(onClick = { move(i, i + 1) }, enabled = i < entries.lastIndex) { Icon(Icons.Rounded.KeyboardArrowDown, "Move down") }
                             Switch(
                                 thumbContent = switchThumb(e.shown),
                                 checked = e.shown,
@@ -1942,6 +1936,7 @@ private fun showTopBarMenuSettings(mode: TopBarMode) {
                                     app.settings.setTopBarMenu(mode, entries.map { if (it.item == e.item) it.copy(shown = on) else it })
                                 },
                             )
+                            handle()
                         }
                     },
                 )

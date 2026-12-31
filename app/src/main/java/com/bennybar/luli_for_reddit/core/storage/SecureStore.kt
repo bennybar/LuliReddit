@@ -19,6 +19,7 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.put
+import javax.crypto.AEADBadTagException
 
 /**
  * Everything sensitive: the user's Reddit API credentials (entered at login),
@@ -76,13 +77,26 @@ class SecureStore(private val context: Context) {
         throw last!!
     }
 
+    /**
+     * [withPrefs] for a change. When the file can't be decrypted any more (its key changed, as on
+     * some phones), nothing in it can be read again and every save crashed, signing in included:
+     * it starts over, empty. Only here: a read that fails may work a moment later.
+     */
+    private suspend fun <T> change(block: (SharedPreferences) -> T): T = try {
+        withPrefs(block)
+    } catch (e: AEADBadTagException) {
+        Log.w(TAG, "Secure storage can't be decrypted: starting over", e)
+        context.deleteSharedPreferences(FILE)
+        withPrefs(block)
+    }
+
     suspend fun read(key: String): String? = withPrefs { it.getString(KEY_PREFIX + key, null) }
 
     /** Like [read] but never throws (a failure reads as null). */
     suspend fun readOrNull(key: String): String? = runCatching { read(key) }.getOrNull()
 
     private suspend fun write(key: String, value: String?) = mutex.withLock {
-        withPrefs {
+        change {
             val e = it.edit()
             if (value == null) e.remove(KEY_PREFIX + key) else e.putString(KEY_PREFIX + key, value)
             e.commit()
@@ -90,7 +104,7 @@ class SecureStore(private val context: Context) {
     }
 
     private suspend fun delete(vararg keys: String) = mutex.withLock {
-        withPrefs { p ->
+        change { p ->
             val e = p.edit()
             keys.forEach { e.remove(KEY_PREFIX + it) }
             e.commit()
@@ -244,7 +258,7 @@ class SecureStore(private val context: Context) {
         delete(K_ACCESS_TOKEN, K_REFRESH_TOKEN, K_TOKEN_EXPIRY, K_USERNAME, K_WEB_COOKIE, K_WEB_MODHASH, K_AUTH_MODE)
 
     /** Full wipe — credentials and session. */
-    suspend fun clearAll() = mutex.withLock { withPrefs { it.edit().clear().commit() } }
+    suspend fun clearAll() = mutex.withLock { change { it.edit().clear().commit() } }
 
     companion object {
         private const val TAG = "SecureStore"

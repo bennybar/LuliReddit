@@ -1,12 +1,14 @@
 package com.bennybar.luli_for_reddit
 
 import android.app.Application
+import android.os.Build
 import coil3.EventListener
 import coil3.ImageLoader
 import coil3.request.ErrorResult
 import coil3.request.ImageRequest
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import coil3.SingletonImageLoader
+import coil3.decode.Decoder
 import coil3.disk.DiskCache
 import coil3.disk.directory
 import coil3.gif.AnimatedImageDecoder
@@ -41,7 +43,12 @@ class IlayApp : Application(), SingletonImageLoader.Factory {
         ImageLoader.Builder(context)
             .components {
                 add(OkHttpNetworkFetcherFactory(callFactory = { Http.client }))
-                add(AnimatedImageDecoder.Factory())
+                // On Android 13, Coil slows down GIFs with too short a frame time, and holds the whole
+                // file in the app's memory for that: big ones play from the disk, as they are.
+                add(Decoder.Factory { result, options, loader ->
+                    val small = (result.source.fileOrNull()?.toFile()?.length() ?: 0) < 4 shl 20
+                    AnimatedImageDecoder.Factory(enforceMinimumFrameDelay = Build.VERSION.SDK_INT < 34 && small).create(result, options, loader)
+                })
                 add(VideoFrameDecoder.Factory())
             }
             .memoryCache { MemoryCache.Builder().maxSizePercent(context, 0.25).build() }

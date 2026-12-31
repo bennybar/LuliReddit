@@ -49,6 +49,7 @@ import kotlin.math.sign
 import com.bennybar.luli_for_reddit.ui.theme.ScaledText
 import com.bennybar.luli_for_reddit.ui.theme.TextKind
 import androidx.compose.material.icons.outlined.Block
+import androidx.compose.material.icons.outlined.ArrowUpward
 import androidx.compose.material.icons.outlined.Bookmark
 import androidx.compose.material.icons.outlined.BookmarkBorder
 import androidx.compose.material.icons.outlined.CheckCircle
@@ -179,6 +180,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.TextUnit
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.foundation.layout.BoxScope
@@ -272,7 +276,9 @@ import com.bennybar.luli_for_reddit.core.bodySegments
 import com.bennybar.luli_for_reddit.core.BodySegment
 import com.bennybar.luli_for_reddit.core.isGifUrl
 import com.bennybar.luli_for_reddit.core.isVideoUrl
+import com.bennybar.luli_for_reddit.core.fullDate
 import com.bennybar.luli_for_reddit.core.timeAgo
+import com.bennybar.luli_for_reddit.core.timeAgoPhrase
 import com.bennybar.luli_for_reddit.data.COMMENT_SORTS
 import com.bennybar.luli_for_reddit.feature.markdown.IconTooltip
 import com.bennybar.luli_for_reddit.feature.markdown.RedditMarkdown
@@ -962,6 +968,13 @@ private class ThreadActions(val vm: CommentsViewModel?, val nav: AppNavigator, v
         showShareCommentImage(p, CommentTree.chainTo(flat, c))
     }
 
+    /** ⋯ → Show parent (#558): over the thread; one that isn't in it (a link to a deep comment) opens as its own. */
+    fun showParent(c: Comment) {
+        val parent = flat.firstOrNull { it.fullname == c.parentId }
+        if (parent != null) showParentComment(parent) { reveal(parent.fullname) }
+        else post?.let { nav.openPost(it, focusCommentId = c.parentId.removePrefix("t1_")) }
+    }
+
     fun share(c: Comment) = nav.share("https://reddit.com${c.permalink}")
 
     /** The post's Translate button, when it has languages to offer (set by the screen). */
@@ -1474,12 +1487,15 @@ private fun PostHeader(post: Post, fresh: Boolean, translate: (@Composable (Dp) 
         Spacer(Modifier.height(2.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
-                nameThen(userName(p.author), " · ${timeAgo(p.createdUtc)}", userColor(p.author)),
-                Modifier.clip(CircleShape).clickable { nav.openUser(p.author) },
+                nameThen(userName(p.author), "", userColor(p.author)),
+                Modifier.weight(1f, fill = false).clip(CircleShape).clickable { nav.openUser(p.author) },
                 inlineContent = namePillContent(userName(p.author), userColor(p.author), 12.sp) { nav.openUser(p.author) },
                 fontSize = 12.sp,
                 color = cs.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
+            PostAge(p, 12.sp)
             p.authorFlair?.takeIf { settings.userFlairsPosts }?.let {
                 Spacer(Modifier.width(6.dp))
                 FlairChip(it)
@@ -1676,14 +1692,15 @@ private fun CalmPostHeader(
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
-                        nameThen(userName(p.author), " · ${timeAgo(p.createdUtc)}", userColor(p.author)),
-                        Modifier.clip(CircleShape).clickable { nav.openUser(p.author) },
+                        nameThen(userName(p.author), "", userColor(p.author)),
+                        Modifier.weight(1f, fill = false).clip(CircleShape).clickable { nav.openUser(p.author) },
                         inlineContent = namePillContent(userName(p.author), userColor(p.author), 12.5.sp) { nav.openUser(p.author) },
                         fontSize = 12.5.sp,
                         color = cs.onSurfaceVariant,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
+                    PostAge(p, 12.5.sp)
                     p.authorFlair?.takeIf { settings.userFlairsPosts }?.let {
                         Spacer(Modifier.width(6.dp))
                         FlairChip(it)
@@ -2386,6 +2403,48 @@ private fun showSelectText(body: String, onQuote: ((String) -> Unit)? = null) {
     }
 }
 
+/** " · 3h" after the author's name; a tap shows the full date and time, another the age again (#557). */
+@Composable
+private fun PostAge(p: Post, fontSize: TextUnit) {
+    var full by rememberSaveable(p.id) { mutableStateOf(false) }
+    val context = LocalContext.current
+    Text(
+        " · ${if (full) fullDate(context, p.createdUtc) else timeAgo(p.createdUtc)}",
+        Modifier.clip(CircleShape).clickable(onClickLabel = if (full) "Show age" else "Show date") { full = !full },
+        fontSize = fontSize,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        maxLines = 1,
+    )
+}
+
+/** The comment [c] answers, in a sheet over the thread (#558); [onGo] leads to it. */
+@OptIn(ExperimentalMaterial3Api::class)
+private fun showParentComment(c: Comment, onGo: () -> Unit) {
+    Overlays.launch { done ->
+        ModalBottomSheet(onDismissRequest = done) {
+            Column(
+                Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).navigationBarsPadding()
+                    .padding(start = 20.dp, end = 20.dp, bottom = 20.dp),
+            ) {
+                // The button up here: under a long comment it was far below.
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text(userName(c.author), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(
+                            listOfNotNull(timeAgoPhrase(c.createdUtc), "${compactNumber(c.score)} points".takeIf { !c.scoreHidden }).joinToString(" · "),
+                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    Spacer(Modifier.width(12.dp))
+                    FilledTonalButton(onClick = { done(); onGo() }) { Text("Go to comment") }
+                }
+                Spacer(Modifier.height(12.dp))
+                ScaledText(TextKind.COMMENT) { BodyWithMedia(c.body, c.media, LocalNavigator.current, maxMedia = 3) }
+            }
+        }
+    }
+}
+
 /** The comment ⋯ menu's entries; [pick] closes the menu then runs the action. */
 @Composable
 private fun ColumnScope.CommentMenuItems(
@@ -2405,6 +2464,14 @@ private fun ColumnScope.CommentMenuItems(
             }
         }
         add {
+            // When it was written, in full: the row only has room for "3h" (#557).
+            Text(
+                fullDate(LocalContext.current, c.createdUtc),
+                Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            if (c.parentId.startsWith("t1_")) DropdownMenuItem(text = { Text("Show parent") }, leadingIcon = { Icon(Icons.Outlined.ArrowUpward, null) }, onClick = { pick { actions.showParent(c) } }) // #558
             if (withSave) DropdownMenuItem(text = { Text(if (c.saved) "Unsave" else "Save") }, leadingIcon = { Icon(if (c.saved) Icons.Outlined.Bookmark else Icons.Outlined.BookmarkBorder, null) }, onClick = { pick { actions.toggleSave(c) } })
             DropdownMenuItem(
                 text = { Text(if (c.fullname in actions.translatedComments) "Show original" else "Translate") },

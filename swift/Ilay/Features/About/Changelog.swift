@@ -12,6 +12,10 @@ struct Release: Identifiable {
 /// 2.0 (the native app, with Reddit Home). Add the new release at the top
 /// with every release.
 let CHANGELOG = [
+    Release(version: "2.0.212", date: "Dec 31, 2026", highlights: [
+        "New: Show parent in a reply's ⋯ menu shows the comment it answers, with a button to go to it (#558)",
+        "Tap the age on an opened post for its full date and time; a comment's is at the top of its ⋯ menu (#557)",
+    ]),
     Release(version: "2.0.211", date: "Dec 29, 2026", highlights: [
         "New: a keyword, domain or flair filter can be for one community only: Settings › Read & hidden › Content filters (#552)",
         "New: Follow post in a post's ⋯ menu: Reddit notifies you about its new comments. With the website sign-in (#554)",

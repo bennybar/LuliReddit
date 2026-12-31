@@ -4,16 +4,10 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.KeyboardArrowDown
-import androidx.compose.material.icons.rounded.KeyboardArrowUp
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.key
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
@@ -34,32 +28,24 @@ internal fun showExploreSections() {
             val s by app.settings.state.collectAsStateWithLifecycle()
             val items = s.exploreSections
             SectionHeader("Explore sections", "In this order; your communities stay last")
-            items.forEachIndexed { i, entry ->
-                key(entry.section) {
-                    SettingTile(
-                        entry.section.label,
-                        subtitle = if (entry.section == ExploreSection.RECENTLY_VISITED && !s.showRecentlyVisited) {
-                            "Hidden everywhere while Data & storage › Recently visited is off"
-                        } else null,
-                        trailing = {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                IconButton(
-                                    onClick = { app.settings.setExploreSections(items.toMutableList().apply { add(i - 1, removeAt(i)) }) },
-                                    enabled = i > 0,
-                                ) { Icon(Icons.Rounded.KeyboardArrowUp, "Move up") }
-                                IconButton(
-                                    onClick = { app.settings.setExploreSections(items.toMutableList().apply { add(i + 1, removeAt(i)) }) },
-                                    enabled = i < items.lastIndex,
-                                ) { Icon(Icons.Rounded.KeyboardArrowDown, "Move down") }
-                                Switch(
-                                    checked = entry.shown,
-                                    onCheckedChange = { v -> app.settings.setExploreSections(items.toMutableList().apply { set(i, entry.copy(shown = v)) }) },
-                                    thumbContent = switchThumb(entry.shown),
-                                )
-                            }
-                        },
-                    )
-                }
+            Spacer(Modifier.height(8.dp))
+            ReorderGroup(items, { it.section }, app.settings::setExploreSections) { entry, handle ->
+                SettingTile(
+                    entry.section.label,
+                    subtitle = if (entry.section == ExploreSection.RECENTLY_VISITED && !s.showRecentlyVisited) {
+                        "Hidden everywhere while Data & storage › Recently visited is off"
+                    } else null,
+                    trailing = {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Switch(
+                                checked = entry.shown,
+                                onCheckedChange = { v -> app.settings.setExploreSections(items.map { if (it.section == entry.section) it.copy(shown = v) else it }) },
+                                thumbContent = switchThumb(entry.shown),
+                            )
+                            handle()
+                        }
+                    },
+                )
             }
             TextButton(onClick = { app.settings.setExploreSections(null) }, Modifier.padding(start = 12.dp)) { Text("Reset to default") }
             Spacer(Modifier.height(12.dp))

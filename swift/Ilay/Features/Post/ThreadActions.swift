@@ -123,6 +123,15 @@ import SwiftUI
         showShareCommentImage(p, CommentTree.chainTo(flat, c))
     }
 
+    /// ⋯ → Show parent (#558): over the thread; one that isn't in it (a link to a deep comment) opens as its own.
+    func showParent(_ c: Comment) {
+        if let parent = flat.first(where: { $0.fullname == c.parentId }) {
+            showParentComment(parent) { [self] in reveal(parent.fullname) }
+        } else if let post {
+            nav.openPost(post, focusCommentId: c.parentId.removePrefix("t1_"))
+        }
+    }
+
     func share(_ c: Comment) { nav.share("https://reddit.com\(c.permalink)") }
 
     /// ⋯ → Translate / Show original on one comment.
@@ -177,13 +186,14 @@ import SwiftUI
         func item(_ title: String, _ image: String, destructive: Bool = false, _ run: @escaping () -> Void) -> UIAction {
             UIAction(title: title, image: UIImage(systemName: image), attributes: destructive ? .destructive : []) { _ in run() }
         }
-        func group(_ children: [UIMenuElement]) -> UIMenu { UIMenu(options: .displayInline, children: children) }
+        func group(_ children: [UIMenuElement], title: String = "") -> UIMenu { UIMenu(title: title, options: .displayInline, children: children) }
 
         var share: [UIMenuElement] = [
             item("Reply", "arrowshape.turn.up.left") { [self] in reply(c) },
             item(c.saved ? "Unsave" : "Save", c.saved ? "bookmark.fill" : "bookmark") { [self] in toggleSave(c) },
             item("Collapse", "chevron.up.chevron.down") { [self] in toggle(c) },
         ]
+        if c.parentId.hasPrefix("t1_") { share.append(item("Show parent", "arrow.up") { [self] in showParent(c) }) } // #558
         share.append(item(translatedComments.contains(c.fullname) ? "Show original" : "Translate", "translate") { [self] in translate(c) })
         var text: [UIMenuElement] = [
             item("Copy text", "doc.on.doc") { copyToClipboard(c.body) },
@@ -201,7 +211,7 @@ import SwiftUI
         if !c.permalink.isEmpty { text.append(item("Share", "square.and.arrow.up") { [self] in self.share(c) }) }
         text.append(item("Share as image", "photo") { [self] in shareImage(c) })
 
-        var groups: [UIMenuElement] = [group(share), group(text)]
+        var groups: [UIMenuElement] = [group(share, title: fullDate(c.createdUtc)), group(text)] // the date in full: the row only has room for "3h" (#557)
         if isOwn {
             // Your own comment's first (#203): editing is what you're most likely after.
             groups.insert(group([

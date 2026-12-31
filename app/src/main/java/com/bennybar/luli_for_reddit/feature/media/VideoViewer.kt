@@ -1,6 +1,8 @@
 package com.bennybar.luli_for_reddit.feature.media
 
 import androidx.media3.exoplayer.DefaultLoadControl
+import androidx.media3.exoplayer.analytics.AnalyticsListener
+import java.util.concurrent.atomic.AtomicInteger
 import com.bennybar.luli_for_reddit.ui.LateLoading
 import android.net.Uri
 import androidx.compose.foundation.gestures.Orientation
@@ -183,7 +185,16 @@ internal fun buildPlayer(context: Context, audioFocus: Boolean): ExoPlayer {
             audioFocus,
         )
         .build()
+        .also { p ->
+            openPlayers.incrementAndGet()
+            p.addAnalyticsListener(object : AnalyticsListener {
+                override fun onPlayerReleased(eventTime: AnalyticsListener.EventTime) { openPlayers.decrementAndGet() }
+            })
+        }
 }
+
+/** Players not released yet, for crash reports. */
+val openPlayers = AtomicInteger()
 
 @UnstableApi
 @Volatile private var sharedVideoCache: SimpleCache? = null

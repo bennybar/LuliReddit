@@ -15,6 +15,7 @@ import com.bennybar.luli_for_reddit.app
 import com.bennybar.luli_for_reddit.auth.SessionState
 import com.bennybar.luli_for_reddit.core.net.Http
 import com.bennybar.luli_for_reddit.core.net.await
+import com.bennybar.luli_for_reddit.feature.media.openPlayers
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -292,7 +293,17 @@ object Analytics {
         put("_run", ((SystemClock.uptimeMillis() - Process.getStartUptimeMillis()) / 1000).toInt())
         put("_background", sessionMark == 0L)
         shownView?.let { put("_view", it) }
-        putJsonObject("_custom") { put("build", if (BuildConfig.DEBUG) "debug" else "release") }
+        putJsonObject("_custom") {
+            put("build", if (BuildConfig.DEBUG) "debug" else "release")
+            // What was open when memory ran out: counts and sizes only.
+            if (e is OutOfMemoryError) runCatching {
+                put("heap_mb", ((Runtime.getRuntime().totalMemory() - Runtime.getRuntime().freeMemory()) shr 20).toString())
+                put("players", openPlayers.get().toString())
+                val open = Http.open.toMap()
+                put("requests", open.keys.groupingBy { Countly.mediaHostKind(it.request().url.host) }.eachCount().entries.joinToString(" ") { "${it.key}:${it.value}" })
+                put("oldest_request_s", (open.values.minOrNull()?.let { (System.currentTimeMillis() - it) / 1000 } ?: 0).toString())
+            }
+        }
     }
 
     // ------------------------------------------------------------- performance

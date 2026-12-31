@@ -4,10 +4,12 @@ import kotlinx.coroutines.suspendCancellableCoroutine
 import okhttp3.Call
 import okhttp3.Callback
 import okhttp3.ConnectionPool
+import okhttp3.EventListener
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.Response
 import java.io.IOException
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 import kotlin.coroutines.resumeWithException
 
@@ -17,6 +19,9 @@ import kotlin.coroutines.resumeWithException
  * connections. Derive per-use clients with `newBuilder()`.
  */
 object Http {
+    /** Requests whose answer isn't read to its end or closed yet, and since when: in crash reports. */
+    val open = ConcurrentHashMap<Call, Long>()
+
     val client: OkHttpClient by lazy {
         OkHttpClient.Builder()
             .connectTimeout(15, TimeUnit.SECONDS)
@@ -27,6 +32,11 @@ object Http {
             // a short keep-alive retires them before they go stale.
             .connectionPool(ConnectionPool(10, 60, TimeUnit.SECONDS))
             .retryOnConnectionFailure(true)
+            .eventListener(object : EventListener() {
+                override fun callStart(call: Call) { open[call] = System.currentTimeMillis() }
+                override fun callEnd(call: Call) { open.remove(call) }
+                override fun callFailed(call: Call, ioe: IOException) { open.remove(call) }
+            })
             .build()
             .also { it.dispatcher.maxRequestsPerHost = 16 }
     }

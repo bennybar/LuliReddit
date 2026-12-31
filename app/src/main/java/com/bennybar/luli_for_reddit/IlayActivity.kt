@@ -325,7 +325,9 @@ private fun AppRoot(pendingLink: MutableStateFlow<Uri?>) {
     val loggedIn = session is SessionState.LoggedIn
     // A transient keystore read failure can momentarily read as logged out;
     // don't bounce a known account to the login screen.
-    val showHome = loggedIn || app.session.hasAccount
+    // Asked again when the accounts change: Sign in, while the login can't be read, leaves [session] as it was.
+    val accounts by app.session.accountsVersion.collectAsStateWithLifecycle()
+    val showHome = remember(session, accounts) { loggedIn || app.session.hasAccount }
     // A fresh install starts with the setup (#114), then sign-in.
     val start: Route = remember { if (showHome) Route.Home else if (needsSetup()) Route.Setup else Route.Login }
 
