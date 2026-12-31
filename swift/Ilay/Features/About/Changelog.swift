@@ -12,6 +12,10 @@ struct Release: Identifiable {
 /// 2.0 (the native app, with Reddit Home). Add the new release at the top
 /// with every release.
 let CHANGELOG = [
+    Release(version: "2.0.213", date: "Dec 31, 2026", highlights: [
+        "New: Open Ilay with, in Settings › Feed under Favorites on Home: Home starts on the custom feed or favorite community you choose (#559)",
+        "A favorite shown on Home has the small title, so its ▾ is there without scrolling",
+    ]),
     Release(version: "2.0.212", date: "Dec 31, 2026", highlights: [
         "New: Show parent in a reply's ⋯ menu shows the comment it answers, with a button to go to it (#558)",
         "Tap the age on an opened post for its full date and time; a comment's is at the top of its ⋯ menu (#557)",

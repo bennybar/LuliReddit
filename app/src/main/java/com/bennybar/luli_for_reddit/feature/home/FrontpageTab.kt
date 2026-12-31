@@ -38,6 +38,7 @@ import com.bennybar.luli_for_reddit.feature.feed.rememberFabScroll
 import com.bennybar.luli_for_reddit.feature.feed.FeedFab
 import com.bennybar.luli_for_reddit.settings.HomeFab
 import com.bennybar.luli_for_reddit.settings.postsTabKey
+import com.bennybar.luli_for_reddit.state.userScopedKey
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.rememberCoroutineScope
@@ -107,6 +108,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.bennybar.luli_for_reddit.app
+import kotlinx.coroutines.delay
 import com.bennybar.luli_for_reddit.auth.SessionState
 import com.bennybar.luli_for_reddit.feature.feed.GlassSurface
 import com.bennybar.luli_for_reddit.feature.feed.LetterAvatar
@@ -149,9 +151,20 @@ internal fun FrontpageTab(selected: Boolean) {
     // in a picker under the title's ▾ (#333; was a second row of chips). One shows here in
     // place of the feed, which keeps its place for when you come back to it (its own row, or Back).
     val signedIn = username.isNotEmpty() && app.session.session?.anonymous == false
-    val favorites = if (settings.favoritesOnHome && signedIn) rememberHomeFavorites() else emptyList()
-    var favKey by rememberSaveable(username) { mutableStateOf<String?>(null) }
-    val fav = favorites.firstOrNull { it.key == favKey }
+    // Settings › Open Ilay with (#559): a fresh start is on that one.
+    val opensWith = remember(username, settings.favoritesOnHome) { HomeOpensWith.get(username) }
+    val favorites = if (settings.favoritesOnHome && signedIn) rememberHomeFavorites { it == opensWith?.key } else HomeFavorites(emptyList(), emptyList())
+    var favKey by rememberSaveable(username) { mutableStateOf(opensWith?.key) }
+    val fav = shownFavorite(favKey, favorites, opensWith)
+    // No longer a favorite: Ilay opens with the Home tab feed again. Not at once: right after an
+    // account switch the lists are still the other account's.
+    val gone = opensWith != null && shownFavorite(opensWith.key, favorites, opensWith) == null
+    LaunchedEffect(username, gone) {
+        if (gone) {
+            delay(5_000)
+            if (HomeOpensWith.get(username) == opensWith) HomeOpensWith.set(username, null)
+        }
+    }
     val feedKey = fav?.key ?: mainKey
     val mainTitle = if (postsAll) "r/all" else if (homeOn) "Home" else if (blend) "Blend" else if (forYou) "For You" else "Frontpage"
     val title = fav?.let { favoriteLabel(it) } ?: mainTitle
@@ -163,8 +176,10 @@ internal fun FrontpageTab(selected: Boolean) {
     BackHandler(enabled = selected && fav != null) { favKey = null }
     val scope = rememberCoroutineScope()
     // The title's ▾ (#333): Home or one of the favorites; "" from the sheet is Home.
-    val pickFeed: (() -> Unit)? = if (favorites.isEmpty()) null else ({
-        scope.launch { showFavoritesSheet(mainTitle, favorites, fav?.key)?.let { favKey = it.ifEmpty { null } } }
+    // The one Ilay opened with is there before the lists are (#559).
+    val choices = favorites.all.ifEmpty { listOfNotNull(fav) }
+    val pickFeed: (() -> Unit)? = if (choices.isEmpty()) null else ({
+        scope.launch { showFavoritesSheet(mainTitle, choices, fav?.key)?.let { favKey = it.ifEmpty { null } } }
     })
     val bar = rememberHidingBar(listState)
 
@@ -172,7 +187,7 @@ internal fun FrontpageTab(selected: Boolean) {
     var refreshRequests by remember { mutableIntStateOf(0) } // the Refresh floating button
     var hideReadRequests by remember { mutableIntStateOf(0) } // the Hide read posts floating button
     // Reloading starts a new list from the top; returning to the tab shows the bar too.
-    val loaded = rememberFeedController(feedKey).ui.collectAsStateWithLifecycle().value is FeedUi.Data
+    val loaded = rememberFeedController(feedKey, onHome = true).ui.collectAsStateWithLifecycle().value is FeedUi.Data
     // (Only a switch to it, not Back from a post, which rebuilds the tab too: #238.)
     var wasSelected by rememberSaveable { mutableStateOf(selected) }
     LaunchedEffect(loaded, selected) {
@@ -644,16 +659,51 @@ private fun blendSubtitle(state: com.bennybar.luli_for_reddit.feature.foryou.Red
 @androidx.compose.runtime.Immutable
 internal data class HomeFavorite(val key: String, val name: String, val multi: Boolean, val icon: String? = null)
 
-/** Your favorite custom feeds, then your favorite communities (not profiles), for Home's picker (#311, #333). */
-internal fun homeFavorites(multis: List<Multireddit>, subs: List<Subreddit>, owner: (Multireddit) -> String): List<HomeFavorite> =
-    multis.filter { it.isFavorited }.map { HomeFavorite("m::${owner(it)}::${it.name}", it.displayName, multi = true, icon = it.iconUrl) } +
+/** Your favorites once Reddit has answered: each kind null until its list is in. */
+@androidx.compose.runtime.Immutable
+internal data class HomeFavorites(val feeds: List<HomeFavorite>?, val communities: List<HomeFavorite>?) {
+    val all = feeds.orEmpty() + communities.orEmpty()
+}
+
+/**
+ * The favorite [key] stands for. The one Ilay opens with ([opensWith], #559) is there before
+ * the lists are; once they are and it isn't in them (no longer a favorite, or deleted), null.
+ */
+internal fun shownFavorite(key: String?, favorites: HomeFavorites, opensWith: HomeFavorite?): HomeFavorite? =
+    favorites.all.firstOrNull { it.key == key }
+        ?: opensWith?.takeIf { it.key == key && (if (it.multi) favorites.feeds else favorites.communities) == null }
+
+/** Settings › Open Ilay with (#559): the favorite Home starts on, each account's own; none is the Home tab feed. */
+internal object HomeOpensWith {
+    private fun prefKey(username: String) = userScopedKey(app.prefs, username, "home_opens_with")
+
+    /** Null too while Favorites on Home is off. */
+    fun get(username: String): HomeFavorite? {
+        if (username.isEmpty() || !app.settings.value.favoritesOnHome) return null
+        val saved = app.prefs.getStringList(prefKey(username))?.takeIf { it.size == 3 } ?: return null
+        return HomeFavorite(saved[0], saved[1], multi = saved[2] == "1")
+    }
+
+    fun set(username: String, f: HomeFavorite?) {
+        if (f == null) app.prefs.remove(prefKey(username))
+        else app.prefs.setStringList(prefKey(username), listOf(f.key, f.name, if (f.multi) "1" else "0"))
+    }
+}
+
+/**
+ * Your favorite custom feeds, then your favorite communities (not profiles), for Home's picker (#311, #333).
+ * [feedToo]: a custom feed (its key) that's there without a star, which only Reddit's site can give it (#559).
+ */
+internal fun homeFavorites(multis: List<Multireddit>, subs: List<Subreddit>, feedToo: (String) -> Boolean = { false }, owner: (Multireddit) -> String): List<HomeFavorite> =
+    multis.map { it.isFavorited to HomeFavorite("m::${owner(it)}::${it.name}", it.displayName, multi = true, icon = it.iconUrl) }
+        .filter { (starred, f) -> starred || feedToo(f.key) }.map { it.second } +
         subs.filter { it.userHasFavorited && !it.name.startsWith("u_") }.map { HomeFavorite(it.name, it.name, multi = false, icon = it.iconUrl) }
 
-private fun favoriteLabel(f: HomeFavorite): String = if (f.multi) f.name else subredditName("r/${f.name}")
+internal fun favoriteLabel(f: HomeFavorite): String = if (f.multi) f.name else subredditName("r/${f.name}")
 
 /** Your favorites, from the lists Explore and the side bar already load (no requests of their own). */
 @Composable
-private fun rememberHomeFavorites(): List<HomeFavorite> {
+internal fun rememberHomeFavorites(feedToo: (String) -> Boolean): HomeFavorites {
     val vm = viewModel { SubscriptionsViewModel() }
     val subs by vm.subs.collectAsStateWithLifecycle()
     val multis by app.feed.multireddits.collectAsStateWithLifecycle()
@@ -666,8 +716,11 @@ private fun rememberHomeFavorites(): List<HomeFavorite> {
         }
         app.feed.loadMultireddits()
     }
-    return remember(subs, multis) {
-        homeFavorites((multis as? Async.Data)?.value.orEmpty(), (subs as? Async.Data)?.value.orEmpty()) { it.owner() }
+    return remember(subs, multis, feedToo) {
+        HomeFavorites(
+            feeds = (multis as? Async.Data)?.value?.let { m -> homeFavorites(m, emptyList(), feedToo) { it.owner() } },
+            communities = (subs as? Async.Data)?.value?.let { s -> homeFavorites(emptyList(), s) { it.owner() } },
+        )
     }
 }
 

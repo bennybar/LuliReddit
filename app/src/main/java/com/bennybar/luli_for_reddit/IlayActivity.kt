@@ -79,7 +79,6 @@ import com.bennybar.luli_for_reddit.feature.feed.SavedScreen
 import com.bennybar.luli_for_reddit.feature.feed.SearchScreen
 import com.bennybar.luli_for_reddit.feature.feed.FrontpageScreen
 import com.bennybar.luli_for_reddit.feature.feed.SubredditScreen
-import com.bennybar.luli_for_reddit.settings.postsTabKey
 import com.bennybar.luli_for_reddit.feature.feed.UserScreen
 import com.bennybar.luli_for_reddit.feature.home.HomeScreen
 import com.bennybar.luli_for_reddit.feature.home.SideBarPage
@@ -234,7 +233,7 @@ class IlayActivity : ComponentActivity() {
             val s = app.session.state.first { it != SessionState.Loading } as? SessionState.LoggedIn ?: return@launch
             // After the account's stores are loaded: that also resets the feeds.
             app.loadedIdentity.first { it == s.session.identity }
-            app.feed.controller(app.settings.value.postsTabKey).start()
+            app.feed.controller(app.homeStartKey).start()
         }
     }
 

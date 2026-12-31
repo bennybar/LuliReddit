@@ -29,6 +29,25 @@ class HomeFavoritesTest {
         )
     }
 
+    /** A custom feed can only be starred on Reddit's site: the one Ilay opens with is there anyway (#559). */
+    @Test
+    fun aFeedWithoutAStarCanBeThereToo() {
+        val got = homeFavorites(listOf(multi("tech", false), multi("news", false)), emptyList(), { it == "m::me::tech" }) { "me" }
+        assertEquals(listOf(HomeFavorite("m::me::tech", "TECH", multi = true)), got)
+    }
+
+    /** Settings › Open Ilay with (#559): there before the lists are, gone once it isn't a favorite. */
+    @Test
+    fun opensWithAFavorite() {
+        val feed = HomeFavorite("m::me::tech", "TECH", multi = true)
+        val sub = HomeFavorite("Ninjago", "Ninjago", multi = false)
+        assertEquals(feed, shownFavorite(feed.key, HomeFavorites(null, null), feed))
+        assertEquals(feed, shownFavorite(feed.key, HomeFavorites(null, listOf(sub)), feed))
+        assertEquals(null, shownFavorite(feed.key, HomeFavorites(emptyList(), null), feed))
+        assertEquals(null, shownFavorite(null, HomeFavorites(null, null), feed)) // Back to the main feed
+        assertEquals(sub, shownFavorite(sub.key, HomeFavorites(null, listOf(sub)), feed))
+    }
+
     @Test
     fun noFavoritesNoRow() {
         assertTrue(homeFavorites(listOf(multi("a", false)), listOf(sub("b", false))) { "me" }.isEmpty())

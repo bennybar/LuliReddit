@@ -139,7 +139,7 @@ struct AppRoot: View {
                 if app.session.state == .loggedOut { return }
                 continue
             }
-            app.feed.controller(app.settings.value.postsTabKey).start()
+            app.feed.controller(HomeOpensWith.startKey(session.username)).start()
             return
         }
     }

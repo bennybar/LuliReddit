@@ -300,6 +300,19 @@ struct SettingsCatalog {
         )
         b.toggle("\"New posts\" button", "Back on a feed that has newer posts, offer them with a button at the top. Off: pull down to refresh instead", s.newPostsPill, set: ctrl.setNewPostsPill)
         b.toggle("Favorites on Home", "Pick your favorite communities and custom feeds from Home's title (▾) to show them right there", s.favoritesOnHome, set: ctrl.setFavoritesOnHome)
+        let me = app.session.username
+        if s.favoritesOnHome, !me.isEmpty {
+            // What Home starts on (#559): any of your custom feeds, or a favorite community.
+            let favorites = HomeFavorites.current { _ in true }
+            let saved = HomeOpensWith.get(me)
+            let now = shownFavorite(saved?.key, favorites, opensWith: saved)
+            let choices = favorites.all.isEmpty ? [now].compactMap(\.self) : favorites.all
+            b.picker(
+                "Open Ilay with", favorites.all.isEmpty ? "Star a community or make a custom feed to choose it here" : nil, value: now?.key ?? "",
+                options: [PickOption(value: "", label: "Home tab feed")] + choices.map { PickOption(value: $0.key, label: favoriteLabel($0)) },
+                enabled: !favorites.all.isEmpty
+            ) { pick in HomeOpensWith.set(me, favorites.all.first { $0.key == pick }) }
+        }
         // Nothing is marked read without history, so these would hide nothing new: one that's
         // on can still be turned off.
         let needsHistory = "Needs history tracking turned on"

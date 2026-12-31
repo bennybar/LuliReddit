@@ -2,6 +2,7 @@ package com.bennybar.luli_for_reddit
 
 import com.bennybar.luli_for_reddit.state.RecentSubreddits
 import com.bennybar.luli_for_reddit.settings.postsTabKey
+import com.bennybar.luli_for_reddit.feature.home.HomeOpensWith
 import com.bennybar.luli_for_reddit.feature.inbox.RedditNotifications
 import android.content.Context
 import com.bennybar.luli_for_reddit.auth.AuthRepository
@@ -60,11 +61,14 @@ class AppContainer(val context: Context) {
     /** A link's screen was opened: Home showing after that means you went there. */
     @Volatile var linkScreenOpened = false
 
+    /** The feed Home starts on: Settings › Open Ilay with (#559), else the Home tab feed. */
+    val homeStartKey: String get() = HomeOpensWith.get(session.username)?.key ?: settings.value.postsTabKey
+
     /** Loads the held Posts-tab feed now (Home shown, or the link didn't open a screen). */
     fun releaseFrontpage() {
         if (!holdFrontpage) return
         holdFrontpage = false
-        feed.controller(settings.value.postsTabKey).start()
+        feed.controller(homeStartKey).start()
     }
 
     val prefs = Prefs(context).also { com.bennybar.luli_for_reddit.model.SubredditIcons.attach(it) }

@@ -55,6 +55,12 @@ class Release(val version: String, val date: String, val highlights: List<String
  */
 val CHANGELOG = listOf(
     Release(
+        "2.0.213", "Dec 31, 2026",
+        listOf(
+            "New: Open Ilay with, in Settings › Feed under Favorites on Home: Home starts on the custom feed or favorite community you choose (#559)",
+        ),
+    ),
+    Release(
         "2.0.212", "Dec 31, 2026",
         listOf(
             "New: Show parent in a reply's ⋯ menu shows the comment it answers, with a button to go to it (#558)",

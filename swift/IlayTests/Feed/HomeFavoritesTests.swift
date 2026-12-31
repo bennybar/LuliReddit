@@ -23,6 +23,23 @@ final class HomeFavoritesTests: XCTestCase {
         ])
     }
 
+    /// A custom feed can only be starred on Reddit's site: the one Ilay opens with is there anyway (#559).
+    func testAFeedWithoutAStarCanBeThereToo() {
+        let got = homeFavorites(multis: [multi("tech", false), multi("news", false)], subs: [], feedToo: { $0 == "m::me::tech" }) { _ in "me" }
+        XCTAssertEqual(got, [HomeFavorite(key: "m::me::tech", name: "TECH", multi: true)])
+    }
+
+    /// Settings › Open Ilay with (#559): there before the lists are, gone once it isn't a favorite.
+    func testOpensWithAFavorite() {
+        let feed = HomeFavorite(key: "m::me::tech", name: "TECH", multi: true)
+        let sub = HomeFavorite(key: "Ninjago", name: "Ninjago", multi: false)
+        XCTAssertEqual(shownFavorite(feed.key, HomeFavorites(feeds: nil, communities: nil), opensWith: feed), feed)
+        XCTAssertEqual(shownFavorite(feed.key, HomeFavorites(feeds: nil, communities: [sub]), opensWith: feed), feed)
+        XCTAssertNil(shownFavorite(feed.key, HomeFavorites(feeds: [], communities: nil), opensWith: feed))
+        XCTAssertNil(shownFavorite(nil, HomeFavorites(feeds: nil, communities: nil), opensWith: feed)) // Back to the main feed
+        XCTAssertEqual(shownFavorite(sub.key, HomeFavorites(feeds: nil, communities: [sub]), opensWith: feed), sub)
+    }
+
     func testNoFavoritesNoRow() {
         XCTAssertTrue(homeFavorites(multis: [multi("a", false)], subs: [sub("b", false)]) { _ in "me" }.isEmpty)
     }

@@ -225,6 +225,11 @@ import com.bennybar.luli_for_reddit.feature.inbox.RedditAppNotifications
 import com.bennybar.luli_for_reddit.app
 import com.bennybar.luli_for_reddit.auth.SessionState
 import com.bennybar.luli_for_reddit.feature.home.ApiKeyNotice
+import com.bennybar.luli_for_reddit.feature.home.HomeOpensWith
+import com.bennybar.luli_for_reddit.feature.home.favoriteLabel
+import com.bennybar.luli_for_reddit.feature.home.rememberHomeFavorites
+import com.bennybar.luli_for_reddit.feature.home.shownFavorite
+import androidx.compose.material.icons.outlined.Home
 import com.bennybar.luli_for_reddit.core.Translate
 import com.bennybar.luli_for_reddit.feature.media.clearVideoCache
 import com.bennybar.luli_for_reddit.core.Backup
@@ -422,6 +427,10 @@ fun SettingsList(
     // Secure-storage state, re-read after edits and account changes.
     var secureVersion by remember { mutableIntStateOf(0) }
     val session by app.session.state.collectAsStateWithLifecycle()
+    // Settings › Open Ilay with (#559): your custom feeds and favorite communities to choose from.
+    val me = app.session.username
+    val homeFavorites = if (s.favoritesOnHome && me.isNotEmpty()) rememberHomeFavorites { true } else null
+    var opensWith by remember(me, s.favoritesOnHome) { mutableStateOf(HomeOpensWith.get(me)) }
     var aiKeySet by remember { mutableStateOf(false) }
     var giphyKeySet by remember { mutableStateOf(false) }
     var azureKeySet by remember { mutableStateOf(false) }
@@ -579,6 +588,24 @@ fun SettingsList(
             "Favorites on Home", "Pick your favorite communities and custom feeds from Home's title (▾) to show them right there",
             Icons.Rounded.Star, s.favoritesOnHome, ctrl::setFavoritesOnHome,
         )
+        if (homeFavorites != null) {
+            val now = shownFavorite(opensWith?.key, homeFavorites, opensWith)
+            tile(
+                "Open Ilay with",
+                when {
+                    now != null -> favoriteLabel(now)
+                    homeFavorites.all.isEmpty() -> "Home tab feed. Star a community or make a custom feed to choose it here"
+                    else -> "Home tab feed"
+                },
+                Icons.Outlined.Home, enabled = homeFavorites.all.isNotEmpty(),
+                onClick = launch {
+                    val options = listOf(PickOption("", "Home tab feed")) + homeFavorites.all.map { PickOption(it.key, favoriteLabel(it)) }
+                    val pick = pickOption(options, now?.key ?: "") ?: return@launch
+                    opensWith = homeFavorites.all.firstOrNull { it.key == pick }
+                    HomeOpensWith.set(me, opensWith)
+                },
+            )
+        }
         divider("feed")
 
         // ---------------------------------------------------------------- Digest

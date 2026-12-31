@@ -8,6 +8,8 @@ struct FrontpageTab: View {
     @State private var chips = FeedChipsState()
     /// The favorite shown in place of the feed (#311); nil: the feed itself.
     @State private var favKey: String?
+    /// Whether `favKey` was picked here; until then, it's Settings › Open Ilay with (#559).
+    @State private var picked = false
     /// Home's namespace: the Search screen grows out of this tab's search button (#271).
     @Environment(\.searchZoom) private var homeZoom
     /// Outside Home (previews): one of its own, matching nothing.
@@ -29,18 +31,27 @@ struct FrontpageTab: View {
         // in a menu on the title, with a ▾ (#333; was a second row of chips). One shows here in
         // place of the feed, which keeps its place.
         let signedIn = app.session.session?.anonymous == false
+        let opensWith = HomeOpensWith.atLaunch(app.session.username)
+        let nextOpensWith = HomeOpensWith.get(app.session.username)
         let favorites = settings.favoritesOnHome && signedIn
-            ? homeFavorites(multis: app.feed.multireddits.value ?? [], subs: SubscriptionsViewModel.shared.subs.value ?? []) { $0.owner() }
-            : []
-        let fav = favorites.first { $0.key == favKey }
+            ? HomeFavorites.current { $0 == opensWith?.key || $0 == nextOpensWith?.key }
+            : HomeFavorites(feeds: [], communities: [])
+        let fav = shownFavorite(picked ? favKey : opensWith?.key, favorites, opensWith: opensWith)
+        // No longer a favorite: Ilay opens with the Home tab feed again.
+        let gone = opensWith != nil && shownFavorite(opensWith?.key, favorites, opensWith: opensWith) == nil
         let feedKey = fav?.key ?? settings.postsTabKey
         let title = fav.map(favoriteLabel) ?? mainTitle
         // "On your phone": short, so it fits beside the title (#176).
         let subtitle = fav == nil && !homeOn && forYou ? (blend ? blendSubtitle(engines?.blendState) : "On your phone") : ""
         let nav = app.navigator
         // The title's ▾ (#333): Home or one of the favorites, the one shown checked.
-        let picker: FavoritesPicker? = favorites.isEmpty ? nil : FavoritesPicker(
-            mainTitle: mainTitle, favorites: favorites, selected: fav?.key, pick: { favKey = $0 }
+        // The one Ilay opened with is in it before the lists are: the only way to the feed from there.
+        let choices = favorites.all.isEmpty ? [fav].compactMap(\.self) : favorites.all
+        let picker: FavoritesPicker? = choices.isEmpty ? nil : FavoritesPicker(
+            mainTitle: mainTitle, favorites: choices, selected: fav?.key, pick: {
+                favKey = $0
+                picked = true
+            }
         )
 
         // The title (Full mode), Reddit ending API keys and the Digest's one-time offer, above the chips.
@@ -71,7 +82,8 @@ struct FrontpageTab: View {
             // Only with favorites: an empty title menu could still show the ▾.
             .modifier(TitleMenu(picker: expandable ? picker : nil))
             .navigationSubtitle(expandable ? subtitle : "")
-            .navigationBarTitleDisplayMode(expandable ? .large : .inline)
+            // A favorite's is small: a large title has no ▾ until you scroll, and Ilay can open on it (#559).
+            .navigationBarTitleDisplayMode(expandable && fav == nil ? .large : .inline)
             // What the Search screen grows out of (#271): its button in the bar.
             .barZoomSource(searchZoomSource, in: zoom, label: expandable ? "Search" : "Search Reddit")
             .toolbar {
@@ -132,7 +144,16 @@ struct FrontpageTab: View {
                     app.feed.loadMultireddits()
                 }
             }
-            .onChange(of: app.feed.version) { favKey = nil }
+            .onChange(of: app.feed.version) {
+                favKey = nil
+                picked = false
+            }
+            // Not at once: right after an account switch the lists are still the other account's.
+            .task(id: "\(app.session.username) \(gone)") {
+                guard gone else { return }
+                try? await Task.sleep(for: .seconds(5))
+                if !Task.isCancelled, HomeOpensWith.get(app.session.username) == opensWith { HomeOpensWith.set(app.session.username, nil) }
+            }
             .overlay(alignment: .bottomTrailing) {
                 // The Full bar's own New post button already does it: not two of them.
                 // While the Digest shows in the feed's place there's no list for the others to act on.
@@ -323,12 +344,73 @@ struct HomeFavorite: Equatable {
 }
 
 /// Your favorite custom feeds, then your favorite communities (not profiles), for Home's row (#311).
-func homeFavorites(multis: [Multireddit], subs: [Subreddit], owner: (Multireddit) -> String) -> [HomeFavorite] {
-    multis.filter(\.isFavorited).map { HomeFavorite(key: "m::\(owner($0))::\($0.name)", name: $0.displayName, multi: true) }
+/// `feedToo`: a custom feed (its key) that's there without a star, which only Reddit's site can give it (#559).
+func homeFavorites(multis: [Multireddit], subs: [Subreddit], feedToo: (String) -> Bool = { _ in false }, owner: (Multireddit) -> String) -> [HomeFavorite] {
+    multis.map { ($0.isFavorited, HomeFavorite(key: "m::\(owner($0))::\($0.name)", name: $0.displayName, multi: true)) }
+        .filter { $0.0 || feedToo($0.1.key) }.map(\.1)
         + subs.filter { $0.userHasFavorited && !$0.name.hasPrefix("u_") }.map { HomeFavorite(key: $0.name, name: $0.name, multi: false) }
 }
 
-@MainActor private func favoriteLabel(_ f: HomeFavorite) -> String { f.multi ? f.name : subredditName(f.name) }
+/// Your favorites once Reddit has answered: each kind nil until its list is in.
+struct HomeFavorites {
+    let feeds: [HomeFavorite]?
+    let communities: [HomeFavorite]?
+    var all: [HomeFavorite] { (feeds ?? []) + (communities ?? []) }
+
+    /// From the lists Explore and the side bar already load (no requests of their own).
+    @MainActor static func current(feedToo: (String) -> Bool) -> HomeFavorites {
+        HomeFavorites(
+            feeds: app.feed.multireddits.value.map { homeFavorites(multis: $0, subs: [], feedToo: feedToo) { $0.owner() } },
+            communities: SubscriptionsViewModel.shared.subs.value.map { homeFavorites(multis: [], subs: $0) { $0.owner() } }
+        )
+    }
+}
+
+/// The favorite `key` stands for. The one Ilay opens with (`opensWith`, #559) is there before
+/// the lists are; once they are and it isn't in them (no longer a favorite, or deleted), nil.
+func shownFavorite(_ key: String?, _ favorites: HomeFavorites, opensWith: HomeFavorite?) -> HomeFavorite? {
+    guard let key else { return nil }
+    if let f = favorites.all.first(where: { $0.key == key }) { return f }
+    guard let opensWith, opensWith.key == key else { return nil }
+    return (opensWith.multi ? favorites.feeds : favorites.communities) == nil ? opensWith : nil
+}
+
+/// Settings › Open Ilay with (#559): the favorite Home starts on, each account's own; none is the Home tab feed.
+@MainActor enum HomeOpensWith {
+    /// Prefs aren't observed: this is what redraws the setting's row after a change.
+    @Observable final class Changes { var count = 0 }
+    private static let changes = Changes()
+    private static var launched: [String: HomeFavorite?] = [:]
+
+    private static func prefKey(_ username: String) -> String { userScopedKey(app.prefs, username, "home_opens_with") }
+
+    /// Nil too while Favorites on Home is off.
+    static func get(_ username: String) -> HomeFavorite? {
+        _ = changes.count
+        guard !username.isEmpty, app.settings.value.favoritesOnHome,
+              let saved = app.prefs.getStringList(prefKey(username)), saved.count == 3 else { return nil }
+        return HomeFavorite(key: saved[0], name: saved[1], multi: saved[2] == "1")
+    }
+
+    /// As it was when Ilay opened: changing the setting doesn't switch the feed Home is on.
+    static func atLaunch(_ username: String) -> HomeFavorite? {
+        guard !username.isEmpty else { return nil }
+        if let f = launched[username] { return f }
+        let f = get(username)
+        launched[username] = .some(f)
+        return f
+    }
+
+    static func set(_ username: String, _ f: HomeFavorite?) {
+        changes.count += 1
+        if let f { app.prefs.setStringList(prefKey(username), [f.key, f.name, f.multi ? "1" : "0"]) } else { app.prefs.remove(prefKey(username)) }
+    }
+
+    /// The feed Home starts on.
+    static func startKey(_ username: String) -> String { atLaunch(username)?.key ?? app.settings.value.postsTabKey }
+}
+
+@MainActor func favoriteLabel(_ f: HomeFavorite) -> String { f.multi ? f.name : subredditName(f.name) }
 
 /// The title's menu (#333, was a second row of chips): the feed itself, then each favorite,
 /// the one shown checked. Custom feeds and communities get their own symbol.

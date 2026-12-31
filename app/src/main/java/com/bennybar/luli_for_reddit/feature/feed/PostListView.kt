@@ -150,13 +150,13 @@ import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.unit.Velocity
 
-/** The [FeedController] for [feedKey], re-fetched after an account switch. */
+/** The [FeedController] for [feedKey], re-fetched after an account switch. [onHome]: the Posts tab's. */
 @Composable
-fun rememberFeedController(feedKey: String): FeedController {
+fun rememberFeedController(feedKey: String, onHome: Boolean = false): FeedController {
     val version by app.feed.version.collectAsState()
     // Started right here (not in an effect) so the cached page can paint a frame sooner.
     // Not the Posts tab's while a link from another app is open over it (#430).
-    val held = app.holdFrontpage && feedKey == app.settings.value.postsTabKey
+    val held = app.holdFrontpage && onHome && feedKey == app.homeStartKey
     val controller = remember(feedKey, version) { app.feed.controller(feedKey).also { if (!held) it.start() } }
     // Home shown after the link's screen (← or back into Ilay): it loads now.
     if (held) LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { if (app.linkScreenOpened) app.releaseFrontpage() }
@@ -202,7 +202,7 @@ fun PostListView(
     /** Bumped to take the posts you've read off the list, with Undo (the Hide read posts floating button, #99). */
     hideReadRequests: Int = 0,
 ) {
-    val controller = rememberFeedController(feedKey)
+    val controller = rememberFeedController(feedKey, onHome = postsTab)
     val ui by controller.ui.collectAsStateWithLifecycle()
     val settings by app.settings.state.collectAsStateWithLifecycle()
     val nav = LocalNavigator.current
